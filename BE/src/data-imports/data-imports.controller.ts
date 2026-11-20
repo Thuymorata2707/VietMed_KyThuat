@@ -4,6 +4,7 @@ import {
   Get,
   Param,
   Post,
+  Query,
   UploadedFile,
   UseGuards,
   UseInterceptors,
@@ -48,6 +49,21 @@ export class DataImportsController {
   ) {
     if (!file) throw new BadRequestException('Vui lòng chọn tệp .xlsx');
     return this.dataImportsService.preview(file, user);
+  }
+
+  @Get('quality')
+  getQualityReport(@CurrentUser() user: RequestUser) {
+    return this.dataImportsService.getQualityReport(user);
+  }
+
+  @Get('quality/records')
+  getQualityIssueRecords(
+    @CurrentUser() user: RequestUser,
+    @Query('issue') issue: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.dataImportsService.getQualityIssueRecords(issue, user, page, limit);
   }
 
   @Get(':batchId')

@@ -19,7 +19,12 @@ export function createRateLimitMiddleware(config: AppConfigService) {
     const now = Date.now();
     cleanupExpiredBuckets(now);
 
-    const isAuthRequest = request.path === '/auth/login';
+    // Nest's global prefix is part of Express request.path here (for example,
+    // /api/auth/login). Normalize it before applying the stricter login limit.
+    const normalizedPath = request.path.replace(/^\/api(?=\/)/, '');
+    const isAuthRequest =
+      normalizedPath === '/auth/login' ||
+      normalizedPath === '/auth/mobile-login';
     const max = isAuthRequest ? config.authRateLimitMax : config.rateLimitMax;
     const windowMs = config.rateLimitWindowMs;
     const key = `${isAuthRequest ? 'auth' : 'api'}:${request.ip || request.socket.remoteAddress || 'unknown'}`;

@@ -1,13 +1,15 @@
-import { Boxes, CheckCircle2, ClipboardCheck, Database, Layers3, Loader2, PackageSearch, RefreshCw, Route, Users, Wrench } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { ArrowUpRight, CheckCircle2, ChevronRight, ClipboardList, Loader2, RefreshCw } from 'lucide-react';
 import { ApiUser, apiFetch } from '../../api';
 import { RoleName } from '../../auth/roles';
 import { Notice } from '../../components/Notice';
 import { PageFrame } from '../../components/PageFrame';
+import { Button } from '../../components/ui/button';
+import { Card } from '../../components/ui/card';
 import { queryKeys } from '../../lib/queryKeys';
-import { totalOpenWorkCount } from './metrics';
+import './dashboard.css';
 
 type Summary = {
   totalCustomers?: number;
@@ -16,706 +18,343 @@ type Summary = {
   verifiedMachines?: number;
   unverifiedMachines?: number;
   pendingReviewMachines?: number;
-  engineerCreatedMachines?: number;
+  machinesNeedingUpdate?: number;
   totalUsers?: number;
-  totalRepairs?: number;
-  totalMaintenances?: number;
-  activeRepairs?: number;
   activeMaintenances?: number;
-  upcomingMaintenances?: number;
-  repairsWithoutMachine?: number;
-  openRepairsWithoutMachine?: number;
-  maintenancesWithoutMachine?: number;
-  openMaintenancesWithoutMachine?: number;
   openMaintenances?: number;
   openInstallations?: number;
   openDemoLoans?: number;
   openDeviceServiceTickets?: number;
   openTicketsWithoutMachine?: number;
   returnedMachines?: number;
-  returnedRepairingMachines?: number;
-  customerStatusCounts?: Record<string, number>;
   machineStatusCounts?: Record<string, number>;
   machineInventoryStatusCounts?: Record<string, number>;
   repairStatusCounts?: Record<string, number>;
   maintenanceStatusCounts?: Record<string, number>;
 };
 
-type TechnicalMachines = {
+type Period = '30days' | 'month' | 'year';
+type TrendDay = { date: string; repair: number; maintenance: number; installation: number; demo: number; total: number };
+type TechnicalStatistics = {
+  summary: { total: number; completed: number; open: number; overdue: number };
+  trend: TrendDay[];
+  byEngineer: EngineerWork[];
+};
+type TrendPoint = { key: string; label: string; installation: number; repair: number; maintenance: number; demo: number };
+type EngineerWork = {
+  engineerId: string;
+  engineerName: string;
   total: number;
-  filteredTotal?: number;
-  businessLines: unknown[];
-  productIndustries?: Array<{
-    id: string | null;
-    code?: string | null;
-    name: string;
-    expertiseGroup?: string | null;
-    count: number;
-    businessLines: number;
-  }>;
+  repair: number;
+  maintenance: number;
+  installation: number;
+  demo: number;
+  completed: number;
+  open: number;
+  overdue: number;
 };
 
-type Tone = 'good' | 'neutral' | 'warn' | 'danger';
+const PERIOD_LABELS: Record<Period, string> = { '30days': '30 ngày', month: 'Tháng này', year: 'Năm nay' };
 
-export function DashboardPage({ role, user }: { role: RoleName; user: ApiUser }) {
+export function DashboardPage({ role }: { role: RoleName; user: ApiUser }) {
+  const [period, setPeriod] = useState<Period>('30days');
+  const range = useMemo(() => getRange(period), [period]);
   const dashboardQuery = useQuery({
     queryKey: queryKeys.dashboard.overview,
-    queryFn: async () => {
-      const [summary, technicalMachines] = await Promise.all([
-        apiFetch<Summary>('/dashboard/summary'),
-        apiFetch<TechnicalMachines>('/dashboard/technical-machines?installState=INSTALLED&limit=8'),
-      ]);
-      return { summary, technicalMachines };
-    },
+    queryFn: () => apiFetch<Summary>('/dashboard/summary'),
   });
-  const summary = dashboardQuery.data?.summary ?? null;
-  const technicalMachines = dashboardQuery.data?.technicalMachines ?? null;
-  const installedMachineTotal = technicalMachines?.filteredTotal ?? technicalMachines?.total ?? 0;
-  const installedIndustryGroups = technicalMachines?.productIndustries ?? [];
-  const loading = dashboardQuery.isLoading || dashboardQuery.isFetching;
-  const error = dashboardQuery.error instanceof Error ? dashboardQuery.error.message : dashboardQuery.isError ? 'Không tải được dashboard' : '';
-  const lastUpdatedAt = dashboardQuery.dataUpdatedAt
-    ? new Date(dashboardQuery.dataUpdatedAt).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })
-    : null;
+  const statisticsQuery = useQuery({
+    queryKey: ['dashboard', 'activity-trend', period, range.from, range.to],
+    queryFn: () => apiFetch<TechnicalStatistics>(`/dashboard/technical-statistics?from=${range.from}&to=${range.to}`),
+  });
 
-  const activeMachines = count(summary?.machineStatusCounts, 'ACTIVE');
-  const maintenanceMachines = count(summary?.machineStatusCounts, 'MAINTENANCE');
-  const repairingMachines = count(summary?.machineStatusCounts, 'REPAIRING');
-  const inactiveMachines = count(summary?.machineStatusCounts, 'INACTIVE');
-  const pendingRepairs = count(summary?.repairStatusCounts, 'PENDING');
-  const assignedRepairs = count(summary?.repairStatusCounts, 'ASSIGNED');
-  const inProgressRepairs = count(summary?.repairStatusCounts, 'IN_PROGRESS');
-  const waitingPartsRepairs = count(summary?.repairStatusCounts, 'WAITING_PARTS');
-  const overdueMaintenances = count(summary?.maintenanceStatusCounts, 'OVERDUE');
-  const scheduledMaintenances = count(summary?.maintenanceStatusCounts, 'SCHEDULED');
-  const assignedMaintenances = count(summary?.maintenanceStatusCounts, 'ASSIGNED');
-  const inProgressMaintenances = count(summary?.maintenanceStatusCounts, 'IN_PROGRESS');
-  const inStockMachines = count(summary?.machineInventoryStatusCounts, 'IN_STOCK');
-  const installedMachines = count(summary?.machineInventoryStatusCounts, 'INSTALLED');
-  const reservedMachines = count(summary?.machineInventoryStatusCounts, 'RESERVED');
-  const soldMachines = count(summary?.machineInventoryStatusCounts, 'SOLD');
-  const accessorySplitMachines = count(summary?.machineInventoryStatusCounts, 'ACCESSORY_SPLIT');
-  const activeCustomers = count(summary?.customerStatusCounts, 'ACTIVE');
-  const potentialCustomers = count(summary?.customerStatusCounts, 'POTENTIAL');
-  const inactiveCustomers = count(summary?.customerStatusCounts, 'INACTIVE');
-  const blacklistedCustomers = count(summary?.customerStatusCounts, 'BLACKLISTED');
-  const openTicketsWithoutMachine = summary?.openTicketsWithoutMachine ?? 0;
-  const returnedMachines = summary?.returnedMachines ?? 0;
-  const returnedRepairingMachines = summary?.returnedRepairingMachines ?? 0;
-  const totalMachines = summary?.totalMachines ?? 0;
-  const openRepairWork = pendingRepairs + assignedRepairs + inProgressRepairs + waitingPartsRepairs;
-  const openMaintenanceWork = summary?.openMaintenances ?? (scheduledMaintenances + assignedMaintenances + inProgressMaintenances + overdueMaintenances);
-  const openInstallationWork = summary?.openInstallations ?? 0;
-  const openDemoWork = summary?.openDemoLoans ?? 0;
-  const openDeviceServiceWork = summary?.openDeviceServiceTickets ?? 0;
-  const totalOpenWork = totalOpenWorkCount({
-    repairs: openRepairWork,
-    maintenances: openMaintenanceWork,
-    installations: openInstallationWork,
-    demoLoans: openDemoWork,
-    deviceServiceTickets: openDeviceServiceWork,
-  });
-  const availabilityRate = totalMachines > 0 ? Math.round((activeMachines / totalMachines) * 100) : 0;
-  const isAdmin = role === 'admin';
+  const summary = dashboardQuery.data;
+  const loading = dashboardQuery.isLoading;
+  const refreshing = dashboardQuery.isFetching || statisticsQuery.isFetching;
+  const error = dashboardQuery.error instanceof Error ? dashboardQuery.error.message : dashboardQuery.isError ? 'Không tải được dữ liệu tổng quan.' : '';
+  const updatedAt = dashboardQuery.dataUpdatedAt
+    ? new Date(dashboardQuery.dataUpdatedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+    : '--:--';
+
+  const machineStatus = summary?.machineStatusCounts ?? {};
+  const repairStatus = summary?.repairStatusCounts ?? {};
+  const maintenanceStatus = summary?.maintenanceStatusCounts ?? {};
+  const totalMachines = summary?.totalMachines ?? Object.values(machineStatus).reduce((sum, value) => sum + value, 0);
+  const installedMachines = summary?.machineInventoryStatusCounts?.INSTALLED ?? 0;
+  const openRepairs = ['PENDING', 'ASSIGNED', 'IN_PROGRESS', 'WAITING_PARTS'].reduce((sum, key) => sum + (repairStatus[key] ?? 0), 0);
+  const openMaintenances = summary?.openMaintenances ?? ['SCHEDULED', 'ASSIGNED', 'IN_PROGRESS', 'OVERDUE'].reduce((sum, key) => sum + (maintenanceStatus[key] ?? 0), 0);
+  const openWork = openRepairs + openMaintenances + (summary?.openInstallations ?? 0) + (summary?.openDemoLoans ?? 0) + (summary?.openDeviceServiceTickets ?? 0);
+  const overdueMaintenances = maintenanceStatus.OVERDUE ?? 0;
+  const trend = statisticsQuery.data?.trend ?? [];
+  const chartPoints = useMemo(() => buildTrendPoints(trend, period, range.from, range.to), [trend, period, range.from, range.to]);
+  const engineerWorks = statisticsQuery.data?.byEngineer ?? [];
+  const trendSummary = statisticsQuery.data?.summary;
   const canOpenReports = role === 'admin' || role === 'manager';
-  const reportsHref = (view: string) => `/reports?view=${view}`;
-  const workQueues = [
-    { label: 'Cần nhận việc', value: pendingRepairs, tone: pendingRepairs > 0 ? ('warn' as const) : ('good' as const) },
-    { label: 'Đang có người phụ trách', value: assignedRepairs + assignedMaintenances, tone: 'neutral' as const },
-    { label: 'Đang xử lý tại hiện trường', value: inProgressRepairs + inProgressMaintenances, tone: 'neutral' as const },
-    { label: 'Đợi linh kiện', value: waitingPartsRepairs, tone: waitingPartsRepairs > 0 ? ('warn' as const) : ('good' as const) },
-    { label: 'Bảo trì sắp tới', value: summary?.upcomingMaintenances ?? scheduledMaintenances, tone: 'good' as const },
-    { label: 'Quá hạn', value: overdueMaintenances, tone: overdueMaintenances > 0 ? ('danger' as const) : ('good' as const) },
-    { label: 'Phiếu lắp đặt', value: openInstallationWork, tone: openInstallationWork > 0 ? ('warn' as const) : ('good' as const) },
-    { label: 'Demo / nhận-trả', value: openDemoWork + openDeviceServiceWork, tone: openDemoWork + openDeviceServiceWork > 0 ? ('warn' as const) : ('good' as const) },
-  ];
-
-  const machineQueues = [
-    { label: 'Đang hoạt động', value: activeMachines, tone: 'good' as const },
-    { label: 'Đang bảo trì', value: maintenanceMachines, tone: 'neutral' as const },
-    { label: 'Đang sửa', value: repairingMachines, tone: 'warn' as const },
-    { label: 'Ngưng hoạt động', value: inactiveMachines, tone: 'danger' as const },
-  ];
-
   const priorityRows = [
-    {
-      code: 'INSTALL-PENDING',
-      name: 'Phiếu lắp đặt đang mở',
-      status: openInstallationWork > 0 ? 'Chưa hoàn tất' : 'Không có phiếu mở',
-      value: openInstallationWork,
-      tone: openInstallationWork > 0 ? ('warn' as const) : ('good' as const),
-      to: '/installations',
-    },
-    {
-      code: 'DEMO-ACTIVE',
-      name: 'Phiếu demo chưa thu hồi',
-      status: openDemoWork > 0 ? 'Cần theo dõi' : 'Không có phiếu mở',
-      value: openDemoWork,
-      tone: openDemoWork > 0 ? ('warn' as const) : ('good' as const),
-      to: '/demo-loans',
-    },
-    {
-      code: 'MT-OVERDUE',
-      name: 'Bảo trì quá hạn',
-      status: overdueMaintenances > 0 ? 'Cần xử lý' : 'Ổn định',
-      value: overdueMaintenances,
-      tone: overdueMaintenances > 0 ? ('danger' as const) : ('good' as const),
-      to: '/service-tickets',
-    },
-    {
-      code: 'RP-PENDING',
-      name: 'Phiếu sửa chữa chờ nhận',
-      status: pendingRepairs > 0 ? 'Chờ phân công' : 'Ổn định',
-      value: pendingRepairs,
-      tone: pendingRepairs > 0 ? ('warn' as const) : ('good' as const),
-      to: '/service-tickets',
-    },
-    {
-      code: 'RP-PARTS',
-      name: 'Ca sửa chữa đợi linh kiện',
-      status: waitingPartsRepairs > 0 ? 'Đang nghẽn' : 'Ổn định',
-      value: waitingPartsRepairs,
-      tone: waitingPartsRepairs > 0 ? ('warn' as const) : ('good' as const),
-      to: '/service-tickets',
-    },
-    {
-      code: 'DATA-REVIEW',
-      name: 'Máy chờ xác minh dữ liệu',
-      status: (summary?.pendingReviewMachines ?? 0) > 0 ? 'Cần duyệt' : 'Ổn định',
-      value: summary?.pendingReviewMachines ?? 0,
-      tone: (summary?.pendingReviewMachines ?? 0) > 0 ? ('warn' as const) : ('good' as const),
-      to: '/technical-machines',
-    },
-    {
-      code: 'NO-MACHINE',
-      name: 'Phiếu chưa gắn máy',
-      status: openTicketsWithoutMachine > 0 ? 'Cần bổ sung' : 'Ổn định',
-      value: openTicketsWithoutMachine,
-      tone: openTicketsWithoutMachine > 0 ? ('warn' as const) : ('good' as const),
-      to: '/service-tickets',
-    },
-    {
-      code: 'WH-RETURN',
-      name: 'Máy trả về kho cần xử lý',
-      status: returnedRepairingMachines > 0 ? 'Đang sửa' : returnedMachines > 0 ? 'Chờ phân loại' : 'Ổn định',
-      value: returnedMachines,
-      tone: returnedRepairingMachines > 0 || returnedMachines > 0 ? ('warn' as const) : ('good' as const),
-      to: '/inventory-movements?tab=stock&q=RETURNED',
-    },
+    { label: 'Phiếu sửa chữa chờ nhận', detail: 'Chưa được phân công kỹ sư', value: repairStatus.PENDING ?? 0, href: '/service-tickets', tone: 'warning' },
+    { label: 'Phiếu chưa gắn thiết bị', detail: 'Đang mở nhưng chưa liên kết hồ sơ máy', value: summary?.openTicketsWithoutMachine ?? 0, href: '/service-tickets', tone: 'neutral' },
+  ].filter((item) => item.value > 0);
+
+  const metrics = [
+    { label: 'Công việc đang mở', value: openWork, unit: 'phiếu', href: '/service-tickets', tone: 'work' },
+    { label: 'Bảo trì quá hạn', value: overdueMaintenances, unit: 'phiếu', href: '/service-tickets', tone: 'alert' },
+    { label: 'Chờ xác minh', value: summary?.pendingReviewMachines ?? 0, unit: 'thiết bị', href: '/technical-machines', tone: 'review' },
+    { label: 'Thiết bị đã lắp', value: installedMachines, unit: 'thiết bị', href: '/technical-machines?installState=INSTALLED', tone: 'assets' },
   ];
-  const operationalPulse = [
-    {
-      label: 'Việc chưa xong',
-      value: totalOpenWork,
-      detail: 'Sửa chữa, bảo trì, lắp đặt, demo và nhận/trả thiết bị',
-      tone: totalOpenWork > 0 ? ('warn' as const) : ('good' as const),
-      href: canOpenReports ? reportsHref('summary') : undefined,
-    },
-    {
-      label: 'Máy đang hoạt động',
-      value: `${availabilityRate}%`,
-      detail: `${activeMachines} trên ${totalMachines} máy`,
-      tone: availabilityRate >= 80 ? ('good' as const) : ('warn' as const),
-      href: canOpenReports ? reportsHref('machines') : undefined,
-    },
-    {
-      label: 'Máy chưa xác minh',
-      value: summary?.unverifiedMachines ?? 0,
-      detail: `${summary?.pendingReviewMachines ?? 0} máy chờ xác minh`,
-      tone: (summary?.unverifiedMachines ?? 0) > 0 ? ('warn' as const) : ('good' as const),
-      href: canOpenReports ? reportsHref('details') : undefined,
-    },
-  ];
-  const topPriorityRows = loading ? priorityRows.slice(0, 4) : priorityRows.filter((row) => row.value > 0).slice(0, 4);
-  const departmentMetrics = [
-    {
-      label: 'Khách hàng',
-      value: summary?.totalCustomers ?? 0,
-      icon: <Users size={18} />,
-      tone: 'neutral' as const,
-      to: '/customers',
-    },
-    {
-      label: 'Máy quản lý',
-      value: totalMachines,
-      icon: <Boxes size={18} />,
-      tone: availabilityRate >= 80 ? ('good' as const) : ('warn' as const),
-      to: '/technical-machines',
-    },
-    {
-      label: 'Nhân sự',
-      value: summary?.totalUsers ?? 0,
-      icon: <Users size={18} />,
-      tone: 'neutral' as const,
-      to: isAdmin ? '/users' : '/daily-work',
-    },
-    {
-      label: 'Ngành hàng',
-      value: summary?.totalBusinessLines ?? 0,
-      icon: <Layers3 size={18} />,
-      tone: 'neutral' as const,
-      to: '/product-catalog',
-    },
-  ];
-  const inventoryRows = [
-    { label: 'Trong kho', value: inStockMachines, tone: 'good' as const },
-    { label: 'Đang ghi nhận đã lắp', value: installedMachines, tone: 'neutral' as const },
-    { label: 'Đã giữ', value: reservedMachines, tone: 'warn' as const },
-    { label: 'Đã bán', value: soldMachines, tone: 'good' as const },
-    { label: 'Tách phụ kiện', value: accessorySplitMachines, tone: 'neutral' as const },
-    { label: 'Trả về', value: returnedMachines, tone: returnedMachines > 0 ? ('warn' as const) : ('good' as const) },
-  ];
-  const customerRows = [
-    { label: 'Đang chăm sóc', value: activeCustomers, tone: 'good' as const },
-    { label: 'Tiềm năng', value: potentialCustomers, tone: 'neutral' as const },
-    { label: 'Tạm ngưng', value: inactiveCustomers, tone: inactiveCustomers > 0 ? ('warn' as const) : ('good' as const) },
-    { label: 'Hạn chế', value: blacklistedCustomers, tone: blacklistedCustomers > 0 ? ('danger' as const) : ('good' as const) },
-  ];
-  const dataRows = [
-    { label: 'Máy chưa xác minh', value: summary?.unverifiedMachines ?? 0, tone: (summary?.unverifiedMachines ?? 0) > 0 ? ('warn' as const) : ('good' as const) },
-    { label: 'Máy chờ xác minh (trong số trên)', value: summary?.pendingReviewMachines ?? 0, tone: (summary?.pendingReviewMachines ?? 0) > 0 ? ('warn' as const) : ('good' as const) },
-    { label: 'Phiếu chưa gắn máy', value: openTicketsWithoutMachine, tone: openTicketsWithoutMachine > 0 ? ('warn' as const) : ('good' as const) },
-    { label: 'Máy kỹ sư tạo', value: summary?.engineerCreatedMachines ?? 0, tone: 'neutral' as const },
+
+  const statusRows = [
+    { label: 'Đang hoạt động', value: machineStatus.ACTIVE ?? 0, color: 'var(--dash-green)' },
+    { label: 'Đang bảo trì', value: machineStatus.MAINTENANCE ?? 0, color: 'var(--dash-amber)' },
+    { label: 'Đang sửa chữa', value: machineStatus.REPAIRING ?? 0, color: 'var(--dash-red)' },
+    { label: 'Ngưng hoạt động', value: machineStatus.INACTIVE ?? 0, color: 'var(--dash-slate)' },
   ];
 
   return (
     <PageFrame>
-      <section className="rounded-[22px] border border-[#e4e4e7] bg-[#f7f7f6] p-4 text-[#1f1f1f] sm:p-5">
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(360px,0.8fr)]">
-          <div className="grid content-between gap-6 rounded-[18px] border border-[#e4e4e7] bg-white p-5 sm:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="inline-flex rounded-md border border-[#e4e4e7] bg-[#f4f4f5] px-3 py-2 text-[12px] font-semibold text-[#18181b]">
-                Tổng quan hoạt động
-              </span>
-              <button
-                className="secondary-button border-[#e4e4e7] bg-white/90 text-[#333333]"
-                disabled={loading}
-                onClick={() => void dashboardQuery.refetch()}
-                type="button"
-              >
-                {loading ? <Loader2 className="spin-icon" size={17} /> : <RefreshCw size={17} />}
-                {loading ? 'Đang tải' : 'Làm mới'}
-              </button>
-            </div>
-
-            <div className="max-w-[780px]">
-              <h1 className="max-w-[720px] text-[clamp(30px,4vw,48px)] font-bold leading-[1.05] tracking-[-0.03em] tabular-nums text-[#171717]">
-                {loading ? 'Đang tải tổng quan' : totalOpenWork > 0 ? `${totalOpenWork} việc chưa hoàn tất` : 'Không có việc tồn đọng'}
-              </h1>
-            </div>
-
-            <div className="grid max-w-[720px] grid-cols-3 gap-3 max-sm:grid-cols-1">
-              {operationalPulse.map((item) => (
-                <PulseTile key={item.label} {...item} loading={loading} />
-              ))}
-            </div>
-          </div>
-
-          <div className="grid content-start gap-3 rounded-[18px] border border-[#e4e4e7] bg-white p-4 text-[#18212f]">
-            <div className="flex items-start justify-between gap-3 border-b border-[#ededf0] pb-3">
-              <div>
-                <h2 className="text-sm font-semibold text-[#3f3f46]">Nên xem trước</h2>
-              </div>
-              <span className="rounded-2xl border border-[#e4e4e7] bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#667985]">
-                {lastUpdatedAt ?? 'Chưa cập nhật'}
-              </span>
-            </div>
-
-            <div className="grid gap-2">
-              {topPriorityRows.length > 0 ? (
-                topPriorityRows.map((row) => (
-                  <Link
-                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[18px] border border-transparent bg-white px-3.5 py-3 shadow-[0_1px_2px_rgba(24,24,27,0.05)] transition hover:-translate-y-px hover:border-[#f1c4c9]"
-                    key={row.code}
-                    to={row.to}
-                  >
-                    <span className="min-w-0">
-                      <span className="block truncate text-[13px] font-semibold text-[#3f3f46]">{row.name}</span>
-                      <span className="mt-0.5 block text-[12px] font-medium text-[#71717a]">{row.status} · mở danh sách</span>
-                    </span>
-                    <strong aria-label={`${row.value} việc`} className={`tabular-nums ${row.tone === 'danger' ? 'text-[#09090b]' : row.tone === 'warn' ? 'text-[#996018]' : 'text-[#1b7a4c]'}`}>
-                      {loading ? '-' : row.value}
-                    </strong>
-                  </Link>
-                ))
-              ) : (
-                <div className="grid min-h-[188px] place-items-center rounded-[20px] border border-[#e4e4e7] bg-white px-4 text-center">
-                  <span>
-                    <CheckCircle2 className="mx-auto text-[#1b7a4c]" size={28} />
-                    <strong className="mt-3 block text-sm text-[#18212f]">Không có việc cần chú ý</strong>
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {error ? <Notice message={error} /> : null}
-
-      <section className="grid gap-4 rounded-[28px] border border-[#e4e4e7] bg-white p-5 shadow-[0_14px_34px_rgba(24,24,27,0.06)]">
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#eeeeee] pb-4">
+      <main className="dashboard-page">
+        <header className="dashboard-heading">
           <div>
-            <span className="text-[12px] font-semibold text-[#18181b]">Danh mục hệ thống</span>
-            <h2 className="mt-1 text-xl font-black tracking-[-0.02em] text-[#1f1f1f]">Khách hàng, máy và dữ liệu</h2>
+            <h1>Tổng quan</h1>
+            <p className="dashboard-subtitle">Hoạt động kỹ thuật <span aria-hidden="true">·</span> {range.caption}</p>
           </div>
-          <Link
-            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-[16px] border border-[#e4e4e7] bg-[#fafafa] px-3 text-sm font-bold text-[#333333] transition hover:border-[#18181b]/35 hover:bg-white"
-            to="/service-tickets"
-          >
-            Mở trung tâm phiếu
-            <Route size={16} />
-          </Link>
-        </div>
+          <div className="dashboard-heading-actions">
+            <span className="dashboard-updated">Cập nhật lúc {updatedAt}</span>
+            <Button className="dashboard-refresh" disabled={refreshing} onClick={() => { void dashboardQuery.refetch(); void statisticsQuery.refetch(); }} type="button" variant="outline">
+              {refreshing ? <Loader2 className="spin-icon" size={15} /> : <RefreshCw size={15} />}
+              Làm mới
+            </Button>
+          </div>
+        </header>
 
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-          {departmentMetrics.map((item) => (
-            <DepartmentMetric key={item.label} loading={loading} {...item} />
+        {error ? <Notice message={error} /> : null}
+
+        <section className="dashboard-metrics" aria-label="Chỉ số vận hành">
+          {metrics.map((metric) => (
+            <Link className={`dashboard-metric metric-${metric.tone}`} key={metric.label} to={metric.href}>
+              <span className="dashboard-metric-label">{metric.label}</span>
+              <span className="dashboard-metric-reading"><strong className="dashboard-metric-value">{loading ? '—' : metric.value.toLocaleString('vi-VN')}</strong><small>{metric.unit}</small></span>
+              <ArrowUpRight aria-hidden="true" className="dashboard-metric-arrow" size={16} />
+            </Link>
           ))}
-        </div>
+        </section>
 
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.92fr)]">
-          <BoardPanel eyebrow="Kho & máy" title="Phân bổ thiết bị">
-            <DistributionBars items={inventoryRows} loading={loading} />
-          </BoardPanel>
-          <BoardPanel eyebrow="Khách hàng" title="Trạng thái chăm sóc">
-            <DistributionBars items={customerRows} loading={loading} />
-          </BoardPanel>
-          <BoardPanel eyebrow="Dữ liệu" title="Xác minh và bổ sung">
-            <DistributionBars items={dataRows} loading={loading} />
-          </BoardPanel>
-        </div>
-      </section>
+        <section className="dashboard-content-grid">
+          <Card className="dashboard-panel dashboard-trend-panel">
+            <div className="dashboard-panel-head">
+              <div><span className="dashboard-eyebrow">KHỐI LƯỢNG CÔNG VIỆC</span><h2>Hoạt động theo thời gian</h2></div>
+              <div className="dashboard-period-switch" role="group" aria-label="Khoảng thời gian biểu đồ">
+                {(Object.keys(PERIOD_LABELS) as Period[]).map((key) => <button aria-pressed={period === key} className={period === key ? 'is-selected' : ''} key={key} onClick={() => setPeriod(key)} type="button">{PERIOD_LABELS[key]}</button>)}
+              </div>
+            </div>
+            <div className="dashboard-chart-summary">
+              <span><strong>{statisticsQuery.isLoading ? '—' : (trendSummary?.total ?? 0).toLocaleString('vi-VN')}</strong> công việc trong kỳ</span>
+              <span>Đơn vị: phiếu</span>
+            </div>
+            <TrendChart points={chartPoints} loading={statisticsQuery.isLoading} error={statisticsQuery.isError} />
+            <div className="dashboard-chart-legend" aria-label="Chú giải biểu đồ">
+              <span><i className="legend-installation" />Lắp đặt</span><span><i className="legend-repair" />Sửa chữa</span><span><i className="legend-maintenance" />Bảo trì</span><span><i className="legend-demo" />Demo / dùng thử</span>
+            </div>
+            <div className="dashboard-period-totals">
+              <div><span>Lắp đặt</span><strong>{statisticsQuery.isLoading ? '—' : (trendSummary ? chartPoints.reduce((sum, point) => sum + point.installation, 0) : 0).toLocaleString('vi-VN')}</strong></div>
+              <div><span>Sửa chữa</span><strong>{statisticsQuery.isLoading ? '—' : (trendSummary ? chartPoints.reduce((sum, point) => sum + point.repair, 0) : 0).toLocaleString('vi-VN')}</strong></div>
+              <div><span>Bảo trì</span><strong>{statisticsQuery.isLoading ? '—' : (trendSummary ? chartPoints.reduce((sum, point) => sum + point.maintenance, 0) : 0).toLocaleString('vi-VN')}</strong></div>
+              <div><span>Demo / dùng thử</span><strong>{statisticsQuery.isLoading ? '—' : (trendSummary ? chartPoints.reduce((sum, point) => sum + (point.demo ?? 0), 0) : 0).toLocaleString('vi-VN')}</strong></div>
+              {canOpenReports ? <Link to={`/technical-statistics?from=${range.from}&to=${range.to}`}>Chi tiết thống kê <ChevronRight size={15} /></Link> : null}
+            </div>
+          </Card>
 
-      <section className="grid gap-4 rounded-[22px] border border-[#e4e4e7] bg-[#f7f7f6] p-4">
-        <div className="border-b border-[#e4e4e7] pb-4">
-          <h2 className="text-xl font-black tracking-[-0.02em] text-[#1f1f1f]">Công việc và tình trạng máy</h2>
-        </div>
+          <Card className="dashboard-panel dashboard-engineer-panel">
+            <div className="dashboard-panel-head">
+              <div><span className="dashboard-eyebrow">PHÂN BỔ CÔNG VIỆC</span><h2>Theo kỹ sư</h2><p>{engineerWorks.length} kỹ sư có việc trong kỳ</p></div>
+              {role === 'admin' || role === 'engineer' ? <Link className="dashboard-panel-link" to="/engineer-performance">Hiệu suất <ArrowUpRight size={14} /></Link> : null}
+            </div>
+            <EngineerWorkChart engineers={engineerWorks} loading={statisticsQuery.isLoading} error={statisticsQuery.isError} />
+          </Card>
+        </section>
 
-        <div className="grid grid-cols-[minmax(0,1.08fr)_minmax(360px,0.92fr)] gap-4 max-[1180px]:grid-cols-1">
-          <BoardPanel eyebrow="Công việc" title="Hàng đợi">
-            <QueueBars items={workQueues} loading={loading} />
-          </BoardPanel>
+        <section className="dashboard-bottom-grid">
+          <Card className="dashboard-panel dashboard-queue-panel">
+            <div className="dashboard-panel-head"><div><span className="dashboard-eyebrow">ĐIỀU PHỐI</span><h2>Phiếu đang mở</h2></div><Link className="dashboard-panel-link" to="/service-tickets">Tất cả phiếu <ArrowUpRight size={14} /></Link></div>
+            <div className="dashboard-work-list">
+              <WorkRow label="Sửa chữa" value={openRepairs} href="/service-tickets" />
+              <WorkRow label="Bảo trì" value={openMaintenances} href="/service-tickets" />
+              <WorkRow label="Lắp đặt" value={summary?.openInstallations ?? 0} href="/installations" />
+              <WorkRow label="Demo / dùng thử" value={summary?.openDemoLoans ?? 0} href="/demo-loans" />
+              <WorkRow label="Nhận / trả thiết bị" value={summary?.openDeviceServiceTickets ?? 0} href="/service-tickets" />
+            </div>
+            <div className="dashboard-queue-attention">
+              <div className="dashboard-attention-heading"><span className="dashboard-eyebrow">CẦN THEO DÕI</span><span>{priorityRows.length}</span></div>
+              {priorityRows.length ? <div className="dashboard-priority-list">{priorityRows.map((item) => <Link className="dashboard-priority-row" key={item.label} to={item.href}><i className={`priority-mark tone-${item.tone}`} /><span><strong>{item.label}</strong><small>{item.detail}</small></span><b>{item.value.toLocaleString('vi-VN')}</b><ChevronRight size={15} /></Link>)}</div> : <div className="dashboard-empty"><CheckCircle2 size={17} /> Không có mục cần xử lý</div>}
+            </div>
+          </Card>
 
-          <BoardPanel eyebrow="Thiết bị" title="Tình trạng máy">
-            <DonutMachineChart activeRate={availabilityRate} items={machineQueues} loading={loading} total={totalMachines} />
-          </BoardPanel>
-        </div>
+          <Card className="dashboard-panel dashboard-status-panel">
+            <div className="dashboard-panel-head">
+              <div><span className="dashboard-eyebrow">TÀI SẢN</span><h2>Tình trạng thiết bị</h2><p>{totalMachines.toLocaleString('vi-VN')} thiết bị trong phạm vi</p></div>
+              <Link className="dashboard-panel-link" to="/technical-machines">Danh sách thiết bị <ArrowUpRight size={14} /></Link>
+            </div>
+            <div className="dashboard-status-overview"><strong>{loading ? '—' : (machineStatus.ACTIVE ?? 0).toLocaleString('vi-VN')}</strong><span>đang hoạt động</span><div className="dashboard-status-track" aria-hidden="true">{statusRows.map((row) => <span key={row.label} style={{ background: row.color, width: `${totalMachines ? Math.max(row.value ? 1 : 0, row.value / totalMachines * 100) : 0}%` }} />)}</div></div>
+            <div className="dashboard-status-list">
+              {statusRows.map((row) => <div className="dashboard-status-row" key={row.label}><span><i style={{ background: row.color }} />{row.label}</span><strong>{loading ? '—' : row.value.toLocaleString('vi-VN')}</strong></div>)}
+            </div>
+            <div className="dashboard-verification-line"><span>Hồ sơ đã xác minh</span><strong>{loading ? '—' : `${(summary?.verifiedMachines ?? 0).toLocaleString('vi-VN')} / ${totalMachines.toLocaleString('vi-VN')}`}</strong></div>
+          </Card>
+        </section>
 
-        <div className="grid gap-2 border-t border-[#f4e2e4] pt-4 sm:grid-cols-3">
-          <ActionLink icon={<Wrench size={17} />} label="Tổng hợp phiếu" to="/service-tickets" />
-          <ActionLink icon={<ClipboardCheck size={17} />} label="Lịch công việc" to="/daily-work" />
-          <ActionLink icon={<PackageSearch size={17} />} label={`${loading ? '…' : installedMachineTotal} máy theo lọc lắp đặt`} to="/technical-machines?installState=INSTALLED" />
-        </div>
-      </section>
-
-      <section className="grid gap-4 rounded-[28px] border border-[#e4e4e7] bg-white p-5 shadow-[0_14px_34px_rgba(24,24,27,0.06)]">
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#eeeeee] pb-4">
-          <div>
-            <span className="text-[12px] font-semibold text-[#18181b]">Máy phòng kỹ thuật đang quản lý</span>
-            <h2 className="mt-1 text-xl font-black tracking-[-0.02em] text-[#1f1f1f]">Danh sách lắp đặt theo ngành hàng</h2>
-          </div>
-          <Link
-            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-[16px] border border-[#e4e4e7] bg-[#fafafa] px-3 text-sm font-bold text-[#333333] transition hover:border-[#18181b]/35 hover:bg-white"
-            to="/technical-machines?installState=INSTALLED"
-          >
-            Xem danh sách máy
-            <PackageSearch size={16} />
-          </Link>
-        </div>
-
-        <InstalledIndustryPanel
-          groups={installedIndustryGroups}
-          loading={loading}
-          total={installedMachineTotal}
-        />
-      </section>
+      </main>
     </PageFrame>
   );
 }
 
-function InstalledIndustryPanel({
-  groups,
-  loading,
-  total,
-}: {
-  groups: NonNullable<TechnicalMachines['productIndustries']>;
-  loading: boolean;
-  total: number;
-}) {
-  const maxValue = Math.max(1, ...groups.map((group) => group.count));
+function TrendChart({ points, loading, error }: { points: TrendPoint[]; loading: boolean; error: boolean }) {
+  const width = 1200;
+  const height = 270;
+  const margin = { top: 12, right: 16, bottom: 36, left: 48 };
+  const plotWidth = width - margin.left - margin.right;
+  const plotHeight = height - margin.top - margin.bottom;
+  const maxValue = Math.max(0, ...points.map((point) => point.installation + point.repair + point.maintenance + (point.demo ?? 0)));
+  const scaleMax = Math.max(4, Math.ceil(maxValue / 4) * 4);
+  const y = (value: number) => margin.top + plotHeight - value / scaleMax * plotHeight;
+  const series = [
+    { key: 'installation', label: 'lắp đặt', color: '#941b2a' },
+    { key: 'repair', label: 'sửa chữa', color: '#647e8b' },
+    { key: 'maintenance', label: 'bảo trì', color: '#688a79' },
+    { key: 'demo', label: 'demo / dùng thử', color: '#ad8654' },
+  ] as const;
+  const labelIndexes = points.length <= 7 ? points.map((_, index) => index) : Array.from(new Set([0, Math.round((points.length - 1) / 4), Math.round((points.length - 1) / 2), Math.round((points.length - 1) * 3 / 4), points.length - 1]));
+  const slotWidth = points.length ? plotWidth / points.length : plotWidth;
+  const barWidth = Math.min(28, slotWidth * 0.68);
+  const baseline = y(0);
 
-  if (loading) {
-    return (
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, index) => (
-          <div className="h-32 animate-pulse rounded-[22px] border border-[#eeeeee] bg-[#fafafa]" key={index} />
+  if (error) return <div className="dashboard-chart-message">Không tải được dữ liệu biểu đồ.</div>;
+  if (loading) return <div className="dashboard-chart-message"><Loader2 className="spin-icon" size={18} /> Đang tải số liệu</div>;
+  if (!points.length) return <div className="dashboard-chart-message">Không có dữ liệu trong khoảng thời gian này.</div>;
+
+  return (
+    <div className="dashboard-chart-wrap">
+      <svg aria-label="Biểu đồ cột số công việc lắp đặt, sửa chữa, bảo trì và demo theo thời gian" className="dashboard-trend-chart" role="img" viewBox={`0 0 ${width} ${height}`}>
+        {[0, 1, 2, 3, 4].map((step) => {
+          const value = scaleMax * step / 4;
+          const cy = y(value);
+          return <g key={step}><line x1={margin.left} x2={width - margin.right} y1={cy} y2={cy} className="chart-grid-line" /><text x={margin.left - 10} y={cy + 4} textAnchor="end" className="chart-axis-label">{Math.round(value)}</text></g>;
+        })}
+        {points.map((point, index) => {
+          const x = margin.left + index * slotWidth + (slotWidth - barWidth) / 2;
+          let accumulated = 0;
+          return <g key={point.key}>{series.map((item) => {
+            const value = point[item.key] ?? 0;
+            const barHeight = value ? Math.max(2, value / scaleMax * plotHeight - (accumulated ? 2 : 0)) : 0;
+            const barY = baseline - (accumulated + value) / scaleMax * plotHeight;
+            accumulated += value;
+            return value ? <rect key={item.key} x={x} y={barY} width={barWidth} height={barHeight} rx={Math.min(4, barWidth / 2)} fill={item.color}><title>{`${point.label}: ${value} công việc ${item.label}`}</title></rect> : null;
+          })}</g>;
+        })}
+        {labelIndexes.map((index) => <text key={points[index].key} x={margin.left + index * slotWidth + slotWidth / 2} y={height - 8} textAnchor="middle" className="chart-axis-label">{points[index].label}</text>)}
+      </svg>
+    </div>
+  );
+}
+
+function EngineerWorkChart({ engineers, loading, error }: { engineers: EngineerWork[]; loading: boolean; error: boolean }) {
+  const maxTotal = Math.max(1, ...engineers.map((engineer) => engineer.total));
+  if (error) return <div className="dashboard-chart-message">Không tải được số liệu theo kỹ sư.</div>;
+  if (loading) return <div className="dashboard-chart-message"><Loader2 className="spin-icon" size={18} /> Đang tải số liệu</div>;
+  if (!engineers.length) return <div className="dashboard-chart-message">Chưa có công việc theo kỹ sư trong kỳ này.</div>;
+
+  return (
+    <div className="dashboard-engineer-chart" aria-label="Số công việc theo kỹ sư trong kỳ">
+      <div className="dashboard-chart-legend" aria-label="Chú giải biểu đồ">
+        <span><i className="legend-installation" />Lắp đặt</span>
+        <span><i className="legend-repair" />Sửa chữa</span>
+        <span><i className="legend-maintenance" />Bảo trì</span>
+        <span><i className="legend-demo" />Demo / dùng thử</span>
+      </div>
+      <div className="dashboard-engineer-rows">
+        {engineers.map((engineer) => (
+          <div className="dashboard-engineer-row" key={engineer.engineerId}>
+            <span className="dashboard-engineer-name" title={engineer.engineerName}>{engineer.engineerName}</span>
+            <span className="dashboard-engineer-track" role="img" aria-label={`${engineer.engineerName}: ${engineer.total} công việc`}>
+              <span className="dashboard-engineer-fill" style={{ width: `${engineer.total / maxTotal * 100}%` }}>
+                <i className="engineer-bar-installation" style={{ width: `${engineer.total ? engineer.installation / engineer.total * 100 : 0}%` }} />
+                <i className="engineer-bar-repair" style={{ width: `${engineer.total ? engineer.repair / engineer.total * 100 : 0}%` }} />
+                <i className="engineer-bar-maintenance" style={{ width: `${engineer.total ? engineer.maintenance / engineer.total * 100 : 0}%` }} />
+                <i className="engineer-bar-demo" style={{ width: `${engineer.total ? (engineer.demo ?? 0) / engineer.total * 100 : 0}%` }} />
+              </span>
+            </span>
+            <strong className="dashboard-engineer-total">{engineer.total.toLocaleString('vi-VN')}</strong>
+          </div>
         ))}
       </div>
-    );
+      <div className="dashboard-engineer-scale"><span>0</span><span>{maxTotal.toLocaleString('vi-VN')} công việc</span></div>
+    </div>
+  );
+}
+
+function WorkRow({ label, value, href }: { label: string; value: number; href: string }) {
+  return <Link className="dashboard-work-row" to={href}><span>{label}</span><strong>{value.toLocaleString('vi-VN')}</strong><ChevronRight size={15} /></Link>;
+}
+
+function getRange(period: Period) {
+  const today = new Date();
+  const to = formatDate(today);
+  if (period === 'year') {
+    return { from: `${today.getFullYear()}-01-01`, to, caption: `01/01/${today.getFullYear()} – ${to.split('-').reverse().join('/')}` };
+  }
+  if (period === 'month') {
+    const from = formatDate(new Date(today.getFullYear(), today.getMonth(), 1));
+    return { from, to, caption: `${from.split('-').reverse().join('/')} – ${to.split('-').reverse().join('/')}` };
+  }
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 29);
+  const from = formatDate(start);
+  return { from, to, caption: `${from.split('-').reverse().join('/')} – ${to.split('-').reverse().join('/')}` };
+}
+
+function formatDate(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function buildTrendPoints(days: TrendDay[], period: Period, from: string, to: string): TrendPoint[] {
+  const map = new Map<string, TrendPoint>();
+  days.forEach((day) => {
+    const key = period === 'year' ? day.date.slice(0, 7) : day.date;
+    const date = new Date(`${day.date}T00:00:00`);
+    const label = period === 'year'
+      ? `T${date.getMonth() + 1}`
+      : date.toLocaleDateString('vi-VN', { day: '2-digit' });
+    const point = map.get(key) ?? { key, label, installation: 0, repair: 0, maintenance: 0, demo: 0 };
+    point.installation += day.installation;
+    point.repair += day.repair;
+    point.maintenance += day.maintenance;
+    point.demo += day.demo ?? 0;
+    map.set(key, point);
+  });
+
+  if (!days.length) return [];
+  if (period === 'year') {
+    const year = Number(from.slice(0, 4));
+    const lastMonth = Number(to.slice(5, 7));
+    return Array.from({ length: lastMonth }, (_, index) => {
+      const date = new Date(year, index, 1);
+      const key = `${year}-${String(index + 1).padStart(2, '0')}`;
+      return map.get(key) ?? { key, label: `T${date.getMonth() + 1}`, installation: 0, repair: 0, maintenance: 0, demo: 0 };
+    });
   }
 
-  if (!groups.length) {
-    return (
-      <div className="grid min-h-36 place-items-center rounded-[22px] border border-dashed border-[#d7d7d7] bg-[#fafafa] px-4 text-center">
-        <span>
-                  <strong className="block text-sm text-[#1f1f1f]">Chưa có máy trong danh sách lắp đặt</strong>
-        </span>
-      </div>
-    );
+  const points: TrendPoint[] = [];
+  const cursor = new Date(`${from}T00:00:00`);
+  const end = new Date(`${to}T00:00:00`);
+  while (cursor <= end) {
+    const key = formatDate(cursor);
+    const existing = map.get(key);
+    points.push(existing ?? {
+      key,
+      label: period === 'month' ? String(cursor.getDate()) : cursor.toLocaleDateString('vi-VN', { day: '2-digit' }),
+      installation: 0,
+      repair: 0,
+      maintenance: 0,
+      demo: 0,
+    });
+    cursor.setDate(cursor.getDate() + 1);
   }
-
-  return (
-    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-      {groups.map((group) => {
-        const percent = total > 0 ? Math.round((group.count / total) * 100) : 0;
-        const width = Math.max(8, Math.round((group.count / maxValue) * 100));
-
-        return (
-          <Link
-            className="grid min-h-32 gap-3 rounded-[22px] border border-[#eeeeee] bg-[#fafafa] p-4 transition hover:-translate-y-px hover:border-[#18181b]/30 hover:bg-white hover:shadow-[0_14px_30px_rgba(24,24,27,0.07)]"
-            key={group.id ?? group.name}
-            to={`/technical-machines?installState=INSTALLED${group.id ? `&productIndustryId=${group.id}` : ''}`}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <span className="min-w-0">
-                <strong className="block [overflow-wrap:anywhere] text-sm font-black text-[#1f1f1f]">{group.name}</strong>
-                <span className="mt-1 block text-xs font-semibold text-[#71717a]">
-                  {group.businessLines} nhóm sản phẩm
-                </span>
-              </span>
-              <strong className="text-2xl font-black leading-none text-[#18181b]">{group.count}</strong>
-            </div>
-            <div>
-              <div className="h-2 overflow-hidden rounded-full bg-[#e4e4e7]">
-                <span className="block h-full rounded-full bg-[#177245]" style={{ width: `${width}%` }} />
-              </div>
-              <span className="mt-2 block text-xs font-bold text-[#666666]">{percent}% trong danh sách</span>
-            </div>
-          </Link>
-        );
-      })}
-    </div>
-  );
-}
-
-function PulseTile({
-  label,
-  value,
-  detail,
-  href,
-  tone,
-  loading,
-}: {
-  label: string;
-  value: number | string;
-  detail: string;
-  href?: string;
-  tone: Tone;
-  loading: boolean;
-}) {
-  const style = toneClass(tone);
-  const content = (
-    <>
-      <span className="block text-[12px] font-semibold text-[#777777]">{label}</span>
-      <strong className={`mt-2 block text-[30px] leading-none tabular-nums ${style.text}`}>{loading ? '-' : value}</strong>
-      <span className="mt-2 block min-h-8 text-[12px] leading-4 text-[#666666]">{loading ? 'Đang tải dữ liệu' : detail}</span>
-    </>
-  );
-
-  if (!href) {
-    return <div className="rounded-2xl border border-[#e4e4e7] bg-white/82 p-3.5 shadow-[0_10px_24px_rgba(24,24,27,0.08)] backdrop-blur-md">{content}</div>;
-  }
-
-  return (
-    <Link className="rounded-xl border border-[#e4e4e7] bg-white p-3.5 transition hover:-translate-y-px hover:border-[#18181b] hover:bg-white" to={href}>
-      {content}
-    </Link>
-  );
-}
-
-function BoardPanel({ eyebrow, title, children }: { eyebrow: string; title: string; children: ReactNode }) {
-  return (
-    <section className="grid gap-4 rounded-[24px] border border-[#e4e4e7] bg-white p-5 shadow-[0_8px_24px_rgba(24,24,27,0.05)]">
-      <div>
-        <span className="text-[12px] font-medium text-[#666666]">{eyebrow}</span>
-        <h2 className="mt-1 text-lg font-semibold text-[#1f1f1f]">{title}</h2>
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function DepartmentMetric({
-  icon,
-  label,
-  value,
-  to,
-  tone,
-  loading,
-}: {
-  icon: ReactNode;
-  label: string;
-  value: number | string;
-  to: string;
-  tone: Tone;
-  loading: boolean;
-}) {
-  const style = toneClass(tone);
-
-  return (
-    <Link
-      className="grid min-h-[118px] content-between rounded-[22px] border border-[#e4e4e7] bg-[#ffffff] p-3.5 shadow-[0_8px_20px_rgba(24,24,27,0.05)] transition hover:-translate-y-px hover:border-[#18181b]/35 hover:shadow-[0_14px_30px_rgba(24,24,27,0.08)]"
-      to={to}
-    >
-      <span className={`grid h-10 w-10 place-items-center rounded-2xl ${style.panel}`}>{icon}</span>
-      <span>
-        <strong className="block text-3xl leading-none text-[#18181b]">{loading ? '-' : value}</strong>
-        <span className="mt-2 block text-sm font-bold text-[#52525b]">{label}</span>
-      </span>
-    </Link>
-  );
-}
-
-function DistributionBars({
-  items,
-  loading,
-}: {
-  items: Array<{ label: string; value: number; tone: Tone }>;
-  loading: boolean;
-}) {
-  const maxValue = Math.max(1, ...items.map((item) => item.value));
-
-  return (
-    <div className="grid gap-2.5">
-      {items.map((item) => {
-        const style = toneClass(item.tone);
-        const width = loading ? 0 : Math.max(item.value > 0 ? 8 : 0, Math.round((item.value / maxValue) * 100));
-
-        return (
-          <div className="grid grid-cols-[112px_minmax(0,1fr)_42px] items-center gap-3 text-sm max-sm:grid-cols-[1fr_42px]" key={item.label}>
-            <span className="font-semibold text-[#3f3f46] max-sm:col-span-1">{item.label}</span>
-            <div className="h-7 overflow-hidden rounded-full bg-[#f0f0f1] max-sm:order-3 max-sm:col-span-2">
-              <span className={`block h-full rounded-full ${style.bar}`} style={{ width: `${width}%` }} />
-            </div>
-            <strong className={`text-right ${style.text}`}>{loading ? '-' : item.value}</strong>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-function DonutMachineChart({
-  items,
-  activeRate,
-  total,
-  loading,
-}: {
-  items: Array<{ label: string; value: number; tone: Tone }>;
-  activeRate: number;
-  total: number;
-  loading: boolean;
-}) {
-  const radius = 52;
-  const circumference = 2 * Math.PI * radius;
-  const dataTotal = Math.max(0, items.reduce((sum, item) => sum + item.value, 0));
-  let offset = 0;
-
-  return (
-    <div className="grid grid-cols-[178px_minmax(0,1fr)] items-center gap-4 rounded-[24px] border border-[#e4e4e7] bg-[#ffffff] p-3 max-sm:grid-cols-1">
-      <div className="relative h-[178px] w-[178px] justify-self-center">
-        <svg className="h-full w-full -rotate-90" viewBox="0 0 160 160" role="img" aria-label="Sơ đồ tròn trạng thái đội máy">
-          <circle cx="80" cy="80" fill="none" r={radius} stroke="#eeeeee" strokeWidth="18" />
-          {dataTotal > 0
-            ? items.map((item) => {
-                const segment = (item.value / dataTotal) * circumference;
-                const dashOffset = -offset;
-                offset += segment;
-
-                return (
-                  <circle
-                    cx="80"
-                    cy="80"
-                    fill="none"
-                    key={item.label}
-                    r={radius}
-                    stroke={toneClass(item.tone).hex}
-                    strokeDasharray={`${segment} ${circumference - segment}`}
-                    strokeDashoffset={dashOffset}
-                    strokeLinecap="round"
-                    strokeWidth="18"
-                  />
-                );
-              })
-            : null}
-        </svg>
-        <div className="absolute inset-0 grid place-items-center text-center">
-          <span>
-            <strong className="block text-3xl leading-none text-[#1f1f1f]">{loading ? '-' : `${activeRate}%`}</strong>
-            <small className="mt-1 block text-xs font-medium text-[#666666]">sẵn sàng</small>
-          </span>
-        </div>
-      </div>
-      <div className="grid gap-2">
-        <div className="mb-1 text-sm font-semibold text-[#333333]">Tổng {loading ? '-' : total} máy</div>
-        {items.map((item) => {
-          const style = toneClass(item.tone);
-
-          return (
-            <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-2xl bg-white px-3 py-2 text-sm shadow-[0_1px_2px_rgba(24,24,27,0.04)]" key={item.label}>
-              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: style.hex }} />
-              <span className="font-semibold text-[#333333]">{item.label}</span>
-              <strong className={style.text}>{loading ? '-' : item.value}</strong>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function QueueBars({ items, loading }: { items: Array<{ label: string; value: number; tone: Tone }>; loading: boolean }) {
-  const maxValue = Math.max(1, ...items.map((item) => item.value));
-
-  return (
-    <div className="grid gap-3">
-      {items.map((item) => {
-        const width = loading ? 0 : Math.max(7, Math.round((item.value / maxValue) * 100));
-        const style = toneClass(item.tone);
-
-        return (
-          <div className="grid gap-1.5" key={item.label}>
-            <div className="flex items-center justify-between gap-3 text-sm">
-              <span className="font-semibold text-[#333333]">{item.label}</span>
-              <strong className={style.text}>{loading ? '-' : item.value}</strong>
-            </div>
-            <div className="h-2.5 overflow-hidden rounded-full bg-[#eeeeee]">
-              <span className={`block h-full rounded-full ${style.bar}`} style={{ width: `${width}%` }} />
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-function ActionLink({ icon, label, to }: { icon: ReactNode; label: string; to: string }) {
-  return (
-    <Link className="inline-flex min-h-11 items-center justify-center gap-2 rounded-[18px] border border-[#e4e4e7] bg-white px-3 text-[14px] font-bold text-[#333333] transition hover:-translate-y-px hover:border-[#18181b]/35 hover:bg-[#f4f4f5] hover:text-[#18181b]" to={to}>
-      {icon}
-      {label}
-    </Link>
-  );
-}
-
-function toneClass(tone: Tone) {
-  if (tone === 'good') return { panel: 'border-[#b9e8ca] bg-[#eefaf3]', text: 'text-[#177245]', icon: 'text-[#177245]', bar: 'bg-[#177245]', hex: '#177245' };
-  if (tone === 'warn') return { panel: 'border-[#efd8a8] bg-[#fff8ed]', text: 'text-[#9b5a17]', icon: 'text-[#9b5a17]', bar: 'bg-[#9b5a17]', hex: '#9b5a17' };
-  if (tone === 'danger') return { panel: 'border-[#fecdd3] bg-[#fff1f3]', text: 'text-[#b5121b]', icon: 'text-[#b5121b]', bar: 'bg-[#b5121b]', hex: '#b5121b' };
-  return { panel: 'border-[#e4e4e7] bg-[#f4f4f5]', text: 'text-[#18181b]', icon: 'text-[#18181b]', bar: 'bg-[#18181b]', hex: '#18181b' };
-}
-
-function count(source: Record<string, number> | undefined, key: string) {
-  return source?.[key] ?? 0;
+  return points;
 }

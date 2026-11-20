@@ -20,8 +20,16 @@ import {
   WorkReviewStatus,
 } from '@prisma/client';
 import * as ExcelJS from 'exceljs';
+import {
+  customerAccessWhere,
+  machineAccessWhere,
+  userAccessWhere,
+} from '../auth/access-scope';
 import { createHash } from 'crypto';
 import { RequestUser } from '../common/request-user.type';
+import { normalizeCustomerName, normalizePhone } from '../common/normalize-phone';
+import { normalizeCodeSegment } from '../common/code-format';
+import { sequenceCode } from '../common/sequence-code';
 import { PrismaService } from '../prisma/prisma.service';
 
 type Party = {
@@ -100,8 +108,11 @@ type ImportSummary = {
   existingProbeSerials: number;
   rowsMissingCustomer: number;
   rowsMissingModel: number;
+  rowsMissingCatalogModel: number;
+  rowsMissingManufacturer: number;
   unresolvedInstallerNames: string[];
   unresolvedCheckerNames: string[];
+  rowsMissingInstaller: number;
   rowsMissingInstallDate: number;
   warnings: string[];
 };
@@ -109,6 +120,242 @@ type ImportSummary = {
 @Injectable()
 export class DataImportsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  async getQualityReport(user: RequestUser) {
+    const machineScope = machineAccessWhere(user);
+    const customerScope = customerAccessWhere(user);
+    const userScope = userAccessWhere(user);
+    const [machineCounts, machineSamples, businessLineCounts, businessLineSamples, customersWithMissingContact, customerSamples, userPhoneRows, customerPhoneRows] =
+      await Promise.all([
+        Promise.all([
+          this.prisma.machine.count({ where: { AND: [machineScope, { OR: [{ businessLineId: null }, { businessLineId: '' }] }] } }),
+          this.prisma.machine.count({ where: { AND: [machineScope, { warrantyEndDate: null }] } }),
+          this.prisma.machine.count({ where: { AND: [machineScope, { OR: [{ machineCode: null }, { machineCode: '' }] }] } }),
+          this.prisma.machine.count({ where: { AND: [machineScope, { OR: [{ manufacturer: null }, { manufacturer: '' }] }] } }),
+        ]),
+        Promise.all([
+          this.prisma.machine.findMany({ where: { AND: [machineScope, { OR: [{ businessLineId: null }, { businessLineId: '' }] }] }, select: { machineCode: true, serialNumber: true, modelName: true }, take: 20, orderBy: { serialNumber: 'asc' } }),
+          this.prisma.machine.findMany({ where: { AND: [machineScope, { warrantyEndDate: null }] }, select: { machineCode: true, serialNumber: true, modelName: true }, take: 20, orderBy: { serialNumber: 'asc' } }),
+          this.prisma.machine.findMany({ where: { AND: [machineScope, { OR: [{ machineCode: null }, { machineCode: '' }] }] }, select: { machineCode: true, serialNumber: true, modelName: true }, take: 20, orderBy: { serialNumber: 'asc' } }),
+          this.prisma.machine.findMany({ where: { AND: [machineScope, { OR: [{ manufacturer: null }, { manufacturer: '' }] }] }, select: { machineCode: true, serialNumber: true, modelName: true }, take: 20, orderBy: { serialNumber: 'asc' } }),
+        ]),
+        Promise.all([
+          this.prisma.businessLine.count({ where: { code: '' } }),
+          this.prisma.businessLine.count({ where: { productIndustryId: null } }),
+        ]),
+        Promise.all([
+          this.prisma.businessLine.findMany({ where: { code: '' }, select: { id: true, code: true, name: true, productIndustry: { select: { code: true, name: true } } }, take: 20, orderBy: { name: 'asc' } }),
+          this.prisma.businessLine.findMany({ where: { productIndustryId: null }, select: { id: true, code: true, name: true, productIndustry: { select: { code: true, name: true } } }, take: 20, orderBy: { name: 'asc' } }),
+        ]),
+        this.prisma.customer.count({
+          where: {
+            AND: [customerScope, { OR: [
+              { phone: null }, { phone: '' },
+              { contactPerson: null }, { contactPerson: '' },
+              { contactPhone: null }, { contactPhone: '' },
+            ] }],
+          },
+        }),
+        this.prisma.customer.findMany({
+          where: {
+            AND: [customerScope, { OR: [
+              { phone: null }, { phone: '' },
+              { contactPerson: null }, { contactPerson: '' },
+              { contactPhone: null }, { contactPhone: '' },
+            ] }],
+          },
+          select: { name: true, phone: true, contactPerson: true, contactPhone: true },
+          take: 20,
+          orderBy: { name: 'asc' },
+        }),
+        this.prisma.user.findMany({
+          where: { AND: [userScope, { phone: { not: null } }] },
+          select: { id: true, fullName: true, phone: true },
+          orderBy: { fullName: 'asc' },
+        }),
+        this.prisma.customer.findMany({
+          where: { AND: [customerScope, { phone: { not: null } }] },
+          select: { id: true, name: true, phone: true },
+          orderBy: { name: 'asc' },
+        }),
+      ]);
+
+    const findDuplicatePhoneGroups = <T extends { id: string; phone: string | null }>(
+      rows: T[],
+      keyFor: (row: T) => string,
+    ) => {
+      const groups = new Map<string, T[]>();
+      for (const row of rows) {
+        const phone = normalizePhone(row.phone);
+        if (!phone) continue;
+        const key = `${keyFor(row)}|${phone}`;
+        const group = groups.get(key) ?? [];
+        group.push(row);
+        groups.set(key, group);
+      }
+      return [...groups.values()].filter((group) => group.length > 1);
+    };
+    const duplicateStaffPhones = findDuplicatePhoneGroups(userPhoneRows, () => 'phone');
+    const duplicateCustomerIdentities = findDuplicatePhoneGroups(
+      customerPhoneRows,
+      (row) => normalizeCustomerName(row.name),
+    );
+    const [machinesWithoutBusinessLine, machinesWithoutWarranty, machinesWithoutCode, machinesWithoutManufacturer] = machineCounts;
+    const machineExampleLabels = machineSamples.map((rows) => rows.map((row) => `${row.machineCode || 'Chưa có mã'} · ${row.serialNumber} · ${row.modelName}`));
+    const [businessLinesWithoutCode, businessLinesWithoutProductIndustry] = businessLineCounts;
+    const businessLineExampleLabels = businessLineSamples.map((rows) =>
+      rows.map((row) => `${row.code || 'Chưa có mã'} · ${row.name}${row.productIndustry ? ` · ${row.productIndustry.code} ${row.productIndustry.name}` : ''}`),
+    );
+
+    return {
+      generatedAt: new Date().toISOString(),
+      issues: [
+        { key: 'machines_without_business_line', label: 'Máy chưa phân ngành hàng', count: machinesWithoutBusinessLine, examples: machineExampleLabels[0] },
+        { key: 'machines_without_warranty_end', label: 'Máy chưa có hạn bảo hành', count: machinesWithoutWarranty, examples: machineExampleLabels[1] },
+        { key: 'machines_without_code', label: 'Máy chưa có mã máy', count: machinesWithoutCode, examples: machineExampleLabels[2] },
+        { key: 'machines_without_manufacturer', label: 'Máy chưa có hãng sản xuất', count: machinesWithoutManufacturer, examples: machineExampleLabels[3] },
+        { key: 'business_lines_without_code', label: 'Ngành hàng chưa có mã', count: businessLinesWithoutCode, examples: businessLineExampleLabels[0] },
+        { key: 'business_lines_without_product_industry', label: 'Ngành hàng chưa được phân nhóm sản phẩm', count: businessLinesWithoutProductIndustry, examples: businessLineExampleLabels[1] },
+        {
+          key: 'customers_without_contact',
+          label: 'Khách hàng thiếu số điện thoại hoặc người liên hệ',
+          count: customersWithMissingContact,
+          examples: customerSamples.map((row) => `${row.name} · ${row.phone || 'thiếu SĐT'} · ${row.contactPerson || row.contactPhone ? row.contactPerson || 'thiếu SĐT liên hệ' : 'thiếu liên hệ'}`),
+        },
+        {
+          key: 'duplicate_staff_phones',
+          label: 'Nhóm nhân sự dùng chung số điện thoại',
+          count: duplicateStaffPhones.length,
+          samples: duplicateStaffPhones.slice(0, 20).map((group) => ({
+            ids: group.map((row) => row.id),
+            names: group.map((row) => row.fullName),
+            phone: group[0]?.phone,
+          })),
+        },
+        {
+          key: 'duplicate_customer_identity',
+          label: 'Nhóm khách hàng trùng tên và số điện thoại',
+          count: duplicateCustomerIdentities.length,
+          samples: duplicateCustomerIdentities.slice(0, 20).map((group) => ({
+            ids: group.map((row) => row.id),
+            names: group.map((row) => row.name),
+            phone: group[0]?.phone,
+          })),
+        },
+      ],
+      note: 'Đây là cảnh báo để rà soát. Hệ thống không tự sửa hoặc xóa dữ liệu.',
+    };
+  }
+
+  async getQualityIssueRecords(
+    issueKey: string,
+    user: RequestUser,
+    pageValue?: string,
+    limitValue?: string,
+  ) {
+    const page = Math.max(1, Number.parseInt(pageValue || '1', 10) || 1);
+    const limit = Math.min(100, Math.max(1, Number.parseInt(limitValue || '100', 10) || 100));
+    let data: Array<Record<string, unknown>>;
+    let total: number;
+
+    if (issueKey === 'machines_without_business_line' || issueKey === 'machines_without_warranty_end' || issueKey === 'machines_without_code' || issueKey === 'machines_without_manufacturer') {
+      const issueWhere: Prisma.MachineWhereInput = issueKey === 'machines_without_business_line'
+        ? { OR: [{ businessLineId: null }, { businessLineId: '' }] }
+        : issueKey === 'machines_without_warranty_end'
+          ? { warrantyEndDate: null }
+          : issueKey === 'machines_without_code'
+            ? { OR: [{ machineCode: null }, { machineCode: '' }] }
+            : { OR: [{ manufacturer: null }, { manufacturer: '' }] };
+      const where: Prisma.MachineWhereInput = { AND: [machineAccessWhere(user), issueWhere] };
+      const [rows, count] = await Promise.all([
+        this.prisma.machine.findMany({
+          where,
+          select: {
+            id: true,
+            machineCode: true,
+            serialNumber: true,
+            modelName: true,
+            manufacturer: true,
+            businessLineId: true,
+            warrantyEndDate: true,
+          },
+          orderBy: { serialNumber: 'asc' },
+          skip: (page - 1) * limit,
+          take: limit,
+        }),
+        this.prisma.machine.count({ where }),
+      ]);
+      data = rows;
+      total = count;
+    } else if (issueKey === 'business_lines_without_code' || issueKey === 'business_lines_without_product_industry') {
+      const where: Prisma.BusinessLineWhereInput = issueKey === 'business_lines_without_code'
+        ? { code: '' }
+        : { productIndustryId: null };
+      const [rows, count] = await Promise.all([
+        this.prisma.businessLine.findMany({
+          where,
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            manufacturer: true,
+            expertiseGroup: true,
+            productIndustry: { select: { code: true, name: true } },
+          },
+          orderBy: { name: 'asc' },
+          skip: (page - 1) * limit,
+          take: limit,
+        }),
+        this.prisma.businessLine.count({ where }),
+      ]);
+      data = rows;
+      total = count;
+    } else if (issueKey === 'customers_without_contact') {
+      const where: Prisma.CustomerWhereInput = {
+        AND: [customerAccessWhere(user), { OR: [
+          { phone: null }, { phone: '' },
+          { contactPerson: null }, { contactPerson: '' },
+          { contactPhone: null }, { contactPhone: '' },
+        ] }],
+      };
+      const [rows, count] = await Promise.all([
+        this.prisma.customer.findMany({
+          where,
+          select: { id: true, name: true, phone: true, contactPerson: true, contactPhone: true, province: true },
+          orderBy: { name: 'asc' },
+          skip: (page - 1) * limit,
+          take: limit,
+        }),
+        this.prisma.customer.count({ where }),
+      ]);
+      data = rows;
+      total = count;
+    } else if (issueKey === 'duplicate_staff_phones' || issueKey === 'duplicate_customer_identity') {
+      const isStaff = issueKey === 'duplicate_staff_phones';
+      const groups = isStaff
+        ? groupPhoneRows(
+            await this.prisma.user.findMany({ where: { AND: [userAccessWhere(user), { phone: { not: null } }] }, select: { id: true, fullName: true, phone: true } }),
+            () => 'phone',
+          )
+        : groupPhoneRows(
+            await this.prisma.customer.findMany({ where: { AND: [customerAccessWhere(user), { phone: { not: null } }] }, select: { id: true, name: true, phone: true } }),
+            (row) => normalizeCustomerName(row.name),
+          );
+      data = groups.slice((page - 1) * limit, page * limit).map((group) => ({
+        ids: group.map((row) => row.id),
+        names: group.map((row) => isStaff ? (row as { fullName?: string }).fullName : (row as { name?: string }).name),
+        phone: group[0]?.phone,
+      }));
+      total = groups.length;
+    } else {
+      throw new BadRequestException('Loại cảnh báo dữ liệu không hợp lệ.');
+    }
+
+    return {
+      data,
+      meta: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    };
+  }
 
   async preview(file: Express.Multer.File, actor: RequestUser) {
     const hash = createHash('sha256').update(file.buffer).digest('hex');
@@ -126,16 +373,21 @@ export class DataImportsService {
 
     const machineSerials = [...new Set(parsed.machines.map((row) => normalizeSerial(row.serialNumber)))];
     const probeSerials = [...new Set(parsed.machines.flatMap((row) => row.accessories.map((item) => normalizeSerial(item.serialNumber))))];
-    const [existingMachines, existingAccessories, users] = await Promise.all([
+    const [existingMachines, existingAccessories, users, machineModels] = await Promise.all([
       this.prisma.machine.findMany({ where: { serialNumber: { in: machineSerials } }, select: { serialNumber: true } }),
       this.prisma.machineAccessory.findMany({ where: { serialNumber: { in: probeSerials } }, select: { serialNumber: true } }),
       this.prisma.user.findMany({ where: { status: 'ACTIVE' }, select: { fullName: true, role: { select: { name: true } } } }),
+      this.prisma.machineModel.findMany({
+        where: { status: 'ACTIVE' },
+        select: { id: true, name: true, code: true, manufacturer: true, businessLineId: true, productCategory: true },
+      }),
     ]);
 
     const duplicateMachineSerials = duplicateKeys(parsed.machines.map((row) => normalizeSerial(row.serialNumber)));
     const duplicateProbeSerials = duplicateKeys(parsed.machines.flatMap((row) => row.accessories.map((item) => normalizeSerial(item.serialNumber))));
     const existingMachineSet = new Set(existingMachines.map((item) => normalizeSerial(item.serialNumber)));
     const existingAccessorySet = new Set(existingAccessories.map((item) => normalizeSerial(item.serialNumber ?? '')));
+    const machineModelIndex = buildImportedMachineModelIndex(machineModels);
     const engineerNameCounts = countKeys(users
       .filter((user) => user.role.name === 'engineer' || user.role.name === 'admin')
       .map((user) => normalizeName(user.fullName)));
@@ -158,8 +410,19 @@ export class DataImportsService {
       existingProbeSerials: [...new Set(probeSerials)].filter((serial) => existingAccessorySet.has(serial)).length,
       rowsMissingCustomer: parsed.machines.filter((row) => !row.buyer?.name && !row.endUser?.name).length,
       rowsMissingModel: parsed.machines.filter((row) => !row.modelName).length,
+      rowsMissingCatalogModel: parsed.machines.filter((row) =>
+        row.modelName && row.hasCatalogModel !== false && !resolveImportedMachineModel(row.modelName, machineModelIndex),
+      ).length,
+      rowsMissingManufacturer: parsed.machines.filter((row) => {
+        if (row.hasCatalogModel === false) return true;
+        const model = row.modelName ? resolveImportedMachineModel(row.modelName, machineModelIndex) : null;
+        return !model?.manufacturer?.trim();
+      }).length,
       unresolvedInstallerNames: [...installerNames].filter((name) => engineerNameCounts.get(normalizeName(name)) !== 1).slice(0, 50),
       unresolvedCheckerNames: [...checkerNames].filter((name) => engineerNameCounts.get(normalizeName(name)) !== 1).slice(0, 50),
+      rowsMissingInstaller: parsed.machines.filter((row) =>
+        !row.installerName || engineerNameCounts.get(normalizeName(row.installerName)) !== 1,
+      ).length,
       rowsMissingInstallDate: parsed.machines.filter((row) => !row.installDate).length,
       warnings: [],
     };
@@ -262,7 +525,7 @@ export class DataImportsService {
     const provinceIdByName = new Map(provinces.map((province) => [normalizeName(province.name), province.id]));
     const machineModels = await tx.machineModel.findMany({
       where: { status: 'ACTIVE' },
-      select: { id: true, name: true, code: true, businessLineId: true, productCategory: true },
+      select: { id: true, name: true, code: true, manufacturer: true, businessLineId: true, productCategory: true },
     });
     const machineModelIndex = buildImportedMachineModelIndex(machineModels);
     const existingCustomers = await tx.customer.findMany({
@@ -313,10 +576,10 @@ export class DataImportsService {
           salesChannel: input.role === 'dealer' ? null : dealerId ? CustomerSalesChannel.DEALER : CustomerSalesChannel.DIRECT,
           dealerId: dealerId ?? null,
           importReviewRegionId: actor.regionId,
-          phone: input.party.phone || null,
+          phone: normalizePhone(input.party.phone),
           contactPerson: contact?.name || null,
           contactPosition: contact?.position || null,
-          contactPhone: contact?.phone || null,
+          contactPhone: normalizePhone(contact?.phone),
           contactEmail: contact?.email || null,
           province: input.party.province || null,
           provinceId: resolveImportedProvinceId(input.party.province, provinceIdByName),
@@ -367,11 +630,16 @@ export class DataImportsService {
       const machineModel = row.hasCatalogModel !== false
         ? resolveImportedMachineModel(row.modelName, machineModelIndex)
         : null;
+      const codePrefix = normalizeCodeSegment(
+        machineModel?.code ?? machineModel?.name ?? row.modelName,
+        'MAY',
+      );
       machineRowsToCreate.push({
+        machineCode: await sequenceCode(tx, 'machine', codePrefix),
         serialNumber: normalizeSerial(row.serialNumber),
         name: row.modelName.trim(),
         modelName: row.modelName.trim(),
-        manufacturer: '',
+        manufacturer: machineModel?.manufacturer ?? '',
         // The source sheet is authoritative for imports: an ultrasound model
         // stays ultrasound even if the catalogue has a conflicting category,
         // and machines from "Máy khác" remain in the OTHER bucket.
@@ -608,15 +876,21 @@ function inferCustomerType(name: string): CustomerType {
   const value = normalizeName(name);
   if (value.includes('benh vien')) return CustomerType.HOSPITAL;
   if (value.includes('phong kham')) return CustomerType.CLINIC;
+  if (value.includes('trung tam y te') || value.includes('health center')) return CustomerType.HEALTH_CENTER;
   if (value.includes('xet nghiem') || value.includes('laboratory')) return CustomerType.LAB;
   if (value.includes('truong') || value.includes('dai hoc')) return CustomerType.UNIVERSITY;
   return CustomerType.COMPANY;
 }
 
 function partyContact(party: Party): PartyContact[] {
-  if (party.contacts) return party.contacts;
+  if (party.contacts) {
+    return party.contacts.map((contact) => ({
+      ...contact,
+      phone: normalizePhone(contact.phone),
+    }));
+  }
   if (![party.contactName, party.contactPhone, party.contactEmail, party.contactPosition].some(Boolean)) return [];
-  return [{ name: party.contactName || 'Liên hệ nhập từ Excel', phone: party.contactPhone || null, email: party.contactEmail || null, position: party.contactPosition || null }];
+  return [{ name: party.contactName || 'Liên hệ nhập từ Excel', phone: normalizePhone(party.contactPhone), email: party.contactEmail || null, position: party.contactPosition || null }];
 }
 
 function mergePartyInput(
@@ -665,6 +939,7 @@ type ImportedMachineModelOption = {
   id: string;
   name: string;
   code: string;
+  manufacturer: string | null;
   businessLineId: string;
   productCategory: MachineProductCategory;
 };
@@ -702,10 +977,6 @@ function normalizeSerial(value: string) {
   return value.trim().toUpperCase().replace(/\s+/g, '');
 }
 
-function normalizePhone(value: string) {
-  return value.replace(/\D/g, '');
-}
-
 function partyIdentity(party: Party) {
   return `${normalizeName(party.name)}|${normalizePhone(party.phone)}`;
 }
@@ -721,6 +992,20 @@ function countKeys(values: string[]) {
   return counts;
 }
 
+function groupPhoneRows<T extends { id: string; phone: string | null }>(
+  rows: T[],
+  keyFor: (row: T) => string,
+) {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const phone = normalizePhone(row.phone);
+    if (!phone) continue;
+    const key = `${keyFor(row)}|${phone}`;
+    groups.set(key, [...(groups.get(key) ?? []), row]);
+  }
+  return [...groups.values()].filter((group) => group.length > 1);
+}
+
 function buildWarnings(summary: ImportSummary, skippedRows: number) {
   const warnings: string[] = [];
   if (summary.duplicateMachineSerialGroups) warnings.push(`${summary.duplicateMachineSerialGroups} nhóm serial máy bị lặp; các dòng đó sẽ được bỏ qua.`);
@@ -728,7 +1013,10 @@ function buildWarnings(summary: ImportSummary, skippedRows: number) {
   if (summary.duplicateProbeSerialGroups) warnings.push(`${summary.duplicateProbeSerialGroups} nhóm serial đầu dò bị lặp; đầu dò đó sẽ được bỏ qua.`);
   if (summary.existingProbeSerials) warnings.push(`${summary.existingProbeSerials} serial đầu dò đã có trong hệ thống.`);
   if (summary.rowsMissingCustomer) warnings.push(`${summary.rowsMissingCustomer} dòng máy chưa có khách hàng sử dụng, sẽ được bỏ qua.`);
+  if (summary.rowsMissingCatalogModel) warnings.push(`${summary.rowsMissingCatalogModel} máy không khớp model trong danh mục; mã máy vẫn được tạo, nhưng cần kiểm tra lại ngành hàng và hãng.`);
+  if (summary.rowsMissingManufacturer) warnings.push(`${summary.rowsMissingManufacturer} máy chưa xác định được hãng từ danh mục model; cần bổ sung hãng sau khi nhập.`);
   if (summary.rowsMissingInstallDate) warnings.push(`${summary.rowsMissingInstallDate} máy thiếu ngày lắp đặt; máy và tên kỹ thuật viên vẫn được lưu nhưng không tạo mốc lịch sử lắp đặt.`);
+  if (summary.rowsMissingInstaller) warnings.push(`${summary.rowsMissingInstaller} máy chưa gắn được kỹ sư lắp đặt; cần xác minh trước khi dùng làm số liệu vận hành.`);
   if (summary.unresolvedInstallerNames.length || summary.unresolvedCheckerNames.length) warnings.push('Một số tên kỹ sư không khớp duy nhất với tài khoản đang hoạt động; sẽ giữ tên lịch sử và không tự gán tài khoản.');
   if (skippedRows) warnings.push(`${skippedRows} dòng phụ/thiếu dữ liệu nhận diện máy sẽ không được nhập thành máy.`);
   return warnings;

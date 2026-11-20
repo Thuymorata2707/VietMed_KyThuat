@@ -8,6 +8,26 @@ import {
 } from './machine-state.rules';
 
 describe('machine state rules', () => {
+  it('rejects an in-stock machine linked to a customer', () => {
+    expect(() =>
+      validateMachineState(
+        MachineStatus.ACTIVE,
+        MachineInventoryStatus.IN_STOCK,
+        'customer-1',
+      ),
+    ).toThrow('customerId must be empty when inventoryStatus is IN_STOCK');
+  });
+
+  it('allows an unassigned in-stock machine', () => {
+    expect(() =>
+      validateMachineState(
+        MachineStatus.ACTIVE,
+        MachineInventoryStatus.IN_STOCK,
+        null,
+      ),
+    ).not.toThrow();
+  });
+
   it('keeps a returned device in repair state after work is closed', () => {
     const status = getMachineStatusAfterWork(MachineInventoryStatus.RETURNED);
 

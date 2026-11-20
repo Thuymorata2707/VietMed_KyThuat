@@ -170,6 +170,12 @@ function validateMachineInventoryRequirements(
   inventoryStatus: MachineInventoryStatus,
   customerId?: string | null,
 ) {
+  if (inventoryStatus === MachineInventoryStatus.IN_STOCK && customerId) {
+    throw new BadRequestException(
+      'customerId must be empty when inventoryStatus is IN_STOCK',
+    );
+  }
+
   if (inventoryStatus === MachineInventoryStatus.INSTALLED && !customerId) {
     throw new BadRequestException(
       'customerId is required when inventoryStatus is INSTALLED',

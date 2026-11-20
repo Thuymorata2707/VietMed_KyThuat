@@ -189,9 +189,15 @@ export class ApplicationSupportService {
     if (isAdmin(user) || isManager(user)) {
       return {
         OR: [
-          { engineer: { regionId: user.regionId } },
           { customer: { regionId: user.regionId } },
-          { customerId: null },
+          { machine: { customer: { regionId: user.regionId } } },
+          {
+            AND: [
+              { customerId: null },
+              { OR: [{ machineId: null }, { machine: { customerId: null } }] },
+              { engineer: { regionId: user.regionId } },
+            ],
+          },
         ],
       };
     }

@@ -8,6 +8,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsUrl,
+  MaxLength,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -107,6 +108,11 @@ export class CreateCustomerDto {
   @IsOptional()
   @IsString()
   address?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  legacyAddress?: string;
 
   @IsOptional()
   @IsString()

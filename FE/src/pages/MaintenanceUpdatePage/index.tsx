@@ -12,6 +12,8 @@ import { DeleteRequestReviewPanel } from '../../components/DeleteRequestReviewPa
 import { DeleteTicketDialog } from '../../components/DeleteTicketDialog';
 import { PageFrame } from '../../components/PageFrame';
 import { PageTitle } from '../../components/PageTitle';
+import { Button } from '../../components/ui/button';
+import { Card } from '../../components/ui/card';
 import { WorkAttachmentsPanel } from '../../components/WorkAttachmentsPanel';
 import { WorkMachineModelFields, modelIdByName } from '../../components/WorkMachineModelFields';
 import { UsedPartDraft, WorkAccessoryOption, WorkUsedPartsEditor } from '../../components/WorkUsedPartsEditor';
@@ -331,20 +333,20 @@ export function MaintenanceUpdatePage({ user }: { user: ApiUser }) {
           meta={detail?.code ? `${detail.code} · ${statusLabel(detail.status || '')}` : undefined}
           title="Cập nhật phiếu bảo trì"
         />
-        <button className="secondary-button" onClick={() => navigate(returnTo)} type="button">
+        <Button variant="outline" onClick={() => navigate(returnTo)} type="button">
           <ArrowLeft size={17} />
           Quay lại
-        </button>
+        </Button>
       </div>
 
       {error ? <Notice message={error} /> : null}
       {success ? <div className="success-notice">{success}</div> : null}
 
       {loading ? (
-        <div className="grid min-h-64 place-items-center rounded-lg border border-[#e5e5e5] bg-white text-sm font-semibold text-[#666666]">
+        <Card className="grid min-h-64 place-items-center gap-2 text-sm font-medium text-muted-foreground shadow-none">
           <Loader2 className="spin-icon" size={18} />
           Đang tải phiếu bảo trì...
-        </div>
+        </Card>
       ) : (
         <form className="grid min-w-0 gap-5 min-[1320px]:grid-cols-[minmax(0,1fr)_380px]" onSubmit={submit}>
           <section className="grid min-w-0 gap-5">
@@ -367,14 +369,15 @@ export function MaintenanceUpdatePage({ user }: { user: ApiUser }) {
                       </option>
                     ))}
                   </select>
-                  <button
-                    className="secondary-button w-full justify-center border-[#e4e4e7] bg-[#f4f4f5] text-[#b5121b]"
+                  <Button
+                    className="w-full"
+                    variant="outline"
                     disabled={form.status === 'COMPLETED' || form.status === 'CANCELLED'}
                     onClick={() => updateForm({ status: 'COMPLETED' })}
                     type="button"
                   >
                     Hoàn thành phiếu
-                  </button>
+                  </Button>
                 </div>
                 {isAdmin ? (
                   <label className={labelClass}>
@@ -519,10 +522,10 @@ export function MaintenanceUpdatePage({ user }: { user: ApiUser }) {
                 ) : isAdmin && detail ? (
                   <span className="inline-flex items-center rounded-md border border-[#e5e7eb] bg-white px-2 py-1 text-xs font-semibold text-[#667085]">Chỉ xóa phiếu chờ xử lý</span>
                 ) : null}
-                <button className="primary-button" disabled={saving} type="submit">
+                <Button disabled={saving} type="submit">
                   {saving ? <Loader2 className="spin-icon" size={17} /> : <Save size={17} />}
                   {saving ? 'Đang lưu' : 'Lưu phiếu'}
-                </button>
+                </Button>
               </div>
             </div>
           </aside>
@@ -643,9 +646,9 @@ function StandardChecklistPanel({ items, onApply, title }: { items: string[]; on
         <div>
           <strong className="text-sm text-[#1f1f1f]">{title}</strong>
         </div>
-        <button className="secondary-button compact" onClick={onApply} type="button">
+        <Button size="sm" onClick={onApply} type="button" variant="outline">
           Thêm vào checklist
-        </button>
+        </Button>
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
         {items.map((item) => (

@@ -43,6 +43,11 @@ export class MachinesController {
     return this.machinesService.findAll(query, user);
   }
 
+  @Get('inventory-summary')
+  getInventorySummary(@CurrentUser() user: RequestUser) {
+    return this.machinesService.getInventorySummary(user);
+  }
+
   @Get('statuses')
   getStatuses() {
     return this.machinesService.getStatuses();

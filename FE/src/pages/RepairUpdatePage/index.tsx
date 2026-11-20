@@ -10,6 +10,8 @@ import { DeleteTicketDialog } from '../../components/DeleteTicketDialog';
 import { Notice } from '../../components/Notice';
 import { PageFrame } from '../../components/PageFrame';
 import { PageTitle } from '../../components/PageTitle';
+import { Button } from '../../components/ui/button';
+import { Card } from '../../components/ui/card';
 import { WorkAttachmentsPanel } from '../../components/WorkAttachmentsPanel';
 import { WorkMachineModelFields, modelIdByName } from '../../components/WorkMachineModelFields';
 import { UsedPartDraft, WorkAccessoryOption, WorkUsedPartsEditor } from '../../components/WorkUsedPartsEditor';
@@ -342,20 +344,20 @@ export function RepairUpdatePage({ user }: { user: ApiUser }) {
           meta={detail?.code ? `${detail.code} · ${statusLabel(detail.status || '')}` : undefined}
           title="Cập nhật phiếu sửa chữa"
         />
-        <button className="secondary-button" onClick={() => navigate(returnTo)} type="button">
+        <Button variant="outline" onClick={() => navigate(returnTo)} type="button">
           <ArrowLeft size={17} />
           Quay lại
-        </button>
+        </Button>
       </div>
 
       {error ? <Notice message={error} /> : null}
       {success ? <div className="success-notice">{success}</div> : null}
 
       {loading ? (
-        <div className="grid min-h-64 place-items-center rounded-lg border border-[#e5e5e5] bg-white text-sm font-semibold text-[#666666]">
+        <Card className="grid min-h-64 place-items-center gap-2 text-sm font-medium text-muted-foreground shadow-none">
           <Loader2 className="spin-icon" size={18} />
           Đang tải phiếu sửa chữa...
-        </div>
+        </Card>
       ) : (
         <form className="grid min-w-0 gap-5 min-[1320px]:grid-cols-[minmax(0,1fr)_380px]" onSubmit={submit}>
           <section className="grid min-w-0 gap-5">
@@ -403,14 +405,15 @@ export function RepairUpdatePage({ user }: { user: ApiUser }) {
                     </select>
                   </label>
                 ) : null}
-                <button
-                  className="secondary-button h-11 self-end justify-center border-[#e4e4e7] bg-[#faf9f7] text-primary"
+                <Button
+                  className="self-end"
+                  variant="outline"
                   disabled={form.status === 'COMPLETED' || form.status === 'CANCELLED'}
                   onClick={() => updateForm({ status: 'COMPLETED' })}
                   type="button"
                 >
                   Hoàn thành
-                </button>
+                </Button>
               </div>
             </div>
 
@@ -588,21 +591,21 @@ export function RepairUpdatePage({ user }: { user: ApiUser }) {
 
             <div className="rounded-2xl border border-[#e7e2dc] bg-white p-3">
               <div className="grid gap-2 sm:grid-cols-2 min-[1320px]:grid-cols-1">
-                <button className="secondary-button" onClick={() => navigate(returnTo)} type="button">
+                <Button variant="outline" onClick={() => navigate(returnTo)} type="button">
                   Hủy
-                </button>
+                </Button>
                 {isAdmin && detail?.status === 'PENDING' ? (
-                  <button className="secondary-button justify-center text-[#b5121b]" disabled={saving} onClick={() => setShowDeleteConfirm(true)} type="button">
+                  <Button variant="destructive" disabled={saving} onClick={() => setShowDeleteConfirm(true)} type="button">
                     <Trash2 size={17} />
                     Xóa phiếu
-                  </button>
+                  </Button>
                 ) : isAdmin && detail ? (
                   <span className="inline-flex items-center rounded-md border border-[#e5e7eb] bg-white px-2 py-1 text-xs font-semibold text-[#667085]">Chỉ xóa phiếu chờ xử lý</span>
                 ) : null}
-                <button className="primary-button" disabled={saving} type="submit">
+                <Button disabled={saving} type="submit">
                   {saving ? <Loader2 className="spin-icon" size={17} /> : <Save size={17} />}
                   {saving ? 'Đang lưu' : 'Lưu phiếu'}
-                </button>
+                </Button>
               </div>
             </div>
           </aside>
@@ -746,9 +749,9 @@ function StandardRepairChecklist({
           <li className="py-2.5 text-sm leading-5 text-[#44403c] first:pt-0 last:pb-0" key={item}>{item}</li>
         ))}
       </ul>
-      <button className="secondary-button mt-4 w-full justify-center" onClick={onApplyPartsTemplate} type="button">
+      <Button className="mt-4 w-full" onClick={onApplyPartsTemplate} type="button" variant="outline">
         Thêm mẫu linh kiện
-      </button>
+      </Button>
     </section>
   );
 }

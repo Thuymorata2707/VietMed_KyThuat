@@ -1,4 +1,7 @@
-import { AccessoryStockMovementType } from '@prisma/client';
+import {
+  AccessoryStockMovementPurpose,
+  AccessoryStockMovementType,
+} from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   IsDateString,
@@ -16,6 +19,10 @@ export class CreateAccessoryStockMovementDto {
 
   @IsEnum(AccessoryStockMovementType)
   type!: AccessoryStockMovementType;
+
+  @IsOptional()
+  @IsEnum(AccessoryStockMovementPurpose)
+  purpose?: AccessoryStockMovementPurpose;
 
   @Type(() => Number)
   @IsNumber()
@@ -63,6 +70,14 @@ export class CreateAccessoryStockMovementDto {
   note?: string;
 
   @IsOptional()
+  @IsString()
+  supplierName?: string;
+
+  @IsOptional()
+  @IsString()
+  externalReference?: string;
+
+  @IsOptional()
   @IsDateString()
   occurredAt?: string;
 
@@ -73,4 +88,8 @@ export class CreateAccessoryStockMovementDto {
   @IsOptional()
   @IsString()
   customerId?: string;
+
+  @IsOptional()
+  @IsString()
+  assignedEngineerId?: string;
 }

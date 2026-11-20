@@ -10,7 +10,15 @@ import {
   ApplicationSupportWorkType,
   WeeklyReportStatus,
 } from '@prisma/client';
-import { isAdmin, isEngineer, userAccessWhere } from '../auth/access-scope';
+import {
+  demoLoanAccessWhere,
+  installationAccessWhere,
+  isAdmin,
+  isEngineer,
+  maintenanceAccessWhere,
+  repairAccessWhere,
+  userAccessWhere,
+} from '../auth/access-scope';
 import { RequestUser } from '../common/request-user.type';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -99,12 +107,17 @@ export class WeeklyReportsService {
       }),
       this.prisma.machineInstallation.findMany({
         where: {
-          OR: [
-            { installedById: targetUserId },
-            { assignments: { some: { engineerId: targetUserId } } },
+          AND: [
+            installationAccessWhere(user),
+            {
+              OR: [
+                { installedById: targetUserId },
+                { assignments: { some: { engineerId: targetUserId } } },
+              ],
+            },
+            { status: 'INSTALLED' },
+            { installedAt: { gte: startDate, lte: endDate } },
           ],
-          status: 'INSTALLED',
-          installedAt: { gte: startDate, lte: endDate },
         },
         include: {
           customer: true,
@@ -116,11 +129,16 @@ export class WeeklyReportsService {
       }),
       this.prisma.repair.findMany({
         where: {
-          OR: [
-            { engineerId: targetUserId },
-            { assignments: { some: { engineerId: targetUserId } } },
+          AND: [
+            repairAccessWhere(user),
+            {
+              OR: [
+                { engineerId: targetUserId },
+                { assignments: { some: { engineerId: targetUserId } } },
+              ],
+            },
+            { completedAt: { gte: startDate, lte: endDate } },
           ],
-          completedAt: { gte: startDate, lte: endDate },
         },
         include: {
           customer: true,
@@ -135,11 +153,16 @@ export class WeeklyReportsService {
       }),
       this.prisma.maintenance.findMany({
         where: {
-          OR: [
-            { engineerId: targetUserId },
-            { assignments: { some: { engineerId: targetUserId } } },
+          AND: [
+            maintenanceAccessWhere(user),
+            {
+              OR: [
+                { engineerId: targetUserId },
+                { assignments: { some: { engineerId: targetUserId } } },
+              ],
+            },
+            { completedAt: { gte: startDate, lte: endDate } },
           ],
-          completedAt: { gte: startDate, lte: endDate },
         },
         include: {
           machine: {
@@ -153,8 +176,23 @@ export class WeeklyReportsService {
       }),
       this.prisma.applicationSupportCase.findMany({
         where: {
-          engineerId: targetUserId,
-          supportedAt: { gte: startDate, lte: endDate },
+          AND: [
+            {
+              OR: [
+                { customer: { regionId: user.regionId } },
+                { machine: { customer: { regionId: user.regionId } } },
+                {
+                  AND: [
+                    { customerId: null },
+                    { OR: [{ machineId: null }, { machine: { customerId: null } }] },
+                    { engineer: { regionId: user.regionId } },
+                  ],
+                },
+              ],
+            },
+            { engineerId: targetUserId },
+            { supportedAt: { gte: startDate, lte: endDate } },
+          ],
         },
         include: {
           customer: true,
@@ -475,15 +513,20 @@ export class WeeklyReportsService {
     );
     const weekEnd = this.endOfDay(this.addDays(parsedWeekStart, 5));
 
-    const [installations, repairs, maintenances] = await Promise.all([
+    const [installations, repairs, maintenances, demos] = await Promise.all([
       this.prisma.machineInstallation.findMany({
         where: {
-          OR: [
-            { installedById: targetUserId },
-            { assignments: { some: { engineerId: targetUserId } } },
+          AND: [
+            installationAccessWhere(user),
+            {
+              OR: [
+                { installedById: targetUserId },
+                { assignments: { some: { engineerId: targetUserId } } },
+              ],
+            },
+            { status: 'INSTALLED' },
+            { installedAt: { gte: parsedWeekStart, lte: weekEnd } },
           ],
-          status: 'INSTALLED',
-          installedAt: { gte: parsedWeekStart, lte: weekEnd },
         },
         include: {
           customer: true,
@@ -495,12 +538,17 @@ export class WeeklyReportsService {
       }),
       this.prisma.repair.findMany({
         where: {
-          OR: [
-            { engineerId: targetUserId },
-            { assignments: { some: { engineerId: targetUserId } } },
+          AND: [
+            repairAccessWhere(user),
+            {
+              OR: [
+                { engineerId: targetUserId },
+                { assignments: { some: { engineerId: targetUserId } } },
+              ],
+            },
+            { status: 'COMPLETED' },
+            { completedAt: { gte: parsedWeekStart, lte: weekEnd } },
           ],
-          status: 'COMPLETED',
-          completedAt: { gte: parsedWeekStart, lte: weekEnd },
         },
         include: {
           customer: true,
@@ -515,12 +563,17 @@ export class WeeklyReportsService {
       }),
       this.prisma.maintenance.findMany({
         where: {
-          OR: [
-            { engineerId: targetUserId },
-            { assignments: { some: { engineerId: targetUserId } } },
+          AND: [
+            maintenanceAccessWhere(user),
+            {
+              OR: [
+                { engineerId: targetUserId },
+                { assignments: { some: { engineerId: targetUserId } } },
+              ],
+            },
+            { status: 'COMPLETED' },
+            { completedAt: { gte: parsedWeekStart, lte: weekEnd } },
           ],
-          status: 'COMPLETED',
-          completedAt: { gte: parsedWeekStart, lte: weekEnd },
         },
         include: {
           customer: true,
@@ -532,6 +585,29 @@ export class WeeklyReportsService {
           },
         },
         orderBy: { completedAt: 'asc' },
+      }),
+      this.prisma.demoLoan.findMany({
+        where: {
+          AND: [
+            demoLoanAccessWhere(user),
+            {
+              OR: [
+                { engineerId: targetUserId },
+                { assignments: { some: { engineerId: targetUserId } } },
+              ],
+            },
+            {
+              OR: [
+                { plannedHandoverAt: { gte: parsedWeekStart, lte: weekEnd } },
+                { handedOverAt: { gte: parsedWeekStart, lte: weekEnd } },
+                { returnedAt: { gte: parsedWeekStart, lte: weekEnd } },
+              ],
+            },
+            { status: { not: 'CANCELLED' } },
+          ],
+        },
+        include: { customer: true, machine: true },
+        orderBy: { plannedHandoverAt: 'asc' },
       }),
     ]);
 
@@ -637,6 +713,22 @@ export class WeeklyReportsService {
           sortOrder: installations.length + repairs.length + index,
         };
       }),
+      ...demos.map((item, index) => {
+        const workDate = item.returnedAt || item.handedOverAt || item.plannedHandoverAt;
+        const serial = item.machine.serialNumber ? ` · S/N ${item.machine.serialNumber}` : '';
+        return {
+          sourceId: item.id,
+          sourceType: 'DemoLoan' as const,
+          workDate,
+          customer: item.customer.name,
+          machine: this.formatMachineForReport(this.machineSummary(item.machine)),
+          content: `Demo / dùng thử ${item.code}`,
+          result: item.returnNote || item.handoverNote || item.purpose || `Theo dõi thiết bị ${item.machine.modelName}${serial}.`,
+          pending: item.status === 'OVERDUE' ? 'Phiếu demo đang quá hạn thu hồi.' : '',
+          proposal: item.expectedReturnAt ? `Dự kiến thu hồi: ${this.formatDate(item.expectedReturnAt)}.` : '',
+          sortOrder: installations.length + repairs.length + maintenances.length + index,
+        };
+      }),
     ].sort((left, right) => left.workDate.getTime() - right.workDate.getTime());
 
     return {
@@ -647,6 +739,7 @@ export class WeeklyReportsService {
         installations: installations.length,
         repairs: repairs.length,
         maintenances: maintenances.length,
+        demos: demos.length,
       },
       rows: rows.map((row, index) => ({
         ...row,

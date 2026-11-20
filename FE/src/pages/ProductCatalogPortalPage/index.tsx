@@ -11,6 +11,8 @@ import { PageTitle } from '../../components/PageTitle';
 import { InfoHint } from '../../components/InfoHint';
 import { EquipmentAreaNav } from '../../components/EquipmentAreaNav';
 import { Button } from '../../components/ui/button';
+import { Card } from '../../components/ui/card';
+import { Input } from '../../components/ui/input';
 import { queryKeys } from '../../lib/queryKeys';
 
 type ExpertiseGroup = 'IMAGING' | 'LAB_TESTING' | 'PHYSIOTHERAPY' | 'ICU';
@@ -378,7 +380,7 @@ export function ProductIndustryModelsPage({ user }: { user: ApiUser }) {
   return (
     <PageFrame>
       <EquipmentAreaNav active="catalog" />
-      <section className="relative overflow-hidden rounded-[28px] border border-[#e4e4e7] bg-[#fafafa] p-5 shadow-[0_12px_30px_rgba(24,24,27,0.05)] md:p-7">
+      <section className="relative overflow-hidden rounded-2xl border border-[#e4e4e7] bg-[#fafafa] p-5 shadow-sm md:p-6">
         <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(24,24,27,0.06)_1px,transparent_1px),linear-gradient(180deg,rgba(24,24,27,0.05)_1px,transparent_1px)] bg-[size:72px_72px]" />
         <div className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-[#e4e4e7]/35 blur-3xl" />
         <div className="relative flex flex-wrap items-start justify-between gap-4">
@@ -392,9 +394,9 @@ export function ProductIndustryModelsPage({ user }: { user: ApiUser }) {
               title={industry?.name || 'Ngành hàng'}
             />
             <div className="mt-2 flex flex-wrap gap-1.5" aria-label="Tổng quan ngành hàng">
-              <span className="rounded-md bg-[#eef2f6] px-2 py-1 text-xs font-semibold tabular-nums text-[#475467]">{visibleModels.length} model</span>
-              <span className="rounded-md bg-[#eef2f6] px-2 py-1 text-xs font-semibold tabular-nums text-[#475467]">{industryStock.total} máy</span>
-              <span className="rounded-md bg-[#eef2f6] px-2 py-1 text-xs font-semibold tabular-nums text-[#475467]">{industryStock.inStock} trong kho</span>
+              <span className="rounded-md bg-muted px-2 py-1 text-xs font-medium tabular-nums text-muted-foreground">{visibleModels.length} model</span>
+              <span className="rounded-md bg-muted px-2 py-1 text-xs font-medium tabular-nums text-muted-foreground">{industryStock.total} máy</span>
+              <span className="rounded-md bg-muted px-2 py-1 text-xs font-medium tabular-nums text-muted-foreground">{industryStock.inStock} trong kho</span>
             </div>
           </div>
           <div className="flex flex-wrap justify-end gap-2">
@@ -417,10 +419,10 @@ export function ProductIndustryModelsPage({ user }: { user: ApiUser }) {
           </div>
         </div>
 
-        <label className="relative mt-5 flex h-13 min-w-0 items-center gap-3 rounded-2xl border border-[#e4e4e7] bg-white/88 px-4 text-[#666666] shadow-[0_14px_36px_rgba(24,24,27,0.08)] focus-within:border-[#18181b] focus-within:shadow-[0_0_0_4px_rgba(24,24,27,0.12)]">
+        <label className="relative mt-5 flex h-11 min-w-0 items-center gap-3 rounded-md border border-input bg-background px-3 text-muted-foreground transition focus-within:ring-2 focus-within:ring-ring/30 focus-within:ring-offset-1">
           <Search size={18} />
-          <input
-            className="min-w-0 flex-1 border-0 bg-transparent text-sm font-semibold text-[#1f1f1f] outline-none"
+          <Input
+            className="h-auto min-w-0 flex-1 border-0 bg-transparent p-0 text-sm shadow-none focus-visible:ring-0"
             onChange={(event) => updateSearch(event.target.value)}
             placeholder="Tìm model, hãng, dòng sản phẩm"
             value={query}
@@ -503,33 +505,30 @@ function CatalogPortalHero({
   selectedIndustryAvailable: boolean;
 }) {
   return (
-    <section className="relative overflow-hidden rounded-[26px] border border-[#e4e4e7] bg-white shadow-[0_12px_30px_rgba(24,24,27,0.045)]">
-      <div className="pointer-events-none absolute inset-y-0 left-0 w-1.5 bg-[#177245]" />
+    <Card className="relative overflow-hidden shadow-sm">
+      <div className="pointer-events-none absolute inset-y-0 left-0 w-1 bg-primary" />
       <div className="grid gap-5 p-5 pl-6 sm:p-6 sm:pl-7 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
         <div className="min-w-0">
           <span className="text-xs font-bold uppercase tracking-[0.12em] text-[#667085]">Thiết bị y tế</span>
-          <h1 className="mt-1 text-2xl font-bold tracking-[-0.035em] text-[#18181b] sm:text-[30px]">Danh mục thiết bị</h1>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">Danh mục thiết bị</h1>
         </div>
         <div className="flex flex-wrap gap-2 md:justify-end">
           {canAddModel ? (
-            <button className="secondary-button bg-white" disabled={loading || !selectedIndustryAvailable} onClick={onAddModel} type="button">
+            <Button variant="outline" disabled={loading || !selectedIndustryAvailable} onClick={onAddModel} type="button">
               <Plus size={17} />
               Thêm model
-            </button>
+            </Button>
           ) : null}
           {canAddProduct ? (
-            <Link className="primary-button" to="/business-lines/add-product">
-              <Plus size={17} />
-              Thêm máy
-            </Link>
+            <Button asChild><Link to="/business-lines/add-product"><Plus size={17} />Thêm máy</Link></Button>
           ) : null}
-          <button className="secondary-button bg-white" disabled={loading} onClick={onRefresh} type="button">
+          <Button variant="outline" disabled={loading} onClick={onRefresh} type="button">
             {loading ? <Loader2 className="spin-icon" size={17} /> : <RefreshCw size={17} />}
             Làm mới
-          </button>
+          </Button>
         </div>
       </div>
-    </section>
+    </Card>
   );
 }
 
@@ -572,18 +571,18 @@ function CatalogBrowser({
     { label: 'Hết kho', value: 'empty' },
   ];
   return (
-    <section className="overflow-hidden rounded-[22px] border border-[#e4e4e7] bg-white shadow-[0_8px_24px_rgba(24,24,27,0.045)]">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e9ecef] bg-[#fafbfa] p-3 sm:p-4">
+    <Card className="overflow-hidden shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/30 p-3 sm:p-4">
         <label className="relative min-w-[220px] flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#667085]" size={16} />
-          <input className="h-11 w-full rounded-xl border border-[#e1e5e9] bg-white pl-9 pr-3 text-sm outline-none focus:border-[#177245] focus:ring-2 focus:ring-[#177245]/10" onChange={(event) => onQueryChange(event.target.value)} placeholder="Tìm tên thiết bị, model hoặc hãng" value={query} />
+          <Input className="h-10 w-full pl-9" onChange={(event) => onQueryChange(event.target.value)} placeholder="Tìm tên thiết bị, model hoặc hãng" value={query} />
         </label>
-        <div aria-label="Lọc theo tình trạng kho" className="flex flex-wrap gap-1 rounded-xl border border-[#e4e4e7] bg-white p-1">
+        <div aria-label="Lọc theo tình trạng kho" className="flex flex-wrap gap-1 rounded-md border border-border bg-background p-1">
           {filters.map((item) => {
             const active = stockFilter === item.value;
             return (
               <Button
-                className={active ? 'bg-[#202124] text-white shadow-none' : 'border-0 bg-transparent text-[#667085] hover:bg-[#f5f6f7]'}
+                className={active ? 'shadow-none' : 'border-0 bg-transparent text-muted-foreground'}
                 key={item.value}
                 onClick={() => onStockFilterChange(item.value)}
                 size="sm"
@@ -598,13 +597,13 @@ function CatalogBrowser({
       </div>
 
       <div className="grid min-h-[480px] min-[1800px]:grid-cols-[minmax(210px,0.72fr)_minmax(0,2fr)]">
-        <nav aria-label="Ngành hàng thiết bị" className="flex flex-wrap gap-2 border-b border-[#e9ecef] bg-[#f8faf9] p-3 min-[1800px]:block min-[1800px]:space-y-1 min-[1800px]:border-b-0 min-[1800px]:border-r min-[1800px]:p-3">
-          <p className="hidden px-2 pb-2 pt-1 text-[11px] font-bold uppercase tracking-[0.1em] text-[#7a8580] min-[1800px]:block">Ngành hàng</p>
+        <nav aria-label="Ngành hàng thiết bị" className="flex flex-wrap gap-2 border-b border-border bg-muted/30 p-3 min-[1800px]:block min-[1800px]:space-y-1 min-[1800px]:border-b-0 min-[1800px]:border-r min-[1800px]:p-3">
+          <p className="hidden px-2 pb-2 pt-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground min-[1800px]:block">Ngành hàng</p>
           {industries.map((item) => {
             const active = selectedIndustryId === item.id;
-            return <button aria-pressed={active} className={`flex min-w-max items-center justify-between gap-3 rounded-xl px-3 py-3 text-left text-sm transition min-[1800px]:w-full ${active ? 'bg-white font-semibold text-[#155c38] shadow-[0_2px_8px_rgba(24,24,27,0.08)] ring-1 ring-[#cfe2d6]' : 'text-[#475467] hover:bg-white'}`} key={item.id} onClick={() => onIndustryChange(item.id)} type="button">
-              <span className="truncate">{item.name}</span><span className="text-xs tabular-nums text-[#77827d]">{item.modelCount}</span>
-            </button>;
+            return <Button aria-pressed={active} className={`min-w-max justify-between gap-3 text-left min-[1800px]:w-full ${active ? '' : 'font-normal text-muted-foreground'}`} key={item.id} onClick={() => onIndustryChange(item.id)} type="button" variant={active ? 'default' : 'outline'}>
+              <span className="truncate">{item.name}</span><span className={`text-xs tabular-nums ${active ? 'text-primary-foreground/80' : 'text-muted-foreground'}`}>{item.modelCount}</span>
+            </Button>;
           })}
         </nav>
         <div className="min-w-0 p-3 sm:p-5">
@@ -617,7 +616,7 @@ function CatalogBrowser({
           </> : <p className="py-16 text-center text-sm text-[#667085]">Không có ngành hàng phù hợp.</p>}
         </div>
       </div>
-    </section>
+    </Card>
   );
 }
 
@@ -655,20 +654,20 @@ function CatalogModelTable({
   }, [totalPages]);
 
   return (
-    <section className="overflow-hidden rounded-[24px] border border-[#e4e4e7] bg-white shadow-[0_12px_30px_rgba(24,24,27,0.06)]">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e4e4e7] bg-[#fafafa] px-4 py-3">
+    <Card className="overflow-hidden shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/30 px-4 py-3">
         <div>
-          <span className="text-xs font-black uppercase tracking-[0.12em] text-[#667985]">Danh sách model</span>
-          <h2 className="mt-1 text-lg font-black tracking-[-0.02em] text-[#1f1f1f]">Model theo ngành hàng</h2>
+          <span className="text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground">Danh sách model</span>
+          <h2 className="mt-1 text-lg font-semibold tracking-tight text-foreground">Model theo ngành hàng</h2>
         </div>
-        <span className="rounded-full border border-[#e4e4e7] bg-white px-3 py-1 text-xs font-black text-[#333333]">
+        <span className="rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-muted-foreground">
           {models.length} model
         </span>
       </div>
       <div className="grid gap-2 p-3 min-[1400px]:hidden">
         {pagedModels.map((model) => {
           const stock = stockByModel[model.id] ?? { inStock: 0, total: 0 };
-          return <article className="grid gap-3 rounded-xl border border-[#e7e9ec] bg-white p-3 transition hover:bg-[#fafafa]" key={model.id}>
+          return <article className="grid gap-3 rounded-md border border-border bg-card p-3 transition hover:border-primary/30 hover:bg-muted/20" key={model.id}>
             <button className="flex min-w-0 items-center gap-3 text-left" onClick={() => onOpenModel(model.id)} type="button">
               <ModelImage model={model} />
               <span className="min-w-0"><strong className="block truncate text-sm font-semibold text-[#202124]">{modelShortLabel(model)}</strong><span className="mt-0.5 block truncate text-xs text-[#667085]">{modelProductName(model)}</span></span>
@@ -677,11 +676,11 @@ function CatalogModelTable({
               <span className="max-w-full font-medium text-[#344054]">{productLineDisplayLabel(model)}</span>
               <span>{model.manufacturer || 'Chưa có hãng'}</span>
               <span>{modelOrigin(model) || 'Chưa rõ xuất xứ'}</span>
-              <span className="rounded-full bg-[#eefaf3] px-2 py-1 font-semibold text-[#177245]">{stock.inStock}/{stock.total} kho</span>
+              <span className="rounded-md bg-[#f4f4f5] px-2 py-1 font-semibold text-[#52525b]">{stock.inStock}/{stock.total} kho</span>
             </div>
             <div className="flex gap-2">
-              {canAddProduct ? <Link aria-label={`Thêm máy ${modelShortLabel(model)}`} className="primary-button compact flex-1 justify-center" onClick={(event) => event.stopPropagation()} to={`/business-lines/add-product?modelId=${model.id}`}><PackagePlus size={15} />Thêm máy</Link> : null}
-              {canDeleteModel ? <button aria-label={`Xóa model ${modelShortLabel(model)}`} className="danger-button compact" disabled={deletingModel === model.id} onClick={(event) => { event.stopPropagation(); onDeleteModel(model); }} title="Xóa model" type="button">{deletingModel === model.id ? <Loader2 className="spin-icon" size={15} /> : <Trash2 size={15} />}</button> : null}
+              {canAddProduct ? <Button asChild className="flex-1" size="sm"><Link aria-label={`Thêm máy ${modelShortLabel(model)}`} onClick={(event) => event.stopPropagation()} to={`/business-lines/add-product?modelId=${model.id}`}><PackagePlus size={15} />Thêm máy</Link></Button> : null}
+              {canDeleteModel ? <Button aria-label={`Xóa model ${modelShortLabel(model)}`} size="sm" variant="destructive" disabled={deletingModel === model.id} onClick={(event) => { event.stopPropagation(); onDeleteModel(model); }} title="Xóa model" type="button">{deletingModel === model.id ? <Loader2 className="spin-icon" size={15} /> : <Trash2 size={15} />}</Button> : null}
             </div>
           </article>;
         })}
@@ -725,7 +724,7 @@ function CatalogModelTable({
         totalPages={totalPages}
         onPageChange={setPage}
       />
-    </section>
+    </Card>
   );
 }
 
@@ -750,16 +749,16 @@ function TablePager({
   const last = Math.min(total, page * pageSize);
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#eeeeee] bg-[#fafafa] px-4 py-3 text-sm font-medium text-[#666666]">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/30 px-4 py-3 text-sm font-medium text-muted-foreground">
       <span>{total ? `${first}-${last}/${total} ${label}` : `0 ${label}`}</span>
       <div className="flex items-center gap-2">
-        <button className="secondary-button compact" disabled={disabled || page <= 1} onClick={() => onPageChange(Math.max(1, page - 1))} type="button">
+        <Button size="sm" variant="outline" disabled={disabled || page <= 1} onClick={() => onPageChange(Math.max(1, page - 1))} type="button">
           Trước
-        </button>
+        </Button>
         <span>Trang {page}/{totalPages}</span>
-        <button className="secondary-button compact" disabled={disabled || page >= totalPages} onClick={() => onPageChange(Math.min(totalPages, page + 1))} type="button">
+        <Button size="sm" variant="outline" disabled={disabled || page >= totalPages} onClick={() => onPageChange(Math.min(totalPages, page + 1))} type="button">
           Sau
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -819,29 +818,32 @@ function CatalogModelRow({
       <td className="px-3 py-3 text-sm text-[#344054]"><span className="block truncate" title={modelOrigin(model) || '-'}>{modelOrigin(model) || '-'}</span></td>
       <td className="px-3 py-3">
         <div className="flex flex-wrap gap-2 text-xs font-bold">
-          <span className="rounded-full border border-[#b9e8ca] bg-[#eefaf3] px-2.5 py-1 text-[#177245]">{inStock}/{total} kho</span>
+          <span className="rounded-md border border-[#e4e4e7] bg-[#f4f4f5] px-2.5 py-1 text-[#52525b]">{inStock}/{total} kho</span>
         </div>
       </td>
       <td className="px-3 py-3">
         <div className="flex justify-end gap-2">
-          {canDeleteModel ? <button aria-label={`Sửa model ${modelShortLabel(model)}`} className="secondary-button compact !min-w-0 !px-2" onClick={(event) => { event.stopPropagation(); onOpen(model.id); }} title="Mở chi tiết model" type="button"><Pencil size={15} /></button> : null}
+          {canDeleteModel ? <Button aria-label={`Sửa model ${modelShortLabel(model)}`} size="sm" variant="outline" onClick={(event) => { event.stopPropagation(); onOpen(model.id); }} title="Mở chi tiết model" type="button"><Pencil size={15} /></Button> : null}
           {canAddProduct ? (
-            <Link aria-label={`Thêm máy ${modelShortLabel(model)}`} className="primary-button compact !min-w-0 !px-2" onClick={(event) => event.stopPropagation()} title="Thêm máy" to={`/business-lines/add-product?modelId=${model.id}`}>
-              <PackagePlus size={15} />
-              <span className="sr-only">Thêm máy</span>
-            </Link>
+            <Button aria-label={`Thêm máy ${modelShortLabel(model)}`} asChild size="sm" title="Thêm máy">
+              <Link onClick={(event) => event.stopPropagation()} to={`/business-lines/add-product?modelId=${model.id}`}>
+                <PackagePlus size={15} />
+                <span className="sr-only">Thêm máy</span>
+              </Link>
+            </Button>
           ) : null}
           {canDeleteModel ? (
-            <button
+            <Button
               aria-label={`Xóa model ${modelShortLabel(model)}`}
-              className="danger-button compact !min-w-0 !px-2"
+              variant="destructive"
+              size="sm"
               disabled={deleting}
               onClick={(event) => { event.stopPropagation(); onDelete(); }}
               title={deleting ? 'Đang xóa model' : 'Xóa model'}
               type="button"
             >
               {deleting ? <Loader2 className="spin-icon" size={15} /> : <Trash2 size={15} />}
-            </button>
+            </Button>
           ) : null}
         </div>
       </td>
@@ -878,15 +880,15 @@ function AddModelModal({
 }) {
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-[#18181b]/45 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
-      <form className="max-h-[92vh] w-full max-w-4xl overflow-auto rounded-[26px] border border-[#e4e4e7] bg-white p-5 shadow-[0_30px_90px_rgba(24,24,27,0.28)]" onSubmit={onSubmit}>
+      <form className="max-h-[92vh] w-full max-w-4xl overflow-auto rounded-xl border border-border bg-card p-5 shadow-xl" onSubmit={onSubmit}>
         <div className="flex items-start justify-between gap-4 border-b border-[#eeeeee] pb-4">
           <div>
-            <span className="text-xs font-black uppercase tracking-[0.14em] text-[#667985]">Danh mục model</span>
-            <h2 className="mt-1 text-2xl font-black tracking-[-0.03em] text-[#1f1f1f]">Thêm model thiết bị</h2>
+            <span className="text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground">Danh mục model</span>
+            <h2 className="mt-1 text-xl font-semibold tracking-tight text-foreground">Thêm model thiết bị</h2>
           </div>
-          <button className="secondary-button compact bg-white" onClick={onClose} type="button" aria-label="Đóng">
+          <Button aria-label="Đóng" onClick={onClose} size="sm" type="button" variant="outline">
             <X size={16} />
-          </button>
+          </Button>
         </div>
 
         <div className="mt-5 grid gap-4 md:grid-cols-2">
@@ -898,8 +900,8 @@ function AddModelModal({
           </ModelFormField>
 
           {businessLines.length === 0 ? (
-          <div className="mt-4 flex items-center gap-2 rounded-2xl border border-dashed border-[#e4e4e7] bg-[#fafafa] p-5">
-            <span className="rounded-md bg-[#eef2f6] px-2 py-1 text-xs font-semibold text-[#475467]">
+          <div className="mt-4 flex items-center gap-2 rounded-md border border-dashed border-border bg-muted/30 p-5">
+            <span className="rounded-md bg-muted px-2 py-1 text-xs font-semibold text-muted-foreground">
               {industryId ? 'Chưa có nhóm sản phẩm' : 'Chưa chọn ngành hàng'}
             </span>
             {industryId ? <InfoHint content={`Ngành hàng ${selectedIndustryName} chưa có nhóm. Tạo nhóm tại Ngành hàng → Nhóm sản phẩm.`} label="Thiếu nhóm sản phẩm" /> : null}
@@ -929,8 +931,8 @@ function AddModelModal({
             <ModelFormField label="Dòng máy / series (tuỳ chọn)">
               <input className="form-input" onChange={(event) => onChange('productLine', event.target.value)} placeholder="VD: X-CUBE, BC, HD, Lumipulse, WTS" value={form.productLine} />
             </ModelFormField>
-            <div className="grid gap-2 rounded-2xl border border-[#e4e4e7] bg-[#fafafa] p-4 text-sm md:col-span-2">
-              <strong className="text-[#333333]">Thông tin kế thừa từ nhóm sản phẩm</strong>
+            <div className="grid gap-2 rounded-md border border-border bg-muted/30 p-4 text-sm md:col-span-2">
+              <strong className="text-foreground">Thông tin kế thừa từ nhóm sản phẩm</strong>
               {selectedBusinessLine ? (
                 <div className="flex flex-wrap gap-x-5 gap-y-1 text-[#667085]">
                   <span>Hãng: <strong className="text-[#333333]">{selectedBusinessLine.manufacturer || 'Chưa khai báo'}</strong></span>
@@ -941,20 +943,20 @@ function AddModelModal({
             </div>
             <label className="grid gap-2 text-sm font-bold text-[#333333] md:col-span-2">
               Ghi chú
-              <textarea className="min-h-24 rounded-2xl border border-[#d8dee8] bg-white px-4 py-3 text-sm font-semibold text-[#1f1f1f] outline-none focus:border-[#18181b] focus:shadow-[0_0_0_4px_rgba(24,24,27,0.10)]" onChange={(event) => onChange('note', event.target.value)} placeholder="Quy cách đóng gói, kích thước..." value={form.note} />
+              <textarea className="min-h-24 rounded-md border border-input bg-background px-3 py-2.5 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/30" onChange={(event) => onChange('note', event.target.value)} placeholder="Quy cách đóng gói, kích thước..." value={form.note} />
             </label>
         </div>
 
         {error ? <Notice message={error} /> : null}
 
         <div className="mt-5 flex flex-wrap justify-end gap-2 border-t border-[#eeeeee] pt-4">
-          <button className="secondary-button" onClick={onClose} type="button">
+          <Button variant="outline" onClick={onClose} type="button">
             Hủy
-          </button>
-          <button className="primary-button" disabled={loading || !industryId || businessLines.length === 0 || !form.businessLineId} type="submit">
+          </Button>
+          <Button disabled={loading || !industryId || businessLines.length === 0 || !form.businessLineId} type="submit">
             {loading ? <Loader2 className="spin-icon" size={16} /> : <Plus size={16} />}
             Lưu model
-          </button>
+          </Button>
         </div>
       </form>
     </div>
@@ -973,13 +975,13 @@ function ModelFormField({ children, label }: { children: ReactNode; label: strin
 function ConfirmDeleteModel({ model, loading, onCancel, onConfirm }: { model: MachineModel; loading: boolean; onCancel: () => void; onConfirm: () => void }) {
   return (
     <div className="fixed inset-0 z-[70] grid place-items-center bg-[#101828]/45 p-4 backdrop-blur-[2px]" onMouseDown={(event) => { if (event.target === event.currentTarget && !loading) onCancel(); }}>
-      <section aria-labelledby="delete-model-title" aria-modal="true" className="w-full max-w-md rounded-2xl border border-[#e4e7ec] bg-white p-5 shadow-[0_24px_70px_rgba(16,24,40,0.24)]" role="dialog">
+      <Card aria-labelledby="delete-model-title" aria-modal="true" className="w-full max-w-md p-5 shadow-xl" role="dialog">
         <div className="flex items-start gap-3">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#fef3f2] text-[#b42318]"><Trash2 size={19} /></span>
-          <div><h2 className="text-base font-semibold text-[#101828]" id="delete-model-title">Xóa model này?</h2><p className="mt-1 text-sm leading-6 text-[#475467]">Bạn đang xóa <strong className="font-semibold text-[#344054]">{modelProductName(model)}</strong>. Chỉ xóa được model chưa có máy, phụ kiện hoặc lịch sử liên quan.</p></div>
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-destructive/10 text-destructive"><Trash2 size={19} /></span>
+          <div><h2 className="text-base font-semibold text-foreground" id="delete-model-title">Xóa model này?</h2><p className="mt-1 text-sm leading-6 text-muted-foreground">Bạn đang xóa <strong className="font-semibold text-foreground">{modelProductName(model)}</strong>. Chỉ xóa được model chưa có máy, phụ kiện hoặc lịch sử liên quan.</p></div>
         </div>
-        <div className="mt-6 flex justify-end gap-2"><button className="secondary-button" disabled={loading} onClick={onCancel} type="button">Giữ lại</button><button className="danger-button" disabled={loading} onClick={onConfirm} type="button">{loading ? <Loader2 className="spin-icon" size={16} /> : <Trash2 size={16} />}Xóa model</button></div>
-      </section>
+        <div className="mt-6 flex justify-end gap-2"><Button variant="outline" disabled={loading} onClick={onCancel} type="button">Giữ lại</Button><Button variant="destructive" disabled={loading} onClick={onConfirm} type="button">{loading ? <Loader2 className="spin-icon" size={16} /> : <Trash2 size={16} />}Xóa model</Button></div>
+      </Card>
     </div>
   );
 }

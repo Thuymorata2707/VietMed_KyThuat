@@ -32,6 +32,11 @@ export class InventoryMovementsController {
     return this.inventoryMovementsService.findAll(query, user);
   }
 
+  @Get('split-accessory-machine-ids')
+  findSplitAccessoryMachineIds(@CurrentUser() user: RequestUser) {
+    return this.inventoryMovementsService.findSplitAccessoryMachineIds(user);
+  }
+
   @Get('types')
   getTypes() {
     return this.inventoryMovementsService.getTypes();

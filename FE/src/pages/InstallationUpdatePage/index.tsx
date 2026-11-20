@@ -6,7 +6,6 @@ import { ApiUser, Paginated, apiFetch, apiFetchAllPages, getApiBaseUrl, getToken
 import { getRoleName } from '../../auth/roles';
 import { invalidateWorkTicketQueries } from '../../utils/workDeleteRequests';
 import { DateInput } from '../../components/DateInput';
-import { InfoHint } from '../../components/InfoHint';
 import { ModelInfoFields } from '../../components/ModelInfoFields';
 import { Notice } from '../../components/Notice';
 import { DeleteTicketDialog } from '../../components/DeleteTicketDialog';
@@ -16,6 +15,8 @@ import { isEndoscopyMachineModel } from '../../config/endoscopyAccessories';
 import { isUltrasoundMachineModel } from '../../config/ultrasoundProbes';
 import { PageFrame } from '../../components/PageFrame';
 import { PageTitle } from '../../components/PageTitle';
+import { Button } from '../../components/ui/button';
+import { Card } from '../../components/ui/card';
 import { useWorkAttachments } from '../../hooks/useWorkAttachments';
 import {
   workEyebrowClass,
@@ -493,20 +494,20 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
           meta={detail?.code}
           title="Cập nhật phiếu lắp đặt"
         />
-        <button className="secondary-button" onClick={() => navigate(returnTo)} type="button">
+        <Button variant="outline" onClick={() => navigate(returnTo)} type="button">
           <ArrowLeft size={17} />
           Quay lại
-        </button>
+        </Button>
       </div>
 
       {error ? <Notice message={error} /> : null}
       {success ? <div className="success-notice">{success}</div> : null}
 
       {loading ? (
-        <div className="grid min-h-64 place-items-center rounded-lg border border-[#e5e5e5] bg-white text-sm font-semibold text-[#666666]">
+        <Card className="grid min-h-64 place-items-center gap-2 text-sm font-medium text-muted-foreground shadow-none">
           <Loader2 className="spin-icon" size={18} />
           Đang tải phiếu lắp đặt...
-        </div>
+        </Card>
       ) : (
         <form className="grid min-w-0 gap-5 min-[1320px]:grid-cols-[minmax(0,1fr)_380px]" onSubmit={submit}>
           <section className="grid min-w-0 gap-5">
@@ -878,15 +879,16 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
             <div className={sidePanelClass}>
               <span className={eyebrowClass}>Biên bản</span>
               <h2 className={sectionTitleClass}>Xuất Word</h2>
-              <button
-                className="secondary-button mt-4 w-full justify-center border-[#e4e4e7] bg-white text-[#b5121b]"
+              <Button
+                className="mt-4 w-full"
+                variant="outline"
                 disabled={exporting}
                 onClick={downloadHandoverDocx}
                 type="button"
               >
                 {exporting ? <Loader2 className="spin-icon" size={17} /> : <Download size={17} />}
                 {exporting ? 'Đang tạo Word' : 'Tải biên bản Word'}
-              </button>
+              </Button>
             </div>
 
             <WorkAttachmentsPanel
@@ -925,14 +927,15 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
                   ))}
                 </select>
               </label>
-              <button
-                className="secondary-button mt-3 w-full justify-center border-[#e4e4e7] bg-[#f4f4f5] text-[#b5121b]"
+              <Button
+                className="mt-3 w-full"
+                variant="outline"
                 disabled={status === 'INSTALLED' || status === 'CANCELLED'}
                 onClick={() => setStatus('INSTALLED')}
                 type="button"
               >
                 Đã lắp đặt
-              </button>
+              </Button>
               {isAdmin ? (
                 <label className="mt-4 grid gap-2 text-sm font-semibold text-[#333333]">
                   Kỹ sư lắp đặt
@@ -970,23 +973,23 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
 
             <div className="rounded-[22px] border border-[#e4e4e7] bg-[#f4f4f5] p-3 shadow-[0_16px_40px_rgba(24,24,27,0.08)]">
               <div className="grid gap-2 sm:grid-cols-2 min-[1320px]:grid-cols-1">
-                <button className="secondary-button" onClick={() => navigate(returnTo)} type="button">
+                <Button variant="outline" onClick={() => navigate(returnTo)} type="button">
                   Hủy
-                </button>
+                </Button>
                 {isAdmin && detail?.status === 'PENDING' ? (
-                  <button className="secondary-button justify-center text-[#b5121b]" disabled={saving || deleting} onClick={() => setShowDeleteConfirm(true)} type="button">
+                  <Button variant="destructive" disabled={saving || deleting} onClick={() => setShowDeleteConfirm(true)} type="button">
                     {deleting ? <Loader2 className="spin-icon" size={17} /> : <Trash2 size={17} />}
                     {deleting ? 'Đang xóa' : 'Xóa phiếu'}
-                  </button>
+                  </Button>
                 ) : isAdmin && detail ? (
                   <p className="rounded-lg bg-white px-3 py-2 text-xs font-medium text-[#667085] sm:col-span-2 min-[1320px]:col-span-1">
                     Chỉ phiếu chờ xử lý mới được xóa.
                   </p>
                 ) : null}
-                <button className="primary-button" disabled={saving} type="submit">
+                <Button disabled={saving} type="submit">
                   {saving ? <Loader2 className="spin-icon" size={17} /> : <Save size={17} />}
                   {saving ? 'Đang lưu' : 'Lưu phiếu'}
-                </button>
+                </Button>
               </div>
             </div>
           </aside>
@@ -1301,13 +1304,13 @@ function BarcodeScannerButton({ onScan }: { onScan: (value: string) => void }) {
 
   return (
     <>
-      <button className="secondary-button shrink-0" onClick={() => setOpen(true)} type="button">Quét S/N</button>
+      <Button className="shrink-0" onClick={() => setOpen(true)} type="button" variant="outline">Quét S/N</Button>
       {open ? (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4" role="presentation">
           <section aria-label="Quét mã S/N" aria-modal="true" className="grid w-full max-w-md gap-3 rounded-2xl bg-white p-4" role="dialog">
             <div className="flex items-center justify-between"><strong>Quét mã S/N</strong><button className="secondary-button compact" onClick={() => setOpen(false)} type="button">Đóng</button></div>
             <video className="aspect-video w-full rounded-xl bg-black object-cover" muted playsInline ref={videoRef} />
-            {error ? <p className="text-sm text-[#9a1b2e]">{error}</p> : <InfoHint content="Căn mã QR hoặc barcode vào khung quét." label="Quét mã thiết bị" />}
+            {error ? <p className="text-sm text-[#9a1b2e]">{error}</p> : null}
           </section>
         </div>
       ) : null}

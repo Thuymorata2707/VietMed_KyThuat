@@ -1,12 +1,14 @@
 import { useState } from 'react';
-import { AlertTriangle, Box, CheckCircle2, FileSpreadsheet, Loader2, Upload, Users } from 'lucide-react';
-import { apiFetch } from '../../api';
+import { AlertTriangle, Box, CheckCircle2, ClipboardCheck, Download, FileSpreadsheet, Loader2, Upload, Users } from 'lucide-react';
+import { apiFetch, apiFetchAllPages } from '../../api';
 import { Notice } from '../../components/Notice';
 import { PageFrame } from '../../components/PageFrame';
 import { PageTitle } from '../../components/PageTitle';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { queryKeys } from '../../lib/queryKeys';
+import { Button } from '../../components/ui/button';
+import { Card } from '../../components/ui/card';
 
 type ImportSummary = {
   sourceFileName: string;
@@ -19,9 +21,12 @@ type ImportSummary = {
   existingProbeSerials: number;
   rowsMissingCustomer: number;
   rowsMissingModel: number;
+  rowsMissingCatalogModel: number;
+  rowsMissingManufacturer: number;
   rowsMissingInstallDate: number;
   unresolvedInstallerNames: string[];
   unresolvedCheckerNames: string[];
+  rowsMissingInstaller: number;
   warnings: string[];
 };
 
@@ -45,6 +50,22 @@ type ImportResult = {
   alreadyImported?: boolean;
 };
 
+type QualityIssue = {
+  key: string;
+  label: string;
+  count: number;
+  examples?: string[];
+  samples?: Array<{ ids: string[]; names: string[]; phone?: string | null }>;
+};
+
+type QualityReport = {
+  generatedAt: string;
+  issues: QualityIssue[];
+  note: string;
+};
+
+type QualityRecord = Record<string, unknown>;
+
 const numberFormatter = new Intl.NumberFormat('vi-VN');
 
 export function DataImportPage() {
@@ -54,6 +75,9 @@ export function DataImportPage() {
   const [result, setResult] = useState<ImportResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
+  const [qualityReport, setQualityReport] = useState<QualityReport | null>(null);
+  const [qualityLoading, setQualityLoading] = useState(false);
+  const [qualityExportKey, setQualityExportKey] = useState('');
   const [error, setError] = useState('');
 
   async function createPreview() {
@@ -100,6 +124,47 @@ export function DataImportPage() {
     }
   }
 
+  async function loadQualityReport() {
+    setQualityLoading(true);
+    setError('');
+    try {
+      setQualityReport(await apiFetch<QualityReport>('/data-imports/quality'));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Không tải được báo cáo chất lượng dữ liệu.');
+    } finally {
+      setQualityLoading(false);
+    }
+  }
+
+  async function exportQualityIssue(issue: QualityIssue) {
+    setQualityExportKey(issue.key);
+    setError('');
+    try {
+      const params = new URLSearchParams({ issue: issue.key });
+      const rows = await apiFetchAllPages<QualityRecord>(`/data-imports/quality/records?${params.toString()}`);
+      const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))];
+      const escapeCsv = (value: unknown) => {
+        let text = Array.isArray(value) ? value.join(' | ') : value instanceof Date ? value.toISOString() : String(value ?? '');
+        if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+        return `"${text.replace(/"/g, '""')}"`;
+      };
+      const csv = [columns, ...rows.map((row) => columns.map((column) => row[column]))]
+        .map((line) => line.map(escapeCsv).join(','))
+        .join('\r\n');
+      const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `kiem-tra-chat-luong-${issue.key}.csv`;
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Không thể xuất danh sách cảnh báo.');
+    } finally {
+      setQualityExportKey('');
+    }
+  }
+
   return (
     <PageFrame>
       <div className="grid gap-5">
@@ -107,19 +172,64 @@ export function DataImportPage() {
 
         {error ? <Notice message={error} /> : null}
 
-        <section className="grid gap-4 rounded-2xl border border-[#e5e7eb] bg-white p-5 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
+        <Card className="grid gap-4 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-[#202124]">Kiểm tra chất lượng dữ liệu hiện có</h2>
+              <p className="mt-1 text-sm text-[#667085]">Rà soát trường thiếu và bản ghi có khả năng trùng trước khi đưa dữ liệu chuẩn vào vận hành.</p>
+            </div>
+            <Button variant="outline" disabled={qualityLoading} onClick={() => void loadQualityReport()} type="button">
+              {qualityLoading ? <Loader2 className="spin-icon" size={16} /> : <ClipboardCheck size={16} />}
+              {qualityLoading ? 'Đang rà soát' : qualityReport ? 'Rà soát lại' : 'Kiểm tra dữ liệu'}
+            </Button>
+          </div>
+          {qualityReport ? (
+            <>
+              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                {qualityReport.issues.map((issue) => (
+                  <div className={`grid gap-1.5 rounded-md border p-3 ${issue.count ? 'border-amber-200 bg-amber-50/70' : 'border-emerald-200 bg-emerald-50/60'}`} key={issue.key}>
+                    <span className="block text-xs font-semibold text-[#667085]">{issue.label}</span>
+                    <strong className={`mt-1 block text-xl tabular-nums ${issue.count ? 'text-[#9a3412]' : 'text-[#166534]'}`}>{numberFormatter.format(issue.count)}</strong>
+                    {issue.count > 0 ? (
+                      <Button className="mt-1 w-fit" size="sm" variant="outline" disabled={Boolean(qualityExportKey)} onClick={() => void exportQualityIssue(issue)} type="button">
+                        {qualityExportKey === issue.key ? <Loader2 className="spin-icon" size={14} /> : <Download size={14} />}
+                        {qualityExportKey === issue.key ? 'Chuẩn bị tệp' : 'Xuất danh sách CSV'}
+                      </Button>
+                    ) : null}
+                    {issue.samples?.length ? (
+                      <div className="mt-2 grid gap-1 border-t border-black/5 pt-2 text-xs text-[#475467]">
+                        {issue.samples.slice(0, 5).map((sample) => (
+                          <span key={sample.ids.join('-')}>{sample.names.join(' / ')}{sample.phone ? ` · ${sample.phone}` : ''}</span>
+                        ))}
+                      </div>
+                    ) : null}
+                    {issue.examples?.length ? (
+                      <div className="mt-2 grid gap-1 border-t border-black/5 pt-2 text-xs text-[#475467]">
+                        {issue.examples.slice(0, 5).map((example) => <span className="break-words" key={example}>{example}</span>)}
+                        {issue.count > issue.examples.length ? <span>… và {numberFormatter.format(issue.count - issue.examples.length)} bản ghi khác</span> : null}
+                      </div>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+              <p className="text-xs text-[#667085]">{qualityReport.note} Cập nhật lúc {new Date(qualityReport.generatedAt).toLocaleString('vi-VN')}.</p>
+            </>
+          ) : null}
+        </Card>
+
+        <Card className="grid gap-4 p-5">
           <div className="flex items-start gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#f3f4f6] text-[#374151]"><FileSpreadsheet size={20} /></span>
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-primary/10 text-primary"><FileSpreadsheet size={20} /></span>
             <div>
               <h2 className="text-base font-semibold text-[#202124]">Chọn tệp Excel</h2>
               <p className="mt-1 text-sm leading-6 text-[#667085]">Hỗ trợ các sheet Siêu âm, Xét nghiệm và Máy khác. Hệ thống xem trước serial trùng, giữ tên kỹ sư lịch sử và lưu model theo đúng nội dung Excel, không tự tạo model trong danh mục.</p>
             </div>
           </div>
 
-          <label className="grid min-h-32 cursor-pointer place-items-center gap-2 rounded-xl border border-dashed border-[#cbd5e1] bg-[#fafafa] p-5 text-center transition hover:border-[#64748b] hover:bg-[#f8fafc]">
-            <Upload className="text-[#64748b]" size={22} />
-            <span className="text-sm font-semibold text-[#344054]">{file?.name || 'Chọn tệp .xlsx từ máy tính'}</span>
-            <span className="text-xs text-[#667085]">Dung lượng tối đa 15 MB</span>
+          <label className="grid min-h-32 cursor-pointer place-items-center gap-2 rounded-lg border border-dashed border-border bg-muted/30 p-5 text-center transition hover:border-primary/50 hover:bg-muted/50 focus-within:ring-2 focus-within:ring-ring/30">
+            <Upload className="text-primary" size={22} />
+            <span className="text-sm font-semibold text-foreground">{file?.name || 'Chọn tệp .xlsx từ máy tính'}</span>
+            <span className="text-xs text-muted-foreground">Dung lượng tối đa 15 MB</span>
             <input
               accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
               className="sr-only"
@@ -135,15 +245,15 @@ export function DataImportPage() {
           </label>
 
           <div className="flex flex-wrap justify-end gap-2">
-            <button className="primary-button" disabled={!file || busy} onClick={() => void createPreview()} type="button">
+            <Button disabled={!file || busy} onClick={() => void createPreview()} type="button">
               {busy && !result ? <Loader2 className="spin-icon" size={17} /> : <FileSpreadsheet size={17} />}
               Phân tích và xem trước
-            </button>
+            </Button>
           </div>
-        </section>
+        </Card>
 
         {preview ? (
-          <section className="grid gap-4 rounded-2xl border border-[#e5e7eb] bg-white p-5 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
+          <Card className="grid gap-4 p-5">
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#eef0f3] pb-4">
               <div>
                 <h2 className="text-base font-semibold text-[#202124]">Bản xem trước</h2>
@@ -168,21 +278,21 @@ export function DataImportPage() {
               <p className="rounded-xl border border-[#bbf7d0] bg-[#f0fdf4] p-4 text-sm text-[#166534]">Không phát hiện cảnh báo cơ bản.</p>
             )}
 
-            <label className="flex items-start gap-2 rounded-xl bg-[#f8fafc] p-3 text-sm leading-5 text-[#344054]">
-              <input checked={acknowledged} className="mt-0.5 accent-[#971b2b]" onChange={(event) => setAcknowledged(event.target.checked)} type="checkbox" />
+            <label className="flex items-start gap-2 rounded-md border border-border bg-muted/30 p-3 text-sm leading-5 text-foreground">
+              <input checked={acknowledged} className="mt-0.5 accent-[#8d1825]" onChange={(event) => setAcknowledged(event.target.checked)} type="checkbox" />
               <span>Tôi đã xem cảnh báo. Serial đã tồn tại hoặc bị trùng trong file sẽ được bỏ qua; dữ liệu hiện có không bị ghi đè.</span>
             </label>
             <div className="flex flex-wrap justify-end gap-2">
-              <button className="primary-button" disabled={!acknowledged || busy} onClick={() => void commitImport()} type="button">
+              <Button disabled={!acknowledged || busy} onClick={() => void commitImport()} type="button">
                 {busy ? <Loader2 className="spin-icon" size={17} /> : <CheckCircle2 size={17} />}
                 Xác nhận nhập vào database
-              </button>
+              </Button>
             </div>
-          </section>
+          </Card>
         ) : null}
 
         {result ? (
-          <section className="grid gap-3 rounded-2xl border border-[#bbf7d0] bg-[#f0fdf4] p-5">
+          <Card className="grid gap-3 border-emerald-200 bg-emerald-50/60 p-5 text-emerald-950">
             <h2 className="flex items-center gap-2 text-base font-semibold text-[#166534]"><CheckCircle2 size={19} />Đã nhập dữ liệu</h2>
             <p className="text-sm leading-5 text-[#14532d]">Khách hàng và thiết bị đã được tạo trong dữ liệu chính. Mở danh sách tương ứng để xem hồ sơ vừa nhập.</p>
             <div className="grid gap-2 text-sm text-[#14532d] sm:grid-cols-2 xl:grid-cols-3">
@@ -194,10 +304,10 @@ export function DataImportPage() {
               <p>Đầu dò bỏ qua: <strong>{numberFormatter.format(result.skippedProbeSerials)}</strong></p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Link className="primary-button" to="/customers">Mở danh sách khách hàng</Link>
-              <Link className="secondary-button" to="/technical-machines?installState=INSTALLED">Mở hồ sơ máy</Link>
+              <Button asChild><Link to="/customers">Mở danh sách khách hàng</Link></Button>
+              <Button asChild variant="outline"><Link to="/technical-machines?installState=INSTALLED">Mở hồ sơ máy</Link></Button>
             </div>
-          </section>
+          </Card>
         ) : null}
       </div>
     </PageFrame>
@@ -206,9 +316,9 @@ export function DataImportPage() {
 
 function SummaryCard({ icon, label, value, warning = false }: { icon: React.ReactNode; label: string; value: number; warning?: boolean }) {
   return (
-    <div className={`grid gap-3 rounded-xl border p-4 ${warning ? 'border-[#fed7aa] bg-[#fff7ed]' : 'border-[#eaecf0] bg-[#fafafa]'}`}>
-      <div className="flex items-center gap-2 text-sm text-[#667085]">{icon}<span>{label}</span></div>
-      <strong className={`text-2xl font-semibold ${warning ? 'text-[#c2410c]' : 'text-[#202124]'}`}>{numberFormatter.format(value)}</strong>
-    </div>
+    <Card className={`grid gap-3 p-4 shadow-none ${warning ? 'border-amber-200 bg-amber-50/70' : 'bg-muted/30'}`}>
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">{icon}<span>{label}</span></div>
+      <strong className={`text-2xl font-semibold tabular-nums ${warning ? 'text-amber-800' : 'text-foreground'}`}>{numberFormatter.format(value)}</strong>
+    </Card>
   );
 }

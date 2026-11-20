@@ -626,10 +626,10 @@ function InstalledDeviceItemsTable({ items }: { items: ReturnType<typeof install
 
 function OpenUpdatePagePanel({ task }: { task: EngineerTask }) {
   return (
-    <section className="rounded-[16px] border border-[#dbeafe] bg-[#eff6ff] p-4">
+    <section className="rounded-xl border border-[#e7c8ca] bg-[#fdf8f8] p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <span className="text-xs font-bold uppercase tracking-[0.12em] text-[#1d4ed8]">Cập nhật phiếu</span>
+          <span className="text-xs font-semibold uppercase tracking-[0.08em] text-[#8d1825]">Cập nhật phiếu</span>
           <h3 className="mt-1 text-base font-bold text-[#172554]">Cập nhật phiếu</h3>
         </div>
         <Link className="task-action" to={taskUpdateHref(task)}>

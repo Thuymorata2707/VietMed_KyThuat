@@ -23,8 +23,14 @@ export class TerritoriesController {
   }
 
   @Get('provinces')
-  findProvinces(@Query('branchId') branchId?: string, @Query('unassigned') unassigned?: string) {
-    return this.territoriesService.findProvinces(branchId, unassigned === 'true');
+  findProvinces(
+    @Query('branchId') branchId: string | undefined,
+    @Query('unassigned') unassigned: string | undefined,
+  ) {
+    return this.territoriesService.findProvinces(
+      branchId,
+      unassigned === 'true',
+    );
   }
 
   @Roles('admin')

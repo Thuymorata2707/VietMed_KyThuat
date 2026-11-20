@@ -4,6 +4,7 @@ export type RequestUser = {
   roleId: string;
   roleName: string;
   regionId: string;
+  regionCode?: string | null;
   expertiseGroup?: string | null;
   expertiseGroups?: string[];
 };

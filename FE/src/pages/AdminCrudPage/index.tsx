@@ -1,4 +1,4 @@
-import { ArrowLeft, Edit3, ImageOff, Loader2, Plus, RefreshCw, Save, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Building2, ContactRound, Edit3, FileText, ImageOff, Loader2, MapPin, Plus, RefreshCw, Save, Search, Star, Trash2, UsersRound, X } from 'lucide-react';
 import { FormEvent, KeyboardEvent, MouseEvent, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Paginated, apiFetch, apiFetchAllPages } from '../../api';
@@ -35,7 +35,7 @@ type InitialBusinessLineRow = {
   productCategory: string;
 };
 
-const pageSizeOptions = [10, 20, 50, 100];
+const pageSizeOptions = [10, 20];
 const initialBusinessLineCategoryOptions = [
   { label: 'Máy siêu âm', value: 'ULTRASOUND' },
   { label: 'Máy xét nghiệm', value: 'LAB_TESTING' },
@@ -87,9 +87,10 @@ export function AdminCrudPage({
   const [deletingRow, setDeletingRow] = useState<TableRow | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [pagination, setPagination] = useState<PaginationState | null>(null);
+  const [customerStats, setCustomerStats] = useState<CustomerStats>({ active: 0, assigned: 0, withMachines: 0 });
   const [page, setPage] = useState(1);
   const [pageJump, setPageJump] = useState('1');
-  const [pageSize, setPageSize] = useState(isCustomerCrud ? 50 : 20);
+  const [pageSize, setPageSize] = useState(20);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -118,7 +119,6 @@ export function AdminCrudPage({
   const searchableRows = useMemo(() => (pagination ? rows : filterRows(rows, query)), [pagination, query, rows]);
   const filteredRows = useMemo(() => applyColumnFilters(searchableRows, filters), [filters, searchableRows]);
   const quickFilters = useMemo(() => buildQuickFilters(config, rows), [config, rows]);
-  const customerStats = useMemo(() => buildCustomerStats(rows), [rows]);
   const canCreate = !readOnly && config.canCreate !== false;
   const canUpdate = !readOnly && config.canUpdate !== false;
   const canDelete = !readOnly && config.canDelete !== false;
@@ -162,9 +162,24 @@ export function AdminCrudPage({
     setError('');
 
     try {
-      const rowsResult = await loadRows(config.endpoint, page, pageSize, debouncedQuery, extraQueryParams);
-      setRows(rowsResult.rows);
-      setPagination(rowsResult.pagination);
+      const summaryQuery = withQueryParams('/customers/summary', {
+        ...extraQueryParams,
+        search: debouncedQuery,
+      });
+      const [rowsResult, summaryResult] = await Promise.allSettled([
+        loadRows(config.endpoint, page, pageSize, debouncedQuery, extraQueryParams),
+        isCustomerCrud
+          ? apiFetch<CustomerStats & { total: number }>(summaryQuery)
+          : Promise.resolve(null),
+      ]);
+      if (rowsResult.status === 'rejected') throw rowsResult.reason;
+      setRows(rowsResult.value.rows);
+      setPagination(rowsResult.value.pagination);
+      if (summaryResult.status === 'fulfilled' && summaryResult.value) {
+        setCustomerStats(summaryResult.value);
+      } else if (isCustomerCrud && summaryResult.status === 'rejected') {
+        setError('Đã tải danh sách khách hàng nhưng không tải được các chỉ số tổng hợp.');
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : `Không tải được ${config.entityLabel}`);
     } finally {
@@ -255,6 +270,17 @@ export function AdminCrudPage({
 
     try {
       const fields = visibleFields(config.fields, Boolean(editingRow), form, options, config.endpoint, editingRow);
+      if (config.endpoint === '/customers') {
+        const contactsField = fields.find((field) => field.type === 'customerContacts');
+        const incompleteContact = contactsField
+          ? parseCustomerContacts(form[contactsField.name] ?? '[]').find((contact) =>
+              !contact.name.trim() && Boolean(contact.position.trim() || contact.phone.trim() || contact.email.trim()),
+            )
+          : undefined;
+        if (incompleteContact) {
+          throw new Error('Hãy nhập họ tên cho người liên hệ hoặc xóa thông tin ở dòng đó.');
+        }
+      }
       const payload = isMachinesEndpoint(config.endpoint) ? buildMachinePayload(fields, form, editingRow) : buildPayload(fields, form);
       if (editingRow) {
         await apiFetch(`${config.endpoint}/${String(editingRow.id)}`, {
@@ -339,7 +365,7 @@ export function AdminCrudPage({
   return (
     <PageFrame>
       <div className={isCustomerCrud ? 'admin-crud-heading customer-crud-heading' : 'admin-crud-heading'}>
-        <PageTitle eyebrow={readOnly && isCustomerCrud ? 'Danh sách vận hành' : 'Quản trị'} title={config.title} description={config.description} />
+        <PageTitle eyebrow={readOnly && isCustomerCrud ? 'Danh sách vận hành' : 'Quản trị'} title={config.title} />
         <div className="admin-crud-heading-actions">
           {headerControl}
           <button className="secondary-button" disabled={loading} onClick={loadPage} type="button">
@@ -354,10 +380,10 @@ export function AdminCrudPage({
 
       {isCustomerCrud ? (
         <div className="customer-crud-summary">
-          <CustomerMetric label="Tổng khách hàng" value={pagination?.total ?? rows.length} />
-          <CustomerMetric label="Đang hoạt động" value={customerStats.active} />
-          <CustomerMetric label="Đã gán kỹ sư" value={customerStats.assigned} />
-          <CustomerMetric label="Có máy" value={customerStats.withMachines} />
+          <CustomerMetric label="Tổng khách hàng" value={loading ? '—' : pagination?.total ?? rows.length} />
+          <CustomerMetric label="Đang hoạt động" value={loading ? '—' : customerStats.active} />
+          <CustomerMetric label="Đã gán kỹ sư" value={loading ? '—' : customerStats.assigned} />
+          <CustomerMetric label="Có máy" value={loading ? '—' : customerStats.withMachines} />
         </div>
       ) : null}
 
@@ -864,7 +890,6 @@ export function AdminCrudFormPage({ config }: { config: AdminCrudConfig }) {
         <PageTitle
           eyebrow="Quản trị"
           title={isEditing ? `Sửa ${config.entityLabel}` : `Thêm ${config.entityLabel}`}
-          description={config.description}
         />
         <button className="secondary-button" onClick={() => navigate(listPath)} type="button">
           <ArrowLeft size={17} />
@@ -876,12 +901,20 @@ export function AdminCrudFormPage({ config }: { config: AdminCrudConfig }) {
       {success ? <div className="success-notice">{success}</div> : null}
 
       <section className={isCustomerForm ? 'crud-form-page customer-form-page' : 'crud-form-page'}>
-        <div className="form-panel-heading">
-          <div>
-            <span>{isEditing ? 'Sửa' : 'Thêm mới'}</span>
-            <h2>{isEditing ? String(readPath(row ?? {}, config.columns[0]?.key || 'id') || config.title) : config.title}</h2>
+        {isCustomerForm ? (
+          <div className="customer-form-banner">
+            <span className="customer-form-banner-icon"><Building2 aria-hidden="true" size={20} /></span>
+            <div><span>{isEditing ? 'CẬP NHẬT HỒ SƠ' : 'HỒ SƠ KHÁCH HÀNG'}</span><strong>{isEditing ? String(readPath(row ?? {}, config.columns[0]?.key || 'id') || config.title) : 'Thông tin khách hàng'}</strong></div>
+            <span className="customer-form-banner-state">{isEditing ? 'Đang chỉnh sửa' : 'Hồ sơ mới'}</span>
           </div>
-        </div>
+        ) : (
+          <div className="form-panel-heading">
+            <div>
+              <span>{isEditing ? 'Sửa' : 'Thêm mới'}</span>
+              <h2>{isEditing ? String(readPath(row ?? {}, config.columns[0]?.key || 'id') || config.title) : config.title}</h2>
+            </div>
+          </div>
+        )}
 
         {loading ? (
           <div className="table-state">
@@ -914,13 +947,13 @@ export function AdminCrudFormPage({ config }: { config: AdminCrudConfig }) {
               </div>
             )}
 
-            <div className="modal-actions">
+            <div className={`modal-actions ${isCustomerForm ? 'customer-form-actions' : ''}`}>
               <button className="secondary-button" onClick={() => navigate(listPath)} type="button">
                 Hủy
               </button>
               <button className="primary-button" disabled={saving} type="submit">
                 {saving ? <Loader2 className="spin-icon" size={17} /> : <Save size={17} />}
-                {saving ? 'Đang lưu' : 'Lưu'}
+                {saving ? 'Đang lưu' : isCustomerForm ? (isEditing ? 'Lưu thay đổi' : 'Tạo khách hàng') : 'Lưu'}
               </button>
             </div>
           </form>
@@ -946,13 +979,16 @@ function FieldControl({
   onChange: (value: string, optionRow?: TableRow) => void;
 }) {
   if (field.type === 'multiSelect') {
+    if (field.name === 'engineerIds') {
+      return <EngineerAssignmentPicker options={options} onChange={onChange} value={value} />;
+    }
     const selectedValues = parseStringArray(value);
     return (
       <fieldset className={`multi-select-field ${field.wide ? 'wide-field' : ''}`}>
         <legend>{field.label}</legend>
         <div aria-label={field.label} className="multi-select-options" role="group">
           {options.map((option) => (
-            <label className="multi-select-option" key={option.value}>
+            <label className={`multi-select-option ${field.name === 'engineerIds' ? 'multi-select-option--engineer' : ''}`} key={option.value}>
               <input
                 checked={selectedValues.includes(option.value)}
                 onChange={(event) => {
@@ -963,7 +999,12 @@ function FieldControl({
                 }}
                 type="checkbox"
               />
-              <span>{option.label}</span>
+              {field.name === 'engineerIds' ? (
+                <span className="multi-select-engineer-copy">
+                  <strong>{option.label.split(' - ')[0]}</strong>
+                  {option.label.split(' - ').slice(1).length ? <small>{option.label.split(' - ').slice(1).join(' · ')}</small> : null}
+                </span>
+              ) : <span>{option.label}</span>}
             </label>
           ))}
           {!options.length ? <span className="muted-text">Chưa có kỹ sư phù hợp.</span> : null}
@@ -1058,6 +1099,60 @@ function FieldControl({
         </span>
       ) : null}
     </label>
+  );
+}
+
+function EngineerAssignmentPicker({
+  options,
+  value,
+  onChange,
+}: {
+  options: SelectOption[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const selectedIds = parseStringArray(value);
+  const selected = selectedIds.map((id) => options.find((option) => option.value === id)).filter(Boolean) as SelectOption[];
+  const available = options.filter((option) => !selectedIds.includes(option.value)
+    && option.label.toLocaleLowerCase('vi').includes(query.trim().toLocaleLowerCase('vi'))).slice(0, 8);
+
+  function update(ids: string[]) {
+    onChange(JSON.stringify(ids));
+  }
+
+  return (
+    <fieldset className="multi-select-field engineer-assignment-field wide-field">
+      <legend>Kỹ sư cùng quản lý</legend>
+      <div className="engineer-assignment-picker">
+        <label className="engineer-assignment-search">
+          <Search aria-hidden="true" size={17} />
+          <input aria-label="Tìm kỹ sư để phân công" onChange={(event) => setQuery(event.target.value)} placeholder="Tìm theo tên hoặc email" value={query} />
+        </label>
+        {query.trim() ? (
+          <div className="engineer-assignment-results" role="listbox" aria-label="Kỹ sư phù hợp">
+            {available.map((option) => (
+              <button className="engineer-assignment-result" key={option.value} onClick={() => { update([...selectedIds, option.value]); setQuery(''); }} type="button">
+                <span><strong>{option.label.split(' - ')[0]}</strong><small>{option.label.split(' - ').slice(1).join(' · ')}</small></span>
+                <Plus aria-hidden="true" size={17} />
+              </button>
+            ))}
+            {!available.length ? <p className="engineer-assignment-empty">Không tìm thấy kỹ sư phù hợp.</p> : null}
+          </div>
+        ) : null}
+        <div className="engineer-assignment-selected" aria-live="polite">
+          {selected.map((option, index) => (
+            <div className={`engineer-assignment-card ${index === 0 ? 'is-primary' : ''}`} key={option.value}>
+              <span className="engineer-assignment-order">{index === 0 ? <Star aria-hidden="true" size={15} /> : index + 1}</span>
+              <span className="engineer-assignment-name"><strong>{option.label.split(' - ')[0]}</strong><small>{option.label.split(' - ').slice(1).join(' · ')}</small></span>
+              {index === 0 ? <span className="engineer-assignment-primary">Phụ trách chính</span> : <button className="engineer-assignment-make-primary" onClick={() => update([option.value, ...selectedIds.filter((id) => id !== option.value)])} type="button">Đặt chính</button>}
+              <button aria-label={`Bỏ phân công ${option.label.split(' - ')[0]}`} className="engineer-assignment-remove" onClick={() => update(selectedIds.filter((id) => id !== option.value))} type="button"><X size={16} /></button>
+            </div>
+          ))}
+          {!selected.length ? <p className="engineer-assignment-empty">Chưa phân công kỹ sư.</p> : null}
+        </div>
+      </div>
+    </fieldset>
   );
 }
 
@@ -1175,7 +1270,7 @@ function SearchableSelect({
       const rows = filterOptionRows(Array.isArray(result) ? result : result.data, source.filterPath, source.filterValues);
       const nextOptions = rows
         .map((item) => ({
-          label: buildOptionLabel(item, source.labelPaths, source.labelPath),
+          label: buildOptionLabel(item, source.labelPaths, source.labelPath, source.labelFormat),
           row: item,
           value: String(readPath(item, source.valuePath) ?? ''),
         }))
@@ -1261,7 +1356,7 @@ function SearchableSelect({
   );
 }
 
-function CustomerMetric({ label, value }: { label: string; value: number }) {
+function CustomerMetric({ label, value }: { label: string; value: number | string }) {
   return (
     <div className="customer-metric">
       <span>{label}</span>
@@ -1291,7 +1386,7 @@ function CustomerQuickViewModal({
   const type = displayLabel(String(readPath(row, 'customerType') ?? ''));
   const salesChannel = String(readPath(row, 'salesChannel') ?? '');
   const dealerName = formatDisplayValue(readPath(row, 'dealer.name'));
-  const address = [readPath(row, 'address'), readPath(row, 'locality'), readPath(row, 'ward'), readPath(row, 'district'), readPath(row, 'provinceRef.name') || readPath(row, 'province')]
+  const address = [readPath(row, 'address'), readPath(row, 'locality'), readPath(row, 'ward'), readPath(row, 'district')]
     .filter(Boolean)
     .map((value) => String(value))
     .join(', ');
@@ -1323,6 +1418,7 @@ function CustomerQuickViewModal({
               <CustomerQuickField label="Số điện thoại" value={phone} />
               <CustomerQuickField label="Chi nhánh" value={region} />
               <CustomerQuickField label="Địa chỉ" value={address || 'Chưa có địa chỉ'} />
+              <CustomerQuickField label="Địa chỉ cũ" value={formatDisplayValue(readPath(row, 'legacyAddress'))} />
             </div>
           </section>
 
@@ -1519,32 +1615,54 @@ function GroupedCustomerFields({
   const groups = [
     {
       title: 'Khách hàng',
-      fields: ['name', 'customerCode', 'customerType', 'dealerId', 'status', 'regionId', 'engineerIds'],
+      icon: <Building2 aria-hidden="true" size={17} />,
+      key: 'identity',
+      fields: ['name', 'customerCode', 'customerType', 'dealerId', 'status', 'regionId'],
+    },
+    {
+      title: 'Phân công',
+      icon: <UsersRound aria-hidden="true" size={17} />,
+      key: 'assignment',
+      fields: ['engineerIds'],
     },
     {
       title: 'Liên hệ',
+      icon: <ContactRound aria-hidden="true" size={17} />,
+      key: 'contact',
       fields: ['phone', 'email', 'taxCode', 'contacts'],
     },
     {
       title: 'Địa chỉ',
-      fields: ['provinceId', 'district', 'locality', 'ward', 'address', 'fullAddress'],
+      icon: <MapPin aria-hidden="true" size={17} />,
+      key: 'address',
+      fields: ['provinceId', 'district', 'locality', 'ward', 'address', 'legacyAddress', 'fullAddress'],
     },
     {
       title: 'Ghi chú',
+      icon: <FileText aria-hidden="true" size={17} />,
+      key: 'note',
       fields: ['note'],
     },
   ];
 
   return (
     <div className="customer-form-sections">
+      <nav aria-label="Đi đến nhóm thông tin" className="customer-form-jump-nav">
+        {groups.filter((group) => group.fields.some((name) => fieldMap.has(name))).map((group, index) => (
+          <a href={`#customer-section-${group.key}`} key={group.key}>
+            <span>{String(index + 1).padStart(2, '0')}</span>{group.title}
+          </a>
+        ))}
+      </nav>
       {groups.map((group) => {
         const groupFields = group.fields.map((name) => fieldMap.get(name)).filter(Boolean) as CrudField[];
         if (!groupFields.length) return null;
         groupFields.forEach((field) => rendered.add(field.name));
 
         return (
-          <section className="customer-form-section" key={group.title}>
+          <section className={`customer-form-section customer-form-section--${group.key}`} id={`customer-section-${group.key}`} key={group.title}>
             <div className="customer-form-section-heading">
+              <span className="customer-form-section-icon">{group.icon}</span>
               <h3>{group.title}</h3>
             </div>
             {group.title === 'Địa chỉ' ? (
@@ -1665,8 +1783,17 @@ function CustomerAddressFields({
         </select>
       </label>
       <VietnamAddressSelects onChange={patchAddress} showProvince={false} value={addressValue} />
+      {fieldMap.get('legacyAddress') ? (
+        <FieldControl
+          field={fieldMap.get('legacyAddress')!}
+          onChange={(value) => onFieldChange(fieldMap.get('legacyAddress')!, value)}
+          options={[]}
+          row={null}
+          value={form.legacyAddress ?? ''}
+        />
+      ) : null}
       <div className="wide-field flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#dbe6f3] bg-white px-4 py-3 text-sm font-semibold text-[#667985]">
-        <span className="min-w-0 flex-1 truncate">{fullAddress || 'Nhập đầy đủ địa chỉ để mở Google Maps.'}</span>
+        <span className="min-w-0 flex-1 truncate">{fullAddress || 'Chưa nhập địa chỉ'}</span>
         {fullAddress ? <GoogleMapsDirectionsButton address={fullAddress} className="secondary-button compact" /> : null}
       </div>
     </div>
@@ -1889,7 +2016,7 @@ async function loadOptions(fields: CrudField[]) {
         return [
           field.name,
           filteredRows.map((row) => ({
-            label: buildOptionLabel(row, source.labelPaths, source.labelPath),
+            label: buildOptionLabel(row, source.labelPaths, source.labelPath, source.labelFormat),
             row,
             value: String(readPath(row, source.valuePath) ?? ''),
           })).filter((option) => option.label && option.value),
@@ -1900,13 +2027,44 @@ async function loadOptions(fields: CrudField[]) {
   return Object.fromEntries(entries);
 }
 
-function buildOptionLabel(row: TableRow, labelPaths: string[] | undefined, fallbackPath: string) {
+function buildOptionLabel(
+  row: TableRow,
+  labelPaths: string[] | undefined,
+  fallbackPath: string,
+  labelFormat?: 'province-macro-region',
+) {
+  if (labelFormat === 'province-macro-region') {
+    const provinceName = String(readPath(row, 'name') ?? '')
+      .replace(/^Thành phố\s+/i, '')
+      .trim();
+    return [provinceName, getProvinceMacroRegion(row)].filter(Boolean).join(' - ');
+  }
+
   const values = (labelPaths?.length ? labelPaths : [fallbackPath])
     .map((path) => readPath(row, path))
     .filter((value) => value !== null && value !== undefined && value !== '')
     .map((value) => String(value));
 
   return values.length ? values.join(' - ') : String(readPath(row, 'email') ?? '');
+}
+
+const northProvinceCodes = new Set([
+  '01', '04', '08', '11', '12', '14', '15', '19', '20', '22', '24', '25', '31', '33', '37',
+]);
+const centralProvinceCodes = new Set([
+  '38', '40', '42', '44', '46', '48', '51', '52', '56', '66', '68',
+]);
+const southProvinceCodes = new Set([
+  '75', '79', '80', '82', '86', '91', '92', '96',
+]);
+
+function getProvinceMacroRegion(row: TableRow) {
+  const code = String(readPath(row, 'code') ?? '');
+
+  if (northProvinceCodes.has(code)) return 'Miền Bắc';
+  if (centralProvinceCodes.has(code)) return 'Miền Trung';
+  if (southProvinceCodes.has(code)) return 'Miền Nam';
+  return '';
 }
 
 function optionFromRow(field: CrudField, row?: TableRow | null): SelectOption | undefined {
@@ -1920,7 +2078,12 @@ function optionFromRow(field: CrudField, row?: TableRow | null): SelectOption | 
   const labelRow = relationRow && typeof relationRow === 'object' ? (relationRow as TableRow) : row;
 
   return {
-    label: buildOptionLabel(labelRow, field.optionSource.labelPaths, field.optionSource.labelPath),
+    label: buildOptionLabel(
+      labelRow,
+      field.optionSource.labelPaths,
+      field.optionSource.labelPath,
+      field.optionSource.labelFormat,
+    ),
     row: labelRow,
     value: String(value),
   };
@@ -2382,18 +2545,6 @@ function isProductIndustriesEndpoint(endpoint?: string) {
 
 function isCustomersEndpoint(endpoint?: string) {
   return endpoint === '/customers';
-}
-
-function buildCustomerStats(rows: TableRow[]): CustomerStats {
-  return rows.reduce(
-    (stats: CustomerStats, row) => {
-      if (String(readPath(row, 'status') ?? '').toUpperCase() === 'ACTIVE') stats.active += 1;
-      if (customerEngineerNames(row).length) stats.assigned += 1;
-      if (Number(readPath(row, '_count.machines') ?? 0) > 0) stats.withMachines += 1;
-      return stats;
-    },
-    { active: 0, assigned: 0, withMachines: 0 },
-  );
 }
 
 function customerEngineerNames(row: TableRow): string[] {

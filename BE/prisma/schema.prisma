@@ -149,6 +149,7 @@ enum RepairPriority {
 enum CustomerType {
   HOSPITAL
   CLINIC
+  HEALTH_CENTER
   LAB
   DISTRIBUTOR
   UNIVERSITY
@@ -283,6 +284,14 @@ enum AccessoryStockMovementType {
   IMPORT
   EXPORT
   ADJUSTMENT
+}
+
+enum AccessoryStockMovementPurpose {
+  PURCHASE
+  SALE
+  WARRANTY_REPLACEMENT
+  SERVICE_USE
+  OTHER
 }
 
 enum TaskChecklistStatus {
@@ -450,6 +459,7 @@ model User {
   createdWorkLogs             WorkLog[]                   @relation("WorkLogCreatedBy")
   createdUsedParts            UsedPart[]                  @relation("UsedPartCreatedBy")
   accessoryStockMovements     AccessoryStockMovement[]    @relation("AccessoryStockMovementCreatedBy")
+  assignedAccessoryMovements  AccessoryStockMovement[]    @relation("AccessoryStockMovementAssignedEngineer")
   updatedTaskChecklistItems   TaskChecklistItem[]         @relation("TaskChecklistUpdatedBy")
   applicationSupportCases     ApplicationSupportCase[]    @relation("ApplicationSupportEngineer")
   deviceServiceTickets        DeviceServiceTicket[]
@@ -734,6 +744,7 @@ model Customer {
   locality    String?
   ward        String?
   address     String?
+  legacyAddress String? @db.Text
   fullAddress String?
 
   note String? @db.Text
@@ -908,6 +919,7 @@ model AccessoryStockMovement {
 
   code String                     @unique
   type AccessoryStockMovementType
+  purpose AccessoryStockMovementPurpose @default(OTHER)
 
   componentAccessoryId String
   componentAccessory   ComponentAccessory @relation(fields: [componentAccessoryId], references: [id], onDelete: Cascade)
@@ -921,6 +933,8 @@ model AccessoryStockMovement {
   totalPrice    Decimal? @db.Decimal(15, 2)
   reason        String?
   note          String?  @db.Text
+  supplierName  String?
+  externalReference String?
   occurredAt    DateTime @default(now())
 
   machineId String?
@@ -941,6 +955,9 @@ model AccessoryStockMovement {
   createdById String?
   createdBy   User?   @relation("AccessoryStockMovementCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
 
+  assignedEngineerId String?
+  assignedEngineer   User?   @relation("AccessoryStockMovementAssignedEngineer", fields: [assignedEngineerId], references: [id], onDelete: SetNull)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -951,7 +968,9 @@ model AccessoryStockMovement {
   @@index([maintenanceId])
   @@index([deviceServiceTicketId])
   @@index([createdById])
+  @@index([assignedEngineerId])
   @@index([type])
+  @@index([purpose])
   @@index([occurredAt])
   @@index([serialNumber])
 }

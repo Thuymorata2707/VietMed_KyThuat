@@ -37,7 +37,6 @@ const preservedTables = new Set([
   'Role',
   'User',
   'EngineerProfile',
-  'KnowledgeArticle',
   'ProductIndustry',
   'BusinessLine',
   'MachineModel',
@@ -121,7 +120,7 @@ try {
       preservedAttachments: preservedAttachmentCount,
       deleted: cleanCounts,
       after,
-      note: 'All non-preserved database tables were cleared; system sequences, model catalogue, staff, knowledge articles and geographic/product reference data were retained.',
+      note: 'All non-preserved database tables were cleared; system sequences, model catalogue, staff and geographic/product reference data were retained.',
     }, null, 2));
   }
 } finally {

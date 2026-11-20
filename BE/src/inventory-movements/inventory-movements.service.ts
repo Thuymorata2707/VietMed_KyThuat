@@ -7,7 +7,11 @@ import {
 import { InventoryMovementType, MachineInventoryStatus, Prisma } from '@prisma/client';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { AUDIT_ACTIONS } from '../audit-logs/audit-actions';
-import { inventoryMovementAccessWhere } from '../auth/access-scope';
+import {
+  customerAccessWhere,
+  inventoryMovementAccessWhere,
+  machineAccessWhere,
+} from '../auth/access-scope';
 import { assertPermission, PERMISSIONS } from '../auth/permissions';
 import { RequestUser } from '../common/request-user.type';
 import { PaginatedResult } from '../common/paginated-result.type';
@@ -30,8 +34,10 @@ export class InventoryMovementsService {
     assertPermission(currentUser, PERMISSIONS.INVENTORY_CREATE);
     this.validateCreate(dto);
 
-    const machine = await this.prisma.machine.findUnique({
-      where: { id: dto.machineId },
+    const machine = await this.prisma.machine.findFirst({
+      where: {
+        AND: [{ id: dto.machineId }, machineAccessWhere(currentUser)],
+      },
     });
 
     if (!machine) {
@@ -41,7 +47,7 @@ export class InventoryMovementsService {
     await this.ensureMachineCanMove(dto.machineId, dto.type);
 
     if (dto.customerId) {
-      await this.ensureCustomerExists(dto.customerId);
+      await this.ensureCustomerExists(dto.customerId, currentUser);
     }
 
     validateInventoryMovement(
@@ -178,6 +184,21 @@ export class InventoryMovementsService {
     return movement;
   }
 
+  async findSplitAccessoryMachineIds(user?: RequestUser) {
+    assertPermission(user, PERMISSIONS.INVENTORY_READ);
+    const rows = await this.prisma.machineInventoryMovement.findMany({
+      where: {
+        AND: [
+          inventoryMovementAccessWhere(user),
+          { type: InventoryMovementType.SPLIT_ACCESSORY },
+        ],
+      },
+      distinct: ['machineId'],
+      select: { machineId: true },
+    });
+    return rows.map((row) => row.machineId);
+  }
+
   getTypes() {
     return Object.values(InventoryMovementType);
   }
@@ -248,9 +269,14 @@ export class InventoryMovementsService {
     }
   }
 
-  private async ensureCustomerExists(customerId: string) {
-    const customer = await this.prisma.customer.findUnique({
-      where: { id: customerId },
+  private async ensureCustomerExists(
+    customerId: string,
+    currentUser?: RequestUser,
+  ) {
+    const customer = await this.prisma.customer.findFirst({
+      where: {
+        AND: [{ id: customerId }, customerAccessWhere(currentUser)],
+      },
     });
 
     if (!customer) {

@@ -592,6 +592,7 @@ export function EngineerTasksPage({ user }: { user: ApiUser }) {
         <div className="engineer-task-hero__copy">
           <span>Kỹ sư hiện trường</span>
           <h1>Việc của tôi</h1>
+          <p>Ưu tiên việc cần xử lý, theo dõi lịch hiện trường và cập nhật hồ sơ thiết bị.</p>
         </div>
         <div className="engineer-task-hero__actions">
           <button className="secondary-button" onClick={() => void loadTasks()} type="button">
@@ -631,13 +632,13 @@ export function EngineerTasksPage({ user }: { user: ApiUser }) {
         </Link>
       </section>
 
-      <section className="grid gap-4 rounded-[24px] bg-white p-5 shadow-[inset_0_0_0_1px_rgba(24,24,27,0.07),0_12px_30px_rgba(24,24,27,0.05)]">
+      <section className="grid gap-4 rounded-2xl border border-[#e1e8eb] bg-white p-4 shadow-none sm:p-5">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <span className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8f1d2c]">Phiếu demo được giao</span>
-            <h2 className="mt-1 text-xl font-semibold text-[#202124]">Lịch demo và bàn giao thiết bị</h2>
+            <span className="text-xs font-semibold uppercase tracking-[0.1em] text-[#356d87]">Phiếu demo được giao</span>
+            <h2 className="mt-1 text-xl font-semibold text-[#263b45]">Lịch demo và bàn giao thiết bị</h2>
           </div>
-          <div className="rounded-xl bg-[#f7f5f2] px-4 py-2 text-sm text-[#667085]">Tháng này <strong className="ml-1 text-[#202124]">{monthlyDemoCount}</strong> lượt demo</div>
+          <div className="rounded-xl bg-[#edf4f6] px-4 py-2 text-sm text-[#58717b]">Tháng này <strong className="ml-1 text-[#2e6278]">{monthlyDemoCount}</strong> lượt demo</div>
         </header>
         {loadingDemos ? <p className="text-sm text-[#667085]">Đang tải phiếu demo…</p> : null}
         {!loadingDemos && !demoGroups.length ? <p className="rounded-xl border border-dashed border-[#d8dce2] p-4 text-sm text-[#667085]">Chưa có phiếu demo được giao cho bạn.</p> : null}
@@ -648,7 +649,7 @@ export function EngineerTasksPage({ user }: { user: ApiUser }) {
             const waiting = group.loans.filter((loan) => loan.status === 'PLANNED');
             const customer = group.loans.find((loan) => loan.customer)?.customer;
             return (
-              <article className="grid gap-3 rounded-2xl bg-[#faf9f7] p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center" key={group.ticketCode}>
+              <article className="grid gap-3 rounded-xl border border-[#e7edef] bg-[#f8fafb] p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center" key={group.ticketCode}>
                 <div className="grid gap-1">
                   <strong className="text-sm text-[#202124]">{group.ticketCode} · {customer?.hospitalName || customer?.name || 'Chưa gắn khách hàng'}</strong>
                   <span className="text-sm text-[#667085]">{group.loans.map((loan) => loan.machine?.machineCode || loan.machine?.modelName || loan.machine?.name || loan.machine?.serialNumber || 'Thiết bị').join(' · ')}</span>

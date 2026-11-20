@@ -108,6 +108,11 @@ export class MaintenanceService {
       machine,
       dto.customerId,
     );
+    if (!selfSubmission && !customerId) {
+      throw new BadRequestException(
+        'Administrator-created maintenance tickets must be linked to a customer',
+      );
+    }
     if (
       selfSubmission &&
       (!machine || !customerId || !dto.checklist?.length ||
@@ -115,6 +120,11 @@ export class MaintenanceService {
     ) {
       throw new BadRequestException(
         'Engineer-submitted maintenance reports require a customer, machine, checklist, and result',
+      );
+    }
+    if (!selfSubmission && !machine) {
+      throw new BadRequestException(
+        'A machine must be linked before maintenance can be assigned',
       );
     }
 
@@ -302,6 +312,16 @@ export class MaintenanceService {
         'Maintenance must be assigned to an engineer first',
       );
     }
+    if (this.statusRequiresEngineer(nextStatus) && !nextCustomerId) {
+      throw new BadRequestException(
+        'An active maintenance ticket must remain linked to a customer',
+      );
+    }
+    if (this.statusRequiresEngineer(nextStatus) && !nextMachine) {
+      throw new BadRequestException(
+        'Link a machine before assigning or starting maintenance',
+      );
+    }
 
     return this.prisma.$transaction(
       async (tx) => {
@@ -383,6 +403,24 @@ export class MaintenanceService {
           },
           include: this.defaultInclude(),
         });
+
+        if (
+          dto.engineerId !== undefined &&
+          nextEngineerId !== maintenance.engineerId
+        ) {
+          await tx.maintenanceAssignment.deleteMany({
+            where: { maintenanceId: id },
+          });
+          if (nextEngineerId) {
+            await tx.maintenanceAssignment.create({
+              data: {
+                maintenanceId: id,
+                engineerId: nextEngineerId,
+                isLead: true,
+              },
+            });
+          }
+        }
 
         let machineStatus = this.getMachineStatusForMaintenanceStatus(
           nextStatus,
@@ -611,6 +649,16 @@ export class MaintenanceService {
     if (this.isTerminalStatus(maintenance.status)) {
       throw new BadRequestException('Cannot assign a closed maintenance job');
     }
+    if (!maintenance.customerId) {
+      throw new BadRequestException(
+        'Link the maintenance ticket to a customer before assigning it',
+      );
+    }
+    if (!maintenance.machineId) {
+      throw new BadRequestException(
+        'Link a machine before assigning maintenance',
+      );
+    }
 
     return this.prisma.$transaction(
       async (tx) => {
@@ -626,6 +674,17 @@ export class MaintenanceService {
             assignedAt: maintenance.assignedAt ?? new Date(),
           },
           include: this.defaultInclude(),
+        });
+
+        await tx.maintenanceAssignment.deleteMany({
+          where: { maintenanceId: id },
+        });
+        await tx.maintenanceAssignment.create({
+          data: {
+            maintenanceId: id,
+            engineerId: dto.engineerId,
+            isLead: true,
+          },
         });
 
         await this.auditLogsService.create(
@@ -691,6 +750,16 @@ export class MaintenanceService {
     if (this.statusRequiresEngineer(dto.status) && !maintenance.engineerId) {
       throw new BadRequestException(
         'Maintenance must be assigned to an engineer first',
+      );
+    }
+    if (this.statusRequiresEngineer(dto.status) && !maintenance.customerId) {
+      throw new BadRequestException(
+        'Link the maintenance ticket to a customer before moving it to an active status',
+      );
+    }
+    if (this.statusRequiresEngineer(dto.status) && !maintenance.machineId) {
+      throw new BadRequestException(
+        'Link a machine before moving maintenance to an active status',
       );
     }
 

@@ -46,14 +46,14 @@ export const resources: Record<string, ResourceConfig> = {
   },
   machines: {
     title: 'Thiết bị',
-    description: 'Máy, serial, trạng thái.',
+    description: 'Máy, S/N, trạng thái.',
     endpoint: '/machines',
     icon: <Stethoscope size={20} />,
-    searchPlaceholder: 'Tìm mã máy, serial, model',
+    searchPlaceholder: 'Tìm mã máy, S/N, model',
     roles: ['admin', 'manager', 'engineer'],
     columns: [
       { key: 'machineCode', label: 'Mã máy' },
-      { key: 'serialNumber', label: 'Serial' },
+      { key: 'serialNumber', label: 'S/N' },
       { key: 'machineModel.code', label: 'Model', fallbackKeys: ['modelName'] },
       { key: 'status', label: 'Vận hành' },
       { key: 'inventoryStatus', label: 'Tồn kho' },
@@ -150,7 +150,7 @@ export const resources: Record<string, ResourceConfig> = {
   },
   'business-lines': {
     title: 'Danh mục thiết bị',
-    description: 'Ngành, model, serial.',
+    description: 'Ngành, model, S/N.',
     endpoint: '/business-lines',
     icon: <BriefcaseBusiness size={20} />,
     searchPlaceholder: 'Tìm sản phẩm hoặc mã',
@@ -210,7 +210,7 @@ export const resources: Record<string, ResourceConfig> = {
       { key: 'quantity', label: 'SL tiêu chuẩn' },
       { key: 'unitCost', label: 'Giá vốn' },
       { key: 'salePrice', label: 'Giá bán' },
-      { key: 'requiresSerial', label: 'Cần S/N' },
+      { key: 'requiresSerial', label: 'Theo dõi S/N' },
     ],
   },
   'inventory-movements': {

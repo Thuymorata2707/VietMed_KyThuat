@@ -13,16 +13,17 @@ describe('customerAccessWhere', () => {
 
     expect(customerAccessWhere(admin)).toEqual({
       OR: [
+        { importReviewRegionId: 'region-1' },
         { regionId: 'region-1' },
-        expect.objectContaining({
+        {
           regionId: null,
-          OR: expect.arrayContaining([
-            expect.objectContaining({ machines: expect.any(Object) }),
-            expect.objectContaining({ machineInstallations: expect.any(Object) }),
-            expect.objectContaining({ repairs: expect.any(Object) }),
-            expect.objectContaining({ maintenances: expect.any(Object) }),
-          ]),
-        }),
+          OR: [
+            { machines: { some: expect.any(Object) } },
+            { machineInstallations: { some: expect.any(Object) } },
+            { repairs: { some: { engineer: { regionId: 'region-1' } } } },
+            { maintenances: { some: { engineer: { regionId: 'region-1' } } } },
+          ],
+        },
       ],
     });
   });

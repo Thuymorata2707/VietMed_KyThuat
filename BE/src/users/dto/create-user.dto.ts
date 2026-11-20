@@ -17,7 +17,7 @@ export class CreateUserDto {
   username?: string;
 
   @IsString()
-  @MinLength(6)
+  @MinLength(15)
   password!: string;
 
   @IsString()

@@ -1,5 +1,11 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import {
+  MachineInventoryStatus,
+  MachineStatus,
+  OperationalCreatedSource,
+  OperationalDataStatus,
+  Prisma,
+} from '@prisma/client';
 import {
   customerAccessWhere,
   demoLoanAccessWhere,
@@ -29,6 +35,7 @@ type CustomerStatusValue = 'ACTIVE' | 'INACTIVE' | 'POTENTIAL' | 'BLACKLISTED';
 type CustomerTypeValue =
   | 'HOSPITAL'
   | 'CLINIC'
+  | 'HEALTH_CENTER'
   | 'LAB'
   | 'DISTRIBUTOR'
   | 'UNIVERSITY'
@@ -57,12 +64,12 @@ type MaintenanceStatusValue =
   | 'COMPLETED'
   | 'OVERDUE'
   | 'CANCELLED';
-type TechnicalTaskKind = 'repair' | 'maintenance' | 'installation';
+type TechnicalTaskKind = 'repair' | 'maintenance' | 'installation' | 'demo';
 type TechnicalTask = {
   id: string;
   kind: TechnicalTaskKind;
   status: string;
-  reviewStatus: string;
+  reviewStatus?: string | null;
   date: Date;
   dueDate?: Date;
   completedAt?: Date | null;
@@ -78,6 +85,11 @@ type TechnicalTask = {
 export class DashboardService {
   constructor(private readonly prisma: PrismaService) {}
 
+  private readonly summaryCache = new Map<
+    string,
+    { expiresAt: number; value: ReturnType<DashboardService['buildSummary']> }
+  >();
+
   async getTechnicalStatistics(
     user: RequestUser,
     query: Record<string, string | undefined> = {},
@@ -89,6 +101,7 @@ export class DashboardService {
     const includeRepairs = !workType || workType === 'repair';
     const includeMaintenances = !workType || workType === 'maintenance';
     const includeInstallations = !workType || workType === 'installation';
+    const includeDemos = !workType || workType === 'demo';
     const selectedEngineer = engineerId
       ? await this.prisma.user.findUnique({
           where: { id: engineerId },
@@ -190,8 +203,25 @@ export class DashboardService {
           : {},
       ],
     };
+    const demoWhere: Prisma.DemoLoanWhereInput = {
+      AND: [
+        demoLoanAccessWhere(user),
+        { plannedHandoverAt: { gte: period.start, lt: period.end } },
+        engineerId
+          ? {
+              OR: [
+                { engineerId },
+                { assignments: { some: { engineerId } } },
+              ],
+            }
+          : {},
+        hasIndustryScope
+          ? { machine: { businessLine: businessLineIndustryScope } }
+          : {},
+      ],
+    };
 
-    const [repairs, maintenances, installations, engineers, industries] =
+    const [repairs, maintenances, installations, demos, engineers, industries] =
       await Promise.all([
         includeRepairs
           ? this.prisma.repair.findMany({
@@ -316,6 +346,34 @@ export class DashboardService {
               },
             })
           : [],
+        includeDemos
+          ? this.prisma.demoLoan.findMany({
+              where: demoWhere,
+              select: {
+                id: true,
+                status: true,
+                plannedHandoverAt: true,
+                expectedReturnAt: true,
+                returnedAt: true,
+                engineerId: true,
+                engineer: { select: this.userSummarySelect() },
+                customerId: true,
+                customer: { select: { id: true } },
+                machineId: true,
+                machine: {
+                  select: {
+                    id: true,
+                    customerId: true,
+                    businessLine: {
+                      select: {
+                        productIndustry: { select: { id: true, name: true } },
+                      },
+                    },
+                  },
+                },
+              },
+            })
+          : [],
         this.prisma.user.findMany({
           where: {
             status: 'ACTIVE',
@@ -427,6 +485,20 @@ export class DashboardService {
           productIndustryName: productIndustry?.name || 'Chưa phân ngành',
         };
       }),
+      ...demos.map((item) => ({
+        id: item.id,
+        kind: 'demo' as const,
+        status: item.status,
+        date: item.plannedHandoverAt,
+        dueDate: item.expectedReturnAt,
+        completedAt: item.returnedAt,
+        engineerId: item.engineerId,
+        engineerName: item.engineer?.fullName || item.engineer?.email || null,
+        customerId: item.customerId || item.machine?.customerId || null,
+        machineId: item.machineId,
+        productIndustryId: item.machine?.businessLine?.productIndustry?.id || null,
+        productIndustryName: item.machine?.businessLine?.productIndustry?.name || 'Chưa phân ngành',
+      })),
     ];
 
     const customers = new Set(
@@ -442,7 +514,7 @@ export class DashboardService {
       (item) => !this.isClosedTask(item.kind, item.status),
     ).length;
     const waitingReview = tasks.filter(
-      (item) => item.reviewStatus === 'PENDING',
+      (item) => 'reviewStatus' in item && item.reviewStatus === 'PENDING',
     ).length;
     const todayStart = startOfVietnamDay();
     const overdue = tasks.filter((item) =>
@@ -460,6 +532,7 @@ export class DashboardService {
       repair: tasks.filter((item) => item.kind === 'repair').length,
       maintenance: tasks.filter((item) => item.kind === 'maintenance').length,
       installation: tasks.filter((item) => item.kind === 'installation').length,
+      demo: tasks.filter((item) => item.kind === 'demo').length,
     };
 
     return {
@@ -1180,6 +1253,30 @@ export class DashboardService {
   }
 
   async getSummary(user?: RequestUser) {
+    const cacheKey = [user?.id ?? 'anonymous', user?.roleName ?? '', user?.regionId ?? '']
+      .join(':');
+    const now = Date.now();
+    const cached = this.summaryCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) return cached.value;
+
+    const value = this.buildSummary(user);
+    this.summaryCache.set(cacheKey, { expiresAt: now + 15_000, value });
+    if (this.summaryCache.size > 100) {
+      const oldestKey = this.summaryCache.keys().next().value;
+      if (oldestKey) this.summaryCache.delete(oldestKey);
+    }
+
+    try {
+      return await value;
+    } catch (error) {
+      if (this.summaryCache.get(cacheKey)?.value === value) {
+        this.summaryCache.delete(cacheKey);
+      }
+      throw error;
+    }
+  }
+
+  private async buildSummary(user?: RequestUser) {
     const todayStart = startOfVietnamDay();
     const customerScope = customerAccessWhere(user);
     const businessLineScope = this.businessLineAccessWhere(user);
@@ -1193,18 +1290,10 @@ export class DashboardService {
     const deviceServiceTicketScope = deviceServiceTicketAccessWhere(user);
 
     const [
-      totalCustomers,
-      customerStatuses,
-      customerTypes,
+      customerAggregates,
       businessLineStatuses,
       totalInventoryMovements,
-      totalMachines,
-      machineStatuses,
-      machineInventoryStatuses,
-      machineProductCategories,
-      machineDataStatuses,
-      unverifiedMachines,
-      engineerCreatedMachines,
+      machineAggregates,
       totalUsers,
       repairStatuses,
       repairsWithoutMachineStatuses,
@@ -1215,18 +1304,9 @@ export class DashboardService {
       openInstallations,
       openDemoLoans,
       openDeviceServiceTickets,
-      returnedRepairingMachines,
     ] = await Promise.all([
-      this.prisma.customer.count({
-        where: this.customerWhere(customerScope),
-      }),
       this.prisma.customer.groupBy({
-        by: ['status'],
-        where: this.customerWhere(customerScope),
-        _count: { _all: true },
-      }),
-      this.prisma.customer.groupBy({
-        by: ['customerType'],
+        by: ['status', 'customerType'],
         where: this.customerWhere(customerScope),
         _count: { _all: true },
       }),
@@ -1238,34 +1318,10 @@ export class DashboardService {
       this.prisma.machineInventoryMovement.count({
         where: this.inventoryMovementWhere(inventoryMovementScope),
       }),
-      this.prisma.machine.count({ where: this.machineWhere(machineScope) }),
       this.prisma.machine.groupBy({
-        by: ['status'],
+        by: ['status', 'inventoryStatus', 'productCategory', 'dataStatus', 'createdSource'],
         where: this.machineWhere(machineScope),
         _count: { _all: true },
-      }),
-      this.prisma.machine.groupBy({
-        by: ['inventoryStatus'],
-        where: this.machineWhere(machineScope),
-        _count: { _all: true },
-      }),
-      this.prisma.machine.groupBy({
-        by: ['productCategory'],
-        where: this.machineWhere(machineScope),
-        _count: { _all: true },
-      }),
-      this.prisma.machine.groupBy({
-        by: ['dataStatus'],
-        where: this.machineWhere(machineScope),
-        _count: { _all: true },
-      }),
-      this.prisma.machine.count({
-        where: this.machineWhere(machineScope, {
-          dataStatus: { not: 'VERIFIED' },
-        }),
-      }),
-      this.prisma.machine.count({
-        where: this.machineWhere(machineScope, { createdSource: 'ENGINEER' }),
       }),
       this.prisma.user.count({ where: this.userWhere(userScope) }),
       this.prisma.repair.groupBy({
@@ -1319,35 +1375,48 @@ export class DashboardService {
       this.prisma.deviceServiceTicket.count({
         where: { AND: [deviceServiceTicketScope, { status: 'RECEIVED' }] },
       }),
-      this.prisma.machine.count({
-        where: this.machineWhere(machineScope, {
-          inventoryStatus: 'RETURNED',
-          status: 'REPAIRING',
-        }),
-      }),
     ]);
 
     const countMap = <T extends { _count: { _all: number } }>(
       rows: T[],
       field: keyof T,
-    ) => new Map(rows.map((row) => [String(row[field]), row._count._all]));
+    ) => {
+      const counts = new Map<string, number>();
+      for (const row of rows) {
+        const key = String(row[field]);
+        counts.set(key, (counts.get(key) ?? 0) + row._count._all);
+      }
+      return counts;
+    };
     const count = (counts: Map<string, number>, key: string) => counts.get(key) ?? 0;
     const sum = (counts: Map<string, number>, keys?: string[]) =>
       [...counts.entries()]
         .filter(([key]) => !keys || keys.includes(key))
         .reduce((total, [, value]) => total + value, 0);
 
-    const customerStatusValues = countMap(customerStatuses, 'status');
-    const customerTypeValues = countMap(customerTypes, 'customerType');
+    const customerStatusValues = countMap(customerAggregates, 'status');
+    const customerTypeValues = countMap(customerAggregates, 'customerType');
     const businessLineStatusValues = countMap(businessLineStatuses, 'status');
-    const machineStatusValues = countMap(machineStatuses, 'status');
-    const machineInventoryStatusValues = countMap(machineInventoryStatuses, 'inventoryStatus');
-    const machineProductCategoryValues = countMap(machineProductCategories, 'productCategory');
-    const machineDataStatusValues = countMap(machineDataStatuses, 'dataStatus');
+    const machineStatusValues = countMap(machineAggregates, 'status');
+    const machineInventoryStatusValues = countMap(machineAggregates, 'inventoryStatus');
+    const machineProductCategoryValues = countMap(machineAggregates, 'productCategory');
+    const machineDataStatusValues = countMap(machineAggregates, 'dataStatus');
+    const unverifiedMachines = machineAggregates
+      .filter((row) => row.dataStatus !== OperationalDataStatus.VERIFIED)
+      .reduce((total, row) => total + row._count._all, 0);
+    const engineerCreatedMachines = machineAggregates
+      .filter((row) => row.createdSource === OperationalCreatedSource.ENGINEER)
+      .reduce((total, row) => total + row._count._all, 0);
+    const returnedRepairingMachines = machineAggregates
+      .filter((row) => row.inventoryStatus === MachineInventoryStatus.RETURNED && row.status === MachineStatus.REPAIRING)
+      .reduce((total, row) => total + row._count._all, 0);
     const repairStatusValues = countMap(repairStatuses, 'status');
     const repairsWithoutMachineStatusValues = countMap(repairsWithoutMachineStatuses, 'status');
     const maintenanceStatusValues = countMap(maintenanceStatuses, 'status');
     const maintenancesWithoutMachineStatusValues = countMap(maintenancesWithoutMachineStatuses, 'status');
+
+    const totalCustomers = sum(customerStatusValues);
+    const totalMachines = sum(machineInventoryStatusValues);
 
     const activeCustomers = count(customerStatusValues, 'ACTIVE');
     const inactiveCustomers = count(customerStatusValues, 'INACTIVE');
@@ -1355,6 +1424,7 @@ export class DashboardService {
     const blacklistedCustomers = count(customerStatusValues, 'BLACKLISTED');
     const hospitalCustomers = count(customerTypeValues, 'HOSPITAL');
     const clinicCustomers = count(customerTypeValues, 'CLINIC');
+    const healthCenterCustomers = count(customerTypeValues, 'HEALTH_CENTER');
     const labCustomers = count(customerTypeValues, 'LAB');
     const distributorCustomers = count(customerTypeValues, 'DISTRIBUTOR');
     const universityCustomers = count(customerTypeValues, 'UNIVERSITY');
@@ -1365,6 +1435,7 @@ export class DashboardService {
     const inactiveBusinessLines = count(businessLineStatusValues, 'INACTIVE');
     const verifiedMachines = count(machineDataStatusValues, 'VERIFIED');
     const pendingReviewMachines = count(machineDataStatusValues, 'PENDING_REVIEW');
+    const machinesNeedingUpdate = count(machineDataStatusValues, 'NEEDS_UPDATE');
     const activeMachines = count(machineStatusValues, 'ACTIVE');
     const machinesInMaintenance = count(machineStatusValues, 'MAINTENANCE');
     const machinesRepairing = count(machineStatusValues, 'REPAIRING');
@@ -1433,6 +1504,7 @@ export class DashboardService {
     const customerTypeCounts: Record<CustomerTypeValue, number> = {
       HOSPITAL: hospitalCustomers,
       CLINIC: clinicCustomers,
+      HEALTH_CENTER: healthCenterCustomers,
       LAB: labCustomers,
       DISTRIBUTOR: distributorCustomers,
       UNIVERSITY: universityCustomers,
@@ -1481,6 +1553,7 @@ export class DashboardService {
       verifiedMachines,
       unverifiedMachines,
       pendingReviewMachines,
+      machinesNeedingUpdate,
       engineerCreatedMachines,
       totalUsers,
       totalRepairs,
@@ -1650,6 +1723,7 @@ export class DashboardService {
         repair: number;
         maintenance: number;
         installation: number;
+        demo: number;
         completed: number;
         open: number;
         waitingReview: number;
@@ -1668,6 +1742,7 @@ export class DashboardService {
         repair: 0,
         maintenance: 0,
         installation: 0,
+        demo: 0,
         completed: 0,
         open: 0,
         waitingReview: 0,
@@ -1695,6 +1770,7 @@ export class DashboardService {
         repair: item.repair,
         maintenance: item.maintenance,
         installation: item.installation,
+        demo: item.demo,
         completed: item.completed,
         open: item.open,
         waitingReview: item.waitingReview,
@@ -1718,6 +1794,7 @@ export class DashboardService {
         repair: number;
         maintenance: number;
         installation: number;
+        demo: number;
         completed: number;
         open: number;
       }
@@ -1732,6 +1809,7 @@ export class DashboardService {
         repair: 0,
         maintenance: 0,
         installation: 0,
+        demo: 0,
         completed: 0,
         open: 0,
       };
@@ -1754,6 +1832,7 @@ export class DashboardService {
       repair: number;
       maintenance: number;
       installation: number;
+      demo: number;
       total: number;
     }> = [];
     const cursor = new Date(start);
@@ -1764,6 +1843,7 @@ export class DashboardService {
         repair: 0,
         maintenance: 0,
         installation: 0,
+        demo: 0,
         total: 0,
       });
       cursor.setUTCDate(cursor.getUTCDate() + 1);
@@ -1783,12 +1863,14 @@ export class DashboardService {
 
   private isCompletedTask(kind: TechnicalTaskKind, status: string) {
     if (kind === 'installation') return status === 'INSTALLED';
+    if (kind === 'demo') return status === 'RETURNED';
     return status === 'COMPLETED';
   }
 
   private isClosedTask(kind: TechnicalTaskKind, status: string) {
     if (kind === 'installation')
       return ['INSTALLED', 'CANCELLED'].includes(status);
+    if (kind === 'demo') return ['RETURNED', 'CANCELLED'].includes(status);
     return ['COMPLETED', 'CANCELLED'].includes(status);
   }
 
@@ -1801,6 +1883,7 @@ export class DashboardService {
     if (kind === 'maintenance' && dueDate) {
       return isMaintenanceOverdue(status, dueDate, todayStart);
     }
+    if (kind === 'demo') return status === 'OVERDUE';
     return false;
   }
 

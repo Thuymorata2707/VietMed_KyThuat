@@ -28,6 +28,9 @@ export class PrismaService
       password: decodeURIComponent(url.password),
       database: url.pathname.replace(/^\//, ''),
       connectionLimit: readConnectionLimit(process.env.DB_CONNECTION_LIMIT),
+      // MySQL 8 may require fetching the RSA key for password auth. Allow it
+      // only over loopback; remote DB connections should use TLS or a pinned key.
+      allowPublicKeyRetrieval: isLoopbackHost(url.hostname),
     });
 
     super({
@@ -86,4 +89,9 @@ function readConnectionLimit(value?: string) {
   const configured = Number(value ?? 10);
   if (!Number.isFinite(configured)) return 10;
   return Math.max(1, Math.min(Math.floor(configured), 50));
+}
+
+function isLoopbackHost(hostname: string) {
+  const normalized = hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  return normalized === 'localhost' || normalized === '127.0.0.1' || normalized === '::1';
 }

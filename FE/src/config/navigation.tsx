@@ -1,6 +1,5 @@
 import {
   Boxes,
-  BarChart3,
   BookOpenCheck,
   BriefcaseBusiness,
   Building2,
@@ -9,9 +8,7 @@ import {
   Gauge,
   MapPinned,
   FileBarChart2,
-  FileSpreadsheet,
   SquareCheckBig,
-  TrendingUp,
   Users,
   Wrench,
 } from 'lucide-react';
@@ -40,9 +37,7 @@ export const navItems: NavItem[] = [
   { path: '/application-support', label: 'Hỗ trợ app xét nghiệm', icon: <Headphones size={18} />, roles: ['engineer'] },
   { path: '/daily-work', label: 'Lịch & báo cáo', icon: <CalendarDays size={18} />, matchPaths: ['/daily-work', '/daily-reports', '/weekly-reports'], roles: ['admin', 'engineer'] },
   { path: '/knowledge-base', label: 'Chia sẻ kinh nghiệm', icon: <BookOpenCheck size={18} />, roles: ['admin', 'manager', 'engineer'] },
-  { path: '/engineer-performance', label: 'Hiệu suất kỹ sư', icon: <TrendingUp size={18} />, roles: ['admin', 'engineer'] },
-  { path: '/technical-statistics', label: 'Phân tích kỹ thuật', icon: <BarChart3 size={18} />, roles: ['admin', 'engineer'] },
-  { path: '/reports', label: 'Báo cáo tổng hợp', icon: <FileBarChart2 size={18} />, roles: ['admin', 'manager'] },
+  { path: '/reports', label: 'Báo cáo & phân tích', icon: <FileBarChart2 size={18} />, matchPaths: ['/reports', '/engineer-performance', '/technical-statistics'], roles: ['admin', 'manager', 'engineer'] },
   { path: '/accessory-inventory', label: 'Phụ kiện', icon: <Boxes size={18} />, matchPaths: ['/accessory-inventory'], roles: ['admin', 'manager', 'engineer'] },
   { path: '/product-catalog', label: 'Danh mục thiết bị', icon: <BriefcaseBusiness size={18} />, matchPaths: ['/product-catalog', '/inventory-movements', '/technical-machines', '/business-lines/models', '/business-lines/add-product'], roles: ['admin', 'manager', 'engineer'] },
   { path: '/product-industries', label: 'Ngành hàng', icon: <BriefcaseBusiness size={18} />, roles: ['admin'] },
@@ -75,9 +70,7 @@ export const navGroups: NavGroup[] = [
   {
     label: 'Phân tích',
     items: [
-      { path: '/engineer-performance', label: 'Hiệu suất kỹ sư', icon: <TrendingUp size={18} />, roles: ['admin', 'engineer'] },
-      { path: '/technical-statistics', label: 'Phân tích kỹ thuật', icon: <BarChart3 size={18} />, roles: ['admin', 'engineer'] },
-      { path: '/reports', label: 'Báo cáo tổng hợp', icon: <FileBarChart2 size={18} />, roles: ['admin', 'manager'] },
+      { path: '/reports', label: 'Báo cáo & phân tích', icon: <FileBarChart2 size={18} />, matchPaths: ['/reports', '/engineer-performance', '/technical-statistics'], roles: ['admin', 'manager', 'engineer'] },
       { path: '/knowledge-base', label: 'Chia sẻ kinh nghiệm', icon: <BookOpenCheck size={18} />, roles: ['admin', 'manager', 'engineer'] },
     ],
   },
@@ -86,7 +79,6 @@ export const navGroups: NavGroup[] = [
     items: [
       { path: '/users', label: 'Nhân sự', icon: <Users size={18} />, matchPaths: ['/users', '/roles', '/audit-logs'], roles: ['admin'] },
       { path: '/regions', label: 'Khu vực', icon: <MapPinned size={18} />, roles: ['admin'] },
-      { path: '/data-import', label: 'Nhập dữ liệu', icon: <FileSpreadsheet size={18} />, roles: ['admin'] },
       { path: '/product-industries', label: 'Ngành hàng', icon: <BriefcaseBusiness size={18} />, roles: ['admin'] },
     ],
   },

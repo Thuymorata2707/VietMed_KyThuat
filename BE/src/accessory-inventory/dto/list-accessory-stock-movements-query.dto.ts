@@ -1,5 +1,8 @@
-import { AccessoryStockMovementType } from '@prisma/client';
-import { IsEnum, IsOptional, IsString } from 'class-validator';
+import {
+  AccessoryStockMovementPurpose,
+  AccessoryStockMovementType,
+} from '@prisma/client';
+import { IsDateString, IsEnum, IsOptional, IsString } from 'class-validator';
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 
 export class ListAccessoryStockMovementsQueryDto extends PaginationQueryDto {
@@ -18,4 +21,16 @@ export class ListAccessoryStockMovementsQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsEnum(AccessoryStockMovementType)
   type?: AccessoryStockMovementType;
+
+  @IsOptional()
+  @IsEnum(AccessoryStockMovementPurpose)
+  purpose?: AccessoryStockMovementPurpose;
+
+  @IsOptional()
+  @IsDateString()
+  from?: string;
+
+  @IsOptional()
+  @IsDateString()
+  to?: string;
 }

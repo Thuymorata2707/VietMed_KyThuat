@@ -7,9 +7,11 @@ import { RoleName } from '../../auth/roles';
 import { DateInput } from '../../components/DateInput';
 import { Notice } from '../../components/Notice';
 import { PageFrame } from '../../components/PageFrame';
-import { PageTitle } from '../../components/PageTitle';
+import { ReportsHubHeader } from '../../components/ReportsHubHeader';
 import { queryKeys } from '../../lib/queryKeys';
 import { exportReportXlsx } from '../../utils/xlsxExport';
+import { Button } from '../../components/ui/button';
+import { Card } from '../../components/ui/card';
 
 type EngineerPerformancePageProps = { currentRole: RoleName; user: ApiUser };
 
@@ -155,10 +157,7 @@ export function EngineerPerformancePage({ currentRole, user }: EngineerPerforman
 
   return (
     <PageFrame>
-      <PageTitle
-        eyebrow="Năng suất thực hiện"
-        title="Hiệu suất kỹ sư"
-      />
+      <ReportsHubHeader active="operations" currentRole={currentRole} from={from} to={to} engineerId={engineerId} />
 
       <section className="grid gap-3 rounded-2xl border border-[#e5e5e5] bg-white p-4 md:grid-cols-4">
         {isAdmin ? (
@@ -178,11 +177,11 @@ export function EngineerPerformancePage({ currentRole, user }: EngineerPerforman
         <DateInput className="grid gap-1.5 text-sm font-semibold text-[#333333]" label="Từ ngày" onChange={setFrom} value={from} />
         <DateInput className="grid gap-1.5 text-sm font-semibold text-[#333333]" label="Đến ngày" onChange={setTo} value={to} />
         <div className="flex flex-wrap items-end gap-2">
-          <button className="secondary-button" disabled={loading} onClick={() => { void summaryQuery.refetch(); void assignedCustomersQuery.refetch(); }} type="button">
+          <Button variant="outline" disabled={loading} onClick={() => { void summaryQuery.refetch(); void assignedCustomersQuery.refetch(); }} type="button">
             {loading ? <Loader2 className="spin-icon" size={16} /> : <RefreshCw size={16} />}
             Cập nhật
-          </button>
-          <button className="secondary-button" disabled={!activities.length} onClick={exportActivities} type="button"><Download size={16} />Xuất Excel</button>
+          </Button>
+          <Button variant="outline" disabled={!activities.length} onClick={exportActivities} type="button"><Download size={16} />Xuất Excel</Button>
         </div>
       </section>
 
@@ -221,8 +220,8 @@ export function EngineerPerformancePage({ currentRole, user }: EngineerPerforman
         <div className="flex items-center justify-between border-t border-[#eeeeee] px-4 py-3 text-sm text-[#666666]">
           <span>{totalAssignedCustomers} khách hàng · Trang {customerPage}/{totalCustomerPages}</span>
           <div className="flex gap-2">
-            <button className="secondary-button compact" disabled={customerPage <= 1 || assignedCustomersQuery.isFetching} onClick={() => setCustomerPage((page) => Math.max(1, page - 1))} type="button">Trước</button>
-            <button className="secondary-button compact" disabled={customerPage >= totalCustomerPages || assignedCustomersQuery.isFetching} onClick={() => setCustomerPage((page) => Math.min(totalCustomerPages, page + 1))} type="button">Sau</button>
+            <Button size="sm" variant="outline" disabled={customerPage <= 1 || assignedCustomersQuery.isFetching} onClick={() => setCustomerPage((page) => Math.max(1, page - 1))} type="button">Trước</Button>
+            <Button size="sm" variant="outline" disabled={customerPage >= totalCustomerPages || assignedCustomersQuery.isFetching} onClick={() => setCustomerPage((page) => Math.min(totalCustomerPages, page + 1))} type="button">Sau</Button>
           </div>
         </div>
       </section>
@@ -256,7 +255,7 @@ export function EngineerPerformancePage({ currentRole, user }: EngineerPerforman
 }
 
 function Metric({ label, value }: { label: string; value: number }) {
-  return <article className="rounded-2xl border border-[#e5e5e5] bg-white p-4"><span className="text-sm font-semibold text-[#666666]">{label}</span><strong className="mt-2 block text-3xl tabular-nums text-[#1f1f1f]">{value}</strong></article>;
+  return <Card className="grid gap-2 p-4"><span className="text-sm font-medium text-muted-foreground">{label}</span><strong className="text-3xl font-semibold tabular-nums tracking-tight text-foreground">{value}</strong></Card>;
 }
 
 function activityKindLabel(kind: EngineerWorkSummary['activities'][number]['kind']) {

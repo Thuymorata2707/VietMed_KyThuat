@@ -1,6 +1,7 @@
 import { sequenceCode } from './sequence-code';
 import {
   AccessoryStockMovementType,
+  AccessoryStockMovementPurpose,
   Prisma,
   WorkTaskKind,
 } from '@prisma/client';
@@ -64,6 +65,7 @@ export async function replaceWorkAccessoryStockExports({
       data: {
         code: await generateAccessoryStockMovementCode(tx, occurredAt),
         type: AccessoryStockMovementType.EXPORT,
+        purpose: AccessoryStockMovementPurpose.SERVICE_USE,
         componentAccessoryId: part.componentAccessoryId!,
         quantityDelta: -quantity,
         unit: part.unit || 'cái',

@@ -514,10 +514,15 @@ export class UsersService {
   }
 
   private assertCanManageRegion(
-    regionId: string | undefined,
+    regionId: string | null | undefined,
     actor?: RequestUser,
   ) {
-    if (!actor || !isAdmin(actor) || !regionId) return;
+    if (!actor || !isAdmin(actor) || regionId === undefined) return;
+    if (!actor.regionId) {
+      throw new ForbiddenException(
+        'Tài khoản quản trị chưa được gán khu vực.',
+      );
+    }
     if (regionId !== actor.regionId) {
       throw new ForbiddenException(
         'Chỉ được phép quản lý nhân sự trong khu vực được phân quyền.',

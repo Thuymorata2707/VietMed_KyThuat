@@ -45,6 +45,7 @@ import { CreateRepairDto } from './dto/create-repair.dto';
 import { ListRepairsQueryDto } from './dto/list-repairs-query.dto';
 import { UpdateRepairStatusDto } from './dto/update-repair-status.dto';
 import { UpdateRepairDto } from './dto/update-repair.dto';
+import { assertRepairDescription } from './repair-description.rules';
 
 type MachineExpertiseSource = {
   businessLine?: {
@@ -78,6 +79,7 @@ export class RepairsService {
       throw new ForbiddenException(
         'Only administrators or engineers can create repair tickets',
       );
+    assertRepairDescription(dto.description);
     this.validateCreateRepair(dto);
 
     const machine = dto.machineId
@@ -106,6 +108,11 @@ export class RepairsService {
       machine,
       dto.customerId,
     );
+    if (!selfSubmission && !customerId) {
+      throw new BadRequestException(
+        'Administrator-created repair tickets must be linked to a customer',
+      );
+    }
     if (
       selfSubmission &&
       (!machine || !customerId || !dto.description?.trim() ||
@@ -113,6 +120,11 @@ export class RepairsService {
     ) {
       throw new BadRequestException(
         'Engineer-submitted repair reports require a customer, machine, problem description, repair method, and result',
+      );
+    }
+    if (!machine) {
+      throw new BadRequestException(
+        'A machine must be linked before a repair can be assigned',
       );
     }
 
@@ -312,9 +324,27 @@ export class RepairsService {
 
     this.ensureStatusTransitionIsAllowed(repair.status, nextStatus);
 
+    const effectiveDescription =
+      dto.description === undefined ? repair.description : dto.description.trim();
+    if (this.statusRequiresEngineer(nextStatus) && !effectiveDescription) {
+      throw new BadRequestException(
+        'A problem description is required before assigning or completing repair',
+      );
+    }
+
     if (this.statusRequiresEngineer(nextStatus) && !nextEngineerId) {
       throw new BadRequestException(
         'Repair must be assigned to an engineer first',
+      );
+    }
+    if (this.statusRequiresEngineer(nextStatus) && !nextCustomerId) {
+      throw new BadRequestException(
+        'An active repair ticket must remain linked to a customer',
+      );
+    }
+    if (this.statusRequiresEngineer(nextStatus) && !nextMachine) {
+      throw new BadRequestException(
+        'Link a machine before assigning or starting repair',
       );
     }
 
@@ -411,6 +441,18 @@ export class RepairsService {
           },
           include: this.defaultInclude(),
         });
+
+        if (
+          dto.engineerId !== undefined &&
+          nextEngineerId !== repair.engineerId
+        ) {
+          await tx.repairAssignment.deleteMany({ where: { repairId: id } });
+          if (nextEngineerId) {
+            await tx.repairAssignment.create({
+              data: { repairId: id, engineerId: nextEngineerId, isLead: true },
+            });
+          }
+        }
 
         // Register/link the repaired unit only after an administrator accepts
         // completion. A manually entered serial can identify or create its
@@ -662,6 +704,20 @@ export class RepairsService {
     if (this.isTerminalStatus(repair.status)) {
       throw new BadRequestException('Cannot assign a closed repair');
     }
+    if (!repair.customerId) {
+      throw new BadRequestException(
+        'Link the repair ticket to a customer before assigning it',
+      );
+    }
+    if (!repair.machineId) {
+      throw new BadRequestException(
+        'Link a machine before assigning repair',
+      );
+    }
+    assertRepairDescription(
+      repair.description,
+      'A problem description is required before assigning repair',
+    );
 
     return this.prisma.$transaction(
       async (tx) => {
@@ -676,6 +732,11 @@ export class RepairsService {
             assignedAt: repair.assignedAt ?? new Date(),
           },
           include: this.defaultInclude(),
+        });
+
+        await tx.repairAssignment.deleteMany({ where: { repairId: id } });
+        await tx.repairAssignment.create({
+          data: { repairId: id, engineerId: dto.engineerId, isLead: true },
         });
 
         await this.auditLogsService.create(
@@ -738,6 +799,22 @@ export class RepairsService {
     if (this.statusRequiresEngineer(dto.status) && !repair.engineerId) {
       throw new BadRequestException(
         'Repair must be assigned to an engineer first',
+      );
+    }
+    if (this.statusRequiresEngineer(dto.status) && !repair.customerId) {
+      throw new BadRequestException(
+        'Link the repair ticket to a customer before moving it to an active status',
+      );
+    }
+    if (this.statusRequiresEngineer(dto.status) && !repair.machineId) {
+      throw new BadRequestException(
+        'Link a machine before moving repair to an active status',
+      );
+    }
+    if (this.statusRequiresEngineer(dto.status)) {
+      assertRepairDescription(
+        repair.description,
+        'A problem description is required before assigning or completing repair',
       );
     }
 
@@ -1058,7 +1135,11 @@ export class RepairsService {
   }
 
   private validateCreateRepair(dto: CreateRepairDto) {
-    void dto;
+    if (!dto.machineId && !dto.customerId) {
+      throw new BadRequestException(
+        'A repair ticket must be linked to a customer or a machine',
+      );
+    }
   }
 
   private cleanOptionalString(value?: string | null) {

@@ -141,6 +141,145 @@ type MutableGroup = {
 export class ReportsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  async searchTechnicalEntities(user: RequestUser, rawSearch: string) {
+    const search = rawSearch.trim().slice(0, 80);
+    if (search.length < 2) return { customers: [], models: [] };
+    const normalized = search.toLocaleLowerCase().replace(/[^a-z0-9]/g, '');
+    const searchTerms = [...new Set([
+      search,
+      ...(normalized.startsWith('xcu') ? ['X-CUBE'] : []),
+      ...(normalized.startsWith('xcube') ? ['X-CUBE'] : []),
+    ])];
+    const modelSearch = searchTerms.flatMap((term) => [
+      { code: { contains: term } },
+      { name: { contains: term } },
+      { displayName: { contains: term } },
+      { manufacturer: { contains: term } },
+    ]);
+
+    const models = await this.prisma.machineModel.findMany({
+      where: { OR: modelSearch },
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        displayName: true,
+        manufacturer: true,
+      },
+      orderBy: [{ name: 'asc' }, { code: 'asc' }],
+      take: 10,
+    });
+
+    const [directCustomers, modelCustomers] = await Promise.all([
+      this.prisma.customer.findMany({
+        where: {
+          AND: [
+            customerAccessWhere(user),
+            {
+              OR: [
+                { name: { contains: search } },
+                { shortName: { contains: search } },
+                { customerCode: { contains: search } },
+                { hospitalName: { contains: search } },
+              ],
+            },
+          ],
+        },
+        select: {
+          id: true,
+          name: true,
+          shortName: true,
+          customerCode: true,
+          province: true,
+          _count: { select: { machines: true } },
+        },
+        orderBy: { name: 'asc' },
+        take: 8,
+      }),
+      models.length
+        ? this.prisma.customer.findMany({
+            where: {
+              AND: [
+                customerAccessWhere(user),
+                {
+                  machines: {
+                    some: {
+                      OR: [
+                        { machineModelId: { in: models.map((model) => model.id) } },
+                        ...searchTerms.map((term) => ({ modelName: { contains: term } })),
+                        ...searchTerms.map((term) => ({ machineModel: { is: { code: { contains: term } } } })),
+                        ...searchTerms.map((term) => ({ machineModel: { is: { name: { contains: term } } } })),
+                        ...searchTerms.map((term) => ({ machineModel: { is: { displayName: { contains: term } } } })),
+                      ],
+                    },
+                  },
+                },
+              ],
+            },
+            select: {
+              id: true,
+              name: true,
+              shortName: true,
+              customerCode: true,
+              province: true,
+              machines: {
+                where: {
+                  OR: [
+                    { machineModelId: { in: models.map((model) => model.id) } },
+                    ...searchTerms.map((term) => ({ modelName: { contains: term } })),
+                    ...searchTerms.map((term) => ({ machineModel: { is: { code: { contains: term } } } })),
+                    ...searchTerms.map((term) => ({ machineModel: { is: { name: { contains: term } } } })),
+                    ...searchTerms.map((term) => ({ machineModel: { is: { displayName: { contains: term } } } })),
+                  ],
+                },
+                select: { id: true, machineModelId: true, modelName: true, machineModel: { select: { name: true, displayName: true, code: true } } },
+                take: 1,
+              },
+              _count: { select: { machines: true } },
+            },
+            orderBy: { name: 'asc' },
+            take: 8,
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const customers = new Map<string, {
+      id: string;
+      name: string;
+      shortName: string | null;
+      customerCode: string | null;
+      province: string | null;
+      _count: { machines: number };
+      matchedModel?: string;
+    }>();
+    for (const customer of modelCustomers) {
+      const linkedMachine = customer.machines[0];
+      const matchedModel = models.find((model) => model.id === linkedMachine?.machineModelId);
+      customers.set(customer.id, {
+        ...customer,
+        matchedModel: matchedModel?.displayName || matchedModel?.name || linkedMachine?.machineModel?.displayName || linkedMachine?.machineModel?.name || linkedMachine?.machineModel?.code || linkedMachine?.modelName || search,
+      });
+    }
+    for (const customer of directCustomers) {
+      if (!customers.has(customer.id)) customers.set(customer.id, customer);
+    }
+
+    return {
+      models: models.slice(0, 6).map((model) => ({
+        id: model.id,
+        label: model.displayName || model.name,
+        detail: [model.code, model.manufacturer].filter(Boolean).join(' · '),
+      })),
+      customers: [...customers.values()].slice(0, 8).map((customer) => ({
+        id: customer.id,
+        label: customer.shortName || customer.name,
+        detail: [customer.customerCode, customer.province, customer.matchedModel ? `Đang sử dụng ${customer.matchedModel}` : `${customer._count.machines} thiết bị`]
+          .filter(Boolean)
+          .join(' · '),
+      })),
+    };
+  }
+
   async getServiceTicketOverview(user: RequestUser) {
     const [repairs, maintenances, installations, demos, deviceServices] =
       await Promise.all([
@@ -173,6 +312,69 @@ export class ReportsService {
     const customerId = query.customerId?.trim();
     const machineModelId = query.machineModelId?.trim();
     const province = query.province?.trim();
+    const customerKey = customerId ? decodeURIComponent(customerId) : undefined;
+    const modelKey = machineModelId ? decodeURIComponent(machineModelId) : undefined;
+    const customerFilter = customerKey
+      ? {
+          OR: [
+            { customerId: customerKey },
+            { customer: { is: { name: { equals: customerKey } } } },
+            { customer: { is: { shortName: { equals: customerKey } } } },
+          ],
+        }
+      : {};
+    const provinceFilter = province
+      ? { customer: { is: { province: { equals: province } } } }
+      : {};
+    const machineModelFilter = modelKey
+      ? {
+          machine: {
+            is: {
+              OR: [
+                { machineModelId: modelKey },
+                { modelName: { equals: modelKey } },
+                {
+                  machineModel: {
+                    is: {
+                      OR: [
+                        { id: modelKey },
+                        { name: { equals: modelKey } },
+                        { displayName: { equals: modelKey } },
+                        { code: { equals: modelKey } },
+                      ],
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        }
+      : {};
+    const modelRelationFilter = modelKey
+      ? {
+          OR: [{ modelName: { equals: modelKey } }, machineModelFilter],
+        }
+      : {};
+    const supportModelFilter = modelKey
+      ? {
+          OR: [
+            { machineModelId: modelKey },
+            {
+              machineModel: {
+                is: {
+                  OR: [
+                    { id: modelKey },
+                    { name: { equals: modelKey } },
+                    { displayName: { equals: modelKey } },
+                    { code: { equals: modelKey } },
+                  ],
+                },
+              },
+            },
+            machineModelFilter,
+          ],
+        }
+      : {};
 
     const [
       installations,
@@ -196,6 +398,40 @@ export class ReportsService {
                   ],
                 }
               : {},
+            customerFilter,
+            provinceFilter,
+            modelKey
+              ? {
+                  OR: [
+                    { plannedMachineModelId: modelKey },
+                    { plannedModelName: { equals: modelKey } },
+                    { installedDeviceItems: { array_contains: { model: modelKey } } },
+                    { installedDeviceItems: { array_contains: { itemName: modelKey } } },
+                    {
+                      machine: {
+                        is: {
+                          OR: [
+                            { machineModelId: modelKey },
+                            { modelName: { equals: modelKey } },
+                            {
+                              machineModel: {
+                                is: {
+                                  OR: [
+                                    { id: modelKey },
+                                    { name: { equals: modelKey } },
+                                    { displayName: { equals: modelKey } },
+                                    { code: { equals: modelKey } },
+                                  ],
+                                },
+                              },
+                            },
+                          ],
+                        },
+                      },
+                    },
+                  ],
+                }
+              : {},
           ],
         },
         orderBy: { installedAt: 'desc' },
@@ -214,6 +450,9 @@ export class ReportsService {
                   ],
                 }
               : {},
+            customerFilter,
+            provinceFilter,
+            modelRelationFilter,
           ],
         },
         orderBy: { reportedAt: 'desc' },
@@ -225,6 +464,9 @@ export class ReportsService {
             deviceServiceTicketAccessWhere(user),
             { receivedAt: { gte: period.start, lt: period.end } },
             engineerId ? { engineerId } : {},
+            customerFilter,
+            provinceFilter,
+            modelRelationFilter,
           ],
         },
         orderBy: { receivedAt: 'desc' },
@@ -243,6 +485,9 @@ export class ReportsService {
                   ],
                 }
               : {},
+            customerFilter,
+            provinceFilter,
+            modelRelationFilter,
           ],
         },
         orderBy: { scheduledDate: 'desc' },
@@ -254,6 +499,9 @@ export class ReportsService {
             demoLoanAccessWhere(user),
             { plannedHandoverAt: { gte: period.start, lt: period.end } },
             engineerId ? { engineerId } : {},
+            customerFilter,
+            provinceFilter,
+            machineModelFilter,
           ],
         },
         orderBy: { plannedHandoverAt: 'desc' },
@@ -265,6 +513,9 @@ export class ReportsService {
             this.applicationSupportAccessWhere(user),
             { supportedAt: { gte: period.start, lt: period.end } },
             engineerId ? { engineerId } : {},
+            customerFilter,
+            provinceFilter,
+            supportModelFilter,
           ],
         },
         orderBy: { supportedAt: 'desc' },
@@ -273,22 +524,19 @@ export class ReportsService {
       this.findEngineerFilterOptions(),
     ]);
 
-    const allRows = [
-      ...installations.map((item) => this.installationToWorkRow(item)),
-      ...repairs.map((item) => this.repairToWorkRow(item)),
-      ...deviceServiceTickets.map((item) =>
+    const allRows = this.mergeSortedWorkRows([
+      installations.map((item) => this.installationToWorkRow(item)),
+      repairs.map((item) => this.repairToWorkRow(item)),
+      deviceServiceTickets.map((item) =>
         this.deviceServiceTicketToWorkRow(item),
       ),
-      ...maintenances.map((item) => this.maintenanceToWorkRow(item)),
-      ...demos.map((item) => this.demoLoanToWorkRow(item)),
-      ...supportCases.map((item) => this.applicationSupportToWorkRow(item)),
-    ].sort((first, second) => second.date.getTime() - first.date.getTime());
+      maintenances.map((item) => this.maintenanceToWorkRow(item)),
+      demos.map((item) => this.demoLoanToWorkRow(item)),
+      supportCases.map((item) => this.applicationSupportToWorkRow(item)),
+    ]);
 
     const rows = allRows.filter(
-      (row) =>
-        this.matchesCustomer(row, customerId) &&
-        this.matchesModel(row, machineModelId) &&
-        this.matchesProvince(row, province),
+      (row) => this.matchesModel(row, machineModelId),
     ).map((row) => {
       if (!machineModelId || row.kind !== 'installation') return row;
       const decoded = decodeURIComponent(machineModelId);
@@ -311,6 +559,7 @@ export class ReportsService {
         label: row.province,
       })),
     };
+    const summary = this.summarizeTechnicalRows(rows);
 
     return {
       filters: {
@@ -319,38 +568,7 @@ export class ReportsService {
         engineers,
         ...options,
       },
-      summary: {
-        total: rows.length,
-        installations: rows.filter((row) => row.kind === 'installation').length,
-        repairs: rows.filter((row) => row.kind === 'repair').length,
-        maintenances: rows.filter((row) => row.kind === 'maintenance').length,
-        demos: rows.filter((row) => row.kind === 'demo').length,
-        applicationSupport: rows.filter(
-          (row) => row.kind === 'applicationSupport',
-        ).length,
-        deviceServiceTickets: rows.filter(
-          (row) => row.kind === 'deviceService',
-        ).length,
-        customers: new Set(
-          rows.map((row) => this.customerKey(row)).filter(Boolean),
-        ).size,
-        machines: new Set(
-          rows.map((row) => this.machineKey(row)).filter(Boolean),
-        ).size,
-        engineers: new Set(
-          rows
-            .map(
-              (row) =>
-                row.engineerId ||
-                (row.engineer && row.engineer !== 'Chưa phân công'
-                  ? row.engineer
-                  : null),
-            )
-            .filter(Boolean),
-        ).size,
-        provinces: new Set(rows.map((row) => this.provinceKey(row)).filter(Boolean))
-          .size,
-      },
+      summary,
       byEngineer: this.groupTechnicalRows(
         rows,
         (row) => row.engineerId || row.engineer || 'Chưa phân công',
@@ -364,7 +582,7 @@ export class ReportsService {
       ),
       byMachine: this.buildTechnicalMachineGroups(rows),
       byModel: this.groupTechnicalRows(
-        this.expandModelRows(rows),
+        rows,
         (row) => row.machineModelId || row.model || 'unknown-model',
         (row) => row.model || 'Chưa có model',
       ),
@@ -408,6 +626,96 @@ export class ReportsService {
   private matchesProvince(row: WorkReportRow, province?: string) {
     if (!province) return true;
     return row.province === province;
+  }
+
+  private summarizeTechnicalRows(rows: WorkReportRow[]) {
+    const summary = {
+      total: rows.length,
+      installations: 0,
+      repairs: 0,
+      maintenances: 0,
+      demos: 0,
+      applicationSupport: 0,
+      deviceServiceTickets: 0,
+      customers: 0,
+      machines: 0,
+      engineers: 0,
+      provinces: 0,
+    };
+    const customers = new Set<string>();
+    const machines = new Set<string>();
+    const engineers = new Set<string>();
+    const provinces = new Set<string>();
+
+    for (const row of rows) {
+      switch (row.kind) {
+        case 'installation':
+          summary.installations += 1;
+          break;
+        case 'repair':
+          summary.repairs += 1;
+          break;
+        case 'maintenance':
+          summary.maintenances += 1;
+          break;
+        case 'demo':
+          summary.demos += 1;
+          break;
+        case 'applicationSupport':
+          summary.applicationSupport += 1;
+          break;
+        case 'deviceService':
+          summary.deviceServiceTickets += 1;
+          break;
+      }
+
+      const customerKey = this.customerKey(row);
+      if (customerKey) customers.add(customerKey);
+      const machineKey = this.machineKey(row);
+      if (machineKey) machines.add(machineKey);
+      const engineerKey =
+        row.engineerId ||
+        (row.engineer && row.engineer !== 'Chưa phân công'
+          ? row.engineer
+          : null);
+      if (engineerKey) engineers.add(engineerKey);
+      const provinceKey = this.provinceKey(row);
+      if (provinceKey) provinces.add(provinceKey);
+    }
+
+    summary.customers = customers.size;
+    summary.machines = machines.size;
+    summary.engineers = engineers.size;
+    summary.provinces = provinces.size;
+    return summary;
+  }
+
+  private mergeSortedWorkRows(groups: WorkReportRow[][]): WorkReportRow[] {
+    const positions = groups.map(() => 0);
+    const total = groups.reduce((count, group) => count + group.length, 0);
+    const merged: WorkReportRow[] = [];
+
+    while (merged.length < total) {
+      let selectedGroup = -1;
+      let selectedDate = Number.NEGATIVE_INFINITY;
+
+      for (let groupIndex = 0; groupIndex < groups.length; groupIndex += 1) {
+        const candidate = groups[groupIndex][positions[groupIndex]];
+        if (!candidate) continue;
+
+        const candidateDate = candidate.date.getTime();
+        if (candidateDate > selectedDate) {
+          selectedGroup = groupIndex;
+          selectedDate = candidateDate;
+        }
+      }
+
+      if (selectedGroup < 0) break;
+      merged.push(groups[selectedGroup][positions[selectedGroup]]);
+      positions[selectedGroup] += 1;
+    }
+
+    return merged;
   }
 
   private buildDistinctOptions(
@@ -873,7 +1181,7 @@ export class ReportsService {
         { modelName: { in: modelNames } },
       ],
     };
-    const [installations, repairs, maintenances] = await Promise.all([
+    const [installations, repairs, maintenances, demos] = await Promise.all([
       this.prisma.machineInstallation.findMany({
         where: {
           AND: [
@@ -907,12 +1215,24 @@ export class ReportsService {
         orderBy: { scheduledDate: 'desc' },
         select: this.maintenanceWorkSelect(),
       }),
+      this.prisma.demoLoan.findMany({
+        where: {
+          AND: [
+            demoLoanAccessWhere(user),
+            { plannedHandoverAt: { gte: period.start, lt: period.end } },
+            { machine: { is: { OR: [{ machineModelId: model?.id || decodedModelKey }, { modelName: { in: modelNames } }] } } },
+          ],
+        },
+        orderBy: { plannedHandoverAt: 'desc' },
+        select: this.demoLoanWorkSelect(),
+      }),
     ]);
 
     const workRows = [
       ...installations.map((item) => this.installationToWorkRow(item)),
       ...repairs.map((item) => this.repairToWorkRow(item)),
       ...maintenances.map((item) => this.maintenanceToWorkRow(item)),
+      ...demos.map((item) => this.demoLoanToWorkRow(item)),
     ].sort((first, second) => second.date.getTime() - first.date.getTime());
     const machines = this.groupWorkByMachine(workRows);
     const customers = this.groupWorkByCustomer(workRows, []);
@@ -934,6 +1254,7 @@ export class ReportsService {
         installations: installations.length,
         repairs: repairs.length,
         maintenances: maintenances.length,
+        demos: demos.length,
         customers: customers.length,
         machines: machines.length,
       },
@@ -1019,6 +1340,14 @@ export class ReportsService {
 
     if (end <= start) {
       throw new BadRequestException('Ngày kết thúc phải sau ngày bắt đầu');
+    }
+
+    const maximumEnd = new Date(start);
+    maximumEnd.setUTCFullYear(maximumEnd.getUTCFullYear() + 10);
+    if (end > maximumEnd) {
+      throw new BadRequestException(
+        'Khoảng thời gian báo cáo tối đa là 10 năm',
+      );
     }
 
     return { start, end };
@@ -1990,9 +2319,15 @@ export class ReportsService {
     if (user.roleName === 'admin' || user.roleName === 'manager') {
       return {
         OR: [
-          { engineer: { regionId: user.regionId } },
           { customer: { regionId: user.regionId } },
-          { customerId: null },
+          { machine: { customer: { regionId: user.regionId } } },
+          {
+            AND: [
+              { customerId: null },
+              { OR: [{ machineId: null }, { machine: { customerId: null } }] },
+              { engineer: { regionId: user.regionId } },
+            ],
+          },
         ],
       };
     }
@@ -2025,6 +2360,7 @@ export class ReportsService {
         installations: number;
         repairs: number;
         maintenances: number;
+        demos: number;
         machines: Set<string>;
         lastWorkedAt: Date | null;
         assigned: boolean;
@@ -2039,6 +2375,7 @@ export class ReportsService {
         installations: 0,
         repairs: 0,
         maintenances: 0,
+        demos: 0,
         machines: new Set<string>(),
         lastWorkedAt: null,
         assigned: true,
@@ -2054,6 +2391,7 @@ export class ReportsService {
         installations: 0,
         repairs: 0,
         maintenances: 0,
+        demos: 0,
         machines: new Set<string>(),
         lastWorkedAt: null,
         assigned: false,
@@ -2061,6 +2399,7 @@ export class ReportsService {
       if (row.kind === 'installation') current.installations += 1;
       if (row.kind === 'repair') current.repairs += 1;
       if (row.kind === 'maintenance') current.maintenances += 1;
+      if (row.kind === 'demo') current.demos += 1;
       const machineKey = this.machineKey(row);
       if (machineKey) current.machines.add(machineKey);
       current.lastWorkedAt =
@@ -2078,15 +2417,16 @@ export class ReportsService {
         installations: item.installations,
         repairs: item.repairs,
         maintenances: item.maintenances,
+        demos: item.demos,
         machines: item.machines.size,
         lastWorkedAt: item.lastWorkedAt,
         assigned: item.assigned,
       }))
       .sort((first, second) => {
         const firstTotal =
-          first.installations + first.repairs + first.maintenances;
+          first.installations + first.repairs + first.maintenances + first.demos;
         const secondTotal =
-          second.installations + second.repairs + second.maintenances;
+          second.installations + second.repairs + second.maintenances + second.demos;
         return (
           secondTotal - firstTotal ||
           first.label.localeCompare(second.label, 'vi')
@@ -2108,6 +2448,7 @@ export class ReportsService {
         installations: number;
         repairs: number;
         maintenances: number;
+        demos: number;
         lastWorkedAt: Date | null;
         notes: string[];
       }
@@ -2130,12 +2471,14 @@ export class ReportsService {
         installations: 0,
         repairs: 0,
         maintenances: 0,
+        demos: 0,
         lastWorkedAt: null,
         notes: [],
       };
       if (row.kind === 'installation') current.installations += 1;
       if (row.kind === 'repair') current.repairs += 1;
       if (row.kind === 'maintenance') current.maintenances += 1;
+      if (row.kind === 'demo') current.demos += 1;
       if (row.note) current.notes.push(row.note);
       current.lastWorkedAt =
         !current.lastWorkedAt || row.date > current.lastWorkedAt

@@ -120,7 +120,7 @@ export function WorkUsedPartsEditor({
             </div>
             <div className="grid gap-3 md:grid-cols-2">
               <input className={inputClass} onChange={(event) => updateItem(index, { name: event.target.value })} placeholder="Tên phụ kiện nếu nhập ngoài danh mục" value={item.name} />
-              <input className={inputClass} onChange={(event) => updateItem(index, { serialNumber: event.target.value })} placeholder="Serial phụ kiện nếu có" value={item.serialNumber} />
+              <input className={inputClass} onChange={(event) => updateItem(index, { serialNumber: event.target.value })} placeholder="S/N phụ kiện nếu có" value={item.serialNumber} />
             </div>
             <input className={inputClass} onChange={(event) => updateItem(index, { note: event.target.value })} placeholder="Ghi chú" value={item.note} />
           </article>

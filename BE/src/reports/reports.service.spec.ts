@@ -91,6 +91,31 @@ describe('ReportsService report aggregates', () => {
     });
   });
 
+  it('counts a work row once when it has multiple model aliases', () => {
+    const rows = [
+      {
+        id: 'installation-1',
+        kind: 'installation',
+        machineModelId: 'model-1',
+        model: 'Canonical model',
+        modelVariants: [
+          { id: 'model-1', label: 'Canonical model' },
+          { id: null, label: 'Imported alias' },
+        ],
+      },
+    ];
+
+    const groups = (service as any).groupTechnicalRows(
+      rows,
+      (row: { machineModelId?: string; model?: string }) =>
+        row.machineModelId || row.model || 'unknown-model',
+      (row: { model?: string }) => row.model || 'Chưa có model',
+    );
+
+    expect(groups).toHaveLength(1);
+    expect(groups[0]).toMatchObject({ id: 'model-1', total: 1, installation: 1 });
+  });
+
   it('classifies device receive/return tickets separately from repairs', () => {
     const row = (service as any).deviceServiceTicketToWorkRow({
       id: 'ds-1',

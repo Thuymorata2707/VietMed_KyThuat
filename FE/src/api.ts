@@ -1,6 +1,20 @@
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 const TOKEN_KEY = 'vietmed_access_token';
 const USER_KEY = 'vietmed_current_user';
+const API_REQUEST_TIMEOUT_MS = 60_000;
+let activeApiRequests = 0;
+let lastApiStatus: 'unknown' | 'reachable' | 'unreachable' = 'unknown';
+
+function reportApiStatus(status?: typeof lastApiStatus) {
+  if (status) lastApiStatus = status;
+  if (typeof window === 'undefined') return;
+  const detail = activeApiRequests ? 'loading' : lastApiStatus;
+  window.dispatchEvent(new CustomEvent('vietmed-api-status', { detail }));
+}
+
+export function getApiStatus() {
+  return activeApiRequests ? 'loading' : lastApiStatus;
+}
 
 export type ApiUser = {
   id: string;
@@ -104,36 +118,61 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
     headers.set('X-CSRF-Protection', '1');
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    credentials: options.credentials ?? 'include',
-    headers,
-  });
+  const controller = new AbortController();
+  const externalSignal = options.signal;
+  const abortFromCaller = () => controller.abort(externalSignal?.reason);
+  if (externalSignal?.aborted) abortFromCaller();
+  else externalSignal?.addEventListener('abort', abortFromCaller, { once: true });
+  const timeoutId = window.setTimeout(() => controller.abort(), API_REQUEST_TIMEOUT_MS);
 
-  if (!response.ok) {
-    let payload: ApiError = {};
-    try {
-      payload = await response.json();
-    } catch {
-      payload = { message: response.statusText };
+  activeApiRequests += 1;
+  reportApiStatus();
+  try {
+    const response = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      credentials: options.credentials ?? 'include',
+      headers,
+      signal: controller.signal,
+    });
+    reportApiStatus('reachable');
+
+    if (!response.ok) {
+      let payload: ApiError = {};
+      try {
+        payload = await response.json();
+      } catch {
+        payload = { message: response.statusText };
+      }
+
+      const message = Array.isArray(payload.message)
+        ? payload.message.join(', ')
+        : payload.message || 'Không thể kết nối API';
+      throw new ApiRequestError(toVietnameseApiError(message, response.status), response.status);
     }
 
-    const message = Array.isArray(payload.message)
-      ? payload.message.join(', ')
-      : payload.message || 'Không thể kết nối API';
-    throw new ApiRequestError(toVietnameseApiError(message, response.status), response.status);
-  }
+    if (response.status === 204) {
+      return undefined as T;
+    }
 
-  if (response.status === 204) {
-    return undefined as T;
-  }
+    const text = await response.text();
+    if (!text.trim()) {
+      return undefined as T;
+    }
 
-  const text = await response.text();
-  if (!text.trim()) {
-    return undefined as T;
+    return JSON.parse(text) as T;
+  } catch (error) {
+    if (controller.signal.aborted && !externalSignal?.aborted) {
+      reportApiStatus('unreachable');
+      throw new ApiRequestError('Yêu cầu quá thời gian chờ. Vui lòng thử lại.', 408);
+    }
+    if (error instanceof TypeError) reportApiStatus('unreachable');
+    throw error;
+  } finally {
+    window.clearTimeout(timeoutId);
+    externalSignal?.removeEventListener('abort', abortFromCaller);
+    activeApiRequests = Math.max(0, activeApiRequests - 1);
+    reportApiStatus();
   }
-
-  return JSON.parse(text) as T;
 }
 
 export async function apiFetchAllPages<T>(path: string, pageSize = 100): Promise<T[]> {
@@ -203,7 +242,7 @@ function toVietnameseApiError(message: string, statusCode: number) {
   if (normalized.includes('email already exists')) return 'Email đã tồn tại trong hệ thống.';
   if (normalized.includes('username already exists')) return 'Tên đăng nhập đã tồn tại trong hệ thống.';
   if (normalized.includes('code already exists') || normalized.includes('already exists')) return 'Mã hoặc dữ liệu này đã tồn tại.';
-  if (normalized.includes('password must be at least')) return 'Mật khẩu phải có ít nhất 6 ký tự.';
+  if (normalized.includes('password must be at least')) return 'Mật khẩu phải có ít nhất 15 ký tự.';
   if (normalized.includes('role does not exist')) return 'Vai trò không tồn tại.';
   if (normalized.includes('region does not exist')) return 'Khu vực không tồn tại.';
   if (normalized.includes('engineer does not exist')) return 'Kỹ sư phụ trách không tồn tại hoặc chưa hoạt động.';

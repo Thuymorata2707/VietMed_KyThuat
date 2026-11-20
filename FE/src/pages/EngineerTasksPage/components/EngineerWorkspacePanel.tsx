@@ -46,7 +46,7 @@ export function EngineerWorkspacePanel({
 }: EngineerWorkspacePanelProps) {
   return (
     <section className="engineer-task-panel">
-      <BusinessTabBar activeTab={businessTab} counts={businessTabCounts} onChange={onBusinessTabChange} />
+      <BusinessTabBar activeTab={businessTab} counts={businessTabCounts} loading={loading} loadingDailyWork={loadingDailyWork} onChange={onBusinessTabChange} />
 
       <TaskToolbar
         businessTab={businessTab}
@@ -95,10 +95,14 @@ export function EngineerWorkspacePanel({
 function BusinessTabBar({
   activeTab,
   counts,
+  loading,
+  loadingDailyWork,
   onChange,
 }: {
   activeTab: BusinessTab;
   counts: Record<BusinessTab, number>;
+  loading: boolean;
+  loadingDailyWork: boolean;
   onChange: (tab: BusinessTab) => void;
 }) {
   return (
@@ -106,7 +110,7 @@ function BusinessTabBar({
       {businessTabs.map((tab) => (
         <button className={activeTab === tab.value ? 'active' : ''} key={tab.value} onClick={() => onChange(tab.value)} type="button">
           <span>{tab.label}</span>
-          <strong>{counts[tab.value]}</strong>
+          <strong>{tab.value === 'calendar' ? (loadingDailyWork ? '—' : counts[tab.value]) : (loading ? '—' : counts[tab.value])}</strong>
         </button>
       ))}
     </div>

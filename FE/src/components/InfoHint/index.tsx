@@ -13,7 +13,7 @@ export function InfoHint({ label, content }: InfoHintProps) {
     <button
       aria-describedby={tooltipId}
       aria-label={`Thông tin: ${label}`}
-      className="group relative inline-flex size-6 shrink-0 items-center justify-center rounded-full text-[#667085] transition-colors hover:bg-[#eef2f6] hover:text-[#344054] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]"
+      className="group relative inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       title={content}
       type="button"
     >

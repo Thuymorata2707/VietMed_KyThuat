@@ -34,6 +34,7 @@ export class JwtAuthGuard implements CanActivate {
         status: true,
         roleId: true,
         regionId: true,
+        region: { select: { code: true } },
         engineerProfile: { select: { expertiseGroup: true, expertiseImaging: true, expertiseLabTesting: true } },
         role: {
           select: {
@@ -61,6 +62,7 @@ export class JwtAuthGuard implements CanActivate {
       roleId: user.roleId,
       roleName: user.role.name,
       regionId: user.regionId,
+      regionCode: user.region?.code ?? null,
       expertiseGroup: user.engineerProfile?.expertiseGroup ?? null,
       expertiseGroups,
     };

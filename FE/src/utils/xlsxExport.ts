@@ -13,19 +13,24 @@ const encoder = new TextEncoder();
 const crcTable = buildCrcTable();
 
 export function exportReportXlsx({ columns, filename, rows, sheetName = 'Bao cao', subtitle, title }: XlsxExportOptions) {
+  if (rows.length + 4 > 1_048_576) {
+    throw new Error('Bảng dữ liệu vượt giới hạn số dòng của Excel. Hãy lọc bớt dữ liệu trước khi xuất.');
+  }
+  if (columns.length > 16_384) {
+    throw new Error('Bảng dữ liệu vượt giới hạn số cột của Excel.');
+  }
   const safeColumns = columns.length ? columns : ['Nội dung'];
-  const sheetXml = buildSheetXml({ columns: safeColumns, rows, subtitle, title });
-  const workbook = createZip([
-    ['[Content_Types].xml', contentTypesXml()],
-    ['_rels/.rels', rootRelsXml()],
-    ['docProps/app.xml', appXml()],
-    ['docProps/core.xml', coreXml()],
-    ['xl/workbook.xml', workbookXml(sheetName)],
-    ['xl/_rels/workbook.xml.rels', workbookRelsXml()],
-    ['xl/styles.xml', stylesXml()],
-    ['xl/worksheets/sheet1.xml', sheetXml],
+  const workbookParts = createZip([
+    ['[Content_Types].xml', [contentTypesXml()]],
+    ['_rels/.rels', [rootRelsXml()]],
+    ['docProps/app.xml', [appXml()]],
+    ['docProps/core.xml', [coreXml()]],
+    ['xl/workbook.xml', [workbookXml(sheetName)]],
+    ['xl/_rels/workbook.xml.rels', [workbookRelsXml()]],
+    ['xl/styles.xml', [stylesXml()]],
+    ['xl/worksheets/sheet1.xml', buildSheetXmlChunks({ columns: safeColumns, rows, subtitle, title })],
   ]);
-  const blob = new Blob([workbook], {
+  const blob = new Blob(workbookParts as BlobPart[], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   });
   const url = URL.createObjectURL(blob);
@@ -33,30 +38,33 @@ export function exportReportXlsx({ columns, filename, rows, sheetName = 'Bao cao
   link.href = url;
   link.download = filename.endsWith('.xlsx') ? filename : `${filename}.xlsx`;
   link.click();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-function buildSheetXml({ columns, rows, subtitle, title }: Omit<XlsxExportOptions, 'filename' | 'sheetName'>) {
+function* buildSheetXmlChunks({ columns, rows, subtitle, title }: Omit<XlsxExportOptions, 'filename' | 'sheetName'>) {
   const lastColumn = columnName(columns.length);
-  const sheetRows: string[] = [
+  const headerRows = [
     `<row r="1" ht="28" customHeight="1">${inlineCell('A1', title, 1)}</row>`,
     `<row r="2" ht="22" customHeight="1">${inlineCell('A2', subtitle || '', 2)}</row>`,
     `<row r="4" ht="24" customHeight="1">${columns.map((column, index) => inlineCell(`${columnName(index + 1)}4`, column, 3)).join('')}</row>`,
-    ...rows.map((row, rowIndex) => {
-      const excelRow = rowIndex + 5;
-      const cells = columns.map((_, columnIndex) => dataCell(`${columnName(columnIndex + 1)}${excelRow}`, row[columnIndex]));
-      return `<row r="${excelRow}">${cells.join('')}</row>`;
-    }),
-  ];
+  ].join('');
 
-  return xml(`worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"`, `
-    <sheetViews><sheetView workbookViewId="0"/></sheetViews>
-    <sheetFormatPr defaultRowHeight="18"/>
-    <cols>${columns.map((column, index) => `<col min="${index + 1}" max="${index + 1}" width="${columnWidth(column)}" customWidth="1"/>`).join('')}</cols>
-    <sheetData>${sheetRows.join('')}</sheetData>
-    <mergeCells count="2"><mergeCell ref="A1:${lastColumn}1"/><mergeCell ref="A2:${lastColumn}2"/></mergeCells>
-    <pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>
-  `);
+  yield `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="18"/><cols>${columns.map((column, index) => `<col min="${index + 1}" max="${index + 1}" width="${columnWidth(column)}" customWidth="1"/>`).join('')}</cols><sheetData>${headerRows}`;
+
+  let bufferedRows: string[] = [];
+  for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
+    const row = rows[rowIndex];
+    const excelRow = rowIndex + 5;
+    const cells = columns.map((_, columnIndex) => dataCell(`${columnName(columnIndex + 1)}${excelRow}`, row[columnIndex]));
+    bufferedRows.push(`<row r="${excelRow}">${cells.join('')}</row>`);
+    if (bufferedRows.length === 128) {
+      yield bufferedRows.join('');
+      bufferedRows = [];
+    }
+  }
+  if (bufferedRows.length) yield bufferedRows.join('');
+
+  yield `</sheetData><mergeCells count="2"><mergeCell ref="A1:${lastColumn}1"/><mergeCell ref="A2:${lastColumn}2"/></mergeCells><pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/></worksheet>`;
 }
 
 function dataCell(ref: string, value: XlsxCell) {
@@ -178,28 +186,53 @@ function escapeXml(value: string) {
     .replaceAll('"', '&quot;');
 }
 
-function createZip(files: Array<[string, string]>) {
+function createZip(files: Array<[string, Iterable<string>]>) {
   const localParts: Uint8Array[] = [];
   const centralParts: Uint8Array[] = [];
   let offset = 0;
 
-  files.forEach(([name, content]) => {
+  files.forEach(([name, contentChunks]) => {
     const nameBytes = encoder.encode(name);
-    const data = encoder.encode(content.replace(/>\s+</g, '><').trim());
-    const crc = crc32(data);
-    const localHeader = zipHeader(0x04034b50, nameBytes, data, crc, offset);
-    localParts.push(localHeader, data);
-    centralParts.push(zipHeader(0x02014b50, nameBytes, data, crc, offset));
-    offset += localHeader.length + data.length;
+    const localOffset = offset;
+    const localHeader = zipHeader(0x04034b50, nameBytes, 0, 0, localOffset, 0x0008);
+    localParts.push(localHeader);
+    offset += localHeader.length;
+
+    let crc = 0xffffffff;
+    let byteLength = 0;
+    for (const content of contentChunks) {
+      const normalized = content.replace(/>\s+</g, '><').trim();
+      if (!normalized) continue;
+      const data = encoder.encode(normalized);
+      crc = updateCrc32(crc, data);
+      byteLength += data.length;
+      if (byteLength > 0xffffffff || offset + data.length > 0xffffffff) {
+        throw new Error('Tệp Excel vượt giới hạn kích thước hiện hỗ trợ. Hãy lọc bớt dữ liệu trước khi xuất.');
+      }
+      offset += data.length;
+      localParts.push(data);
+    }
+    crc = (crc ^ 0xffffffff) >>> 0;
+
+    const descriptor = new Uint8Array(16);
+    const descriptorView = new DataView(descriptor.buffer);
+    descriptorView.setUint32(0, 0x08074b50, true);
+    descriptorView.setUint32(4, crc, true);
+    descriptorView.setUint32(8, byteLength, true);
+    descriptorView.setUint32(12, byteLength, true);
+    localParts.push(descriptor);
+    offset += descriptor.length;
+
+    centralParts.push(zipHeader(0x02014b50, nameBytes, crc, byteLength, localOffset, 0x0008));
   });
 
   const centralOffset = offset;
   const centralSize = centralParts.reduce((size, part) => size + part.length, 0);
   const end = endOfCentralDirectory(files.length, centralSize, centralOffset);
-  return concatBytes([...localParts, ...centralParts, end]);
+  return [...localParts, ...centralParts, end];
 }
 
-function zipHeader(signature: number, name: Uint8Array, data: Uint8Array, crc: number, offset: number) {
+function zipHeader(signature: number, name: Uint8Array, crc: number, byteLength: number, offset: number, flags: number) {
   const isCentral = signature === 0x02014b50;
   const size = isCentral ? 46 + name.length : 30 + name.length;
   const header = new Uint8Array(size);
@@ -210,13 +243,13 @@ function zipHeader(signature: number, name: Uint8Array, data: Uint8Array, crc: n
     view.setUint16(position, 20, true); position += 2;
   }
   view.setUint16(position, 20, true); position += 2;
-  view.setUint16(position, 0, true); position += 2;
+  view.setUint16(position, flags, true); position += 2;
   view.setUint16(position, 0, true); position += 2;
   view.setUint16(position, 0, true); position += 2;
   view.setUint16(position, 0, true); position += 2;
   view.setUint32(position, crc, true); position += 4;
-  view.setUint32(position, data.length, true); position += 4;
-  view.setUint32(position, data.length, true); position += 4;
+  view.setUint32(position, byteLength, true); position += 4;
+  view.setUint32(position, byteLength, true); position += 4;
   view.setUint16(position, name.length, true); position += 2;
   view.setUint16(position, 0, true); position += 2;
   if (isCentral) {
@@ -241,17 +274,6 @@ function endOfCentralDirectory(fileCount: number, centralSize: number, centralOf
   return header;
 }
 
-function concatBytes(parts: Uint8Array[]) {
-  const total = parts.reduce((size, part) => size + part.length, 0);
-  const output = new Uint8Array(total);
-  let offset = 0;
-  parts.forEach((part) => {
-    output.set(part, offset);
-    offset += part.length;
-  });
-  return output;
-}
-
 function buildCrcTable() {
   return Array.from({ length: 256 }, (_, index) => {
     let value = index;
@@ -262,10 +284,10 @@ function buildCrcTable() {
   });
 }
 
-function crc32(data: Uint8Array) {
-  let crc = 0xffffffff;
+function updateCrc32(initial: number, data: Uint8Array) {
+  let crc = initial;
   data.forEach((byte) => {
     crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8);
   });
-  return (crc ^ 0xffffffff) >>> 0;
+  return crc;
 }

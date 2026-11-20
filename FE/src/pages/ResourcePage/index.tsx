@@ -73,7 +73,7 @@ export function ResourcePage({
 
   return (
     <PageFrame>
-      <PageTitle eyebrow="Danh mục vận hành" title={config.title} description={config.description} />
+      <PageTitle eyebrow="Danh mục vận hành" title={config.title} />
 
       <div className="flex min-w-0 items-center justify-between gap-3.5 max-sm:flex-col max-sm:items-stretch">
         <div className="flex min-h-11 max-w-[520px] flex-1 items-center gap-2.5 rounded-lg border border-[#e5e5e5] bg-white px-3 text-[#666666] transition focus-within:-translate-y-px focus-within:border-[#18181b] focus-within:shadow-[0_0_0_3px_rgba(24,24,27,0.12)] max-sm:max-w-none">

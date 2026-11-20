@@ -171,6 +171,22 @@ export class DeviceServiceTicketsService {
       throw new BadRequestException('Customer does not match selected machine');
     }
 
+    if (!customer && !machine) {
+      throw new BadRequestException(
+        'A device service ticket must be linked to a customer or a machine',
+      );
+    }
+    if (
+      !machine &&
+      !this.clean(dto.deviceName) &&
+      !this.clean(dto.modelName) &&
+      !this.clean(dto.serialNumber)
+    ) {
+      throw new BadRequestException(
+        'Provide a device name, model, or serial number when no machine is selected',
+      );
+    }
+
     const engineerId = isEngineer(user)
       ? (user?.id ?? null)
       : dto.engineerId || null;
@@ -287,6 +303,15 @@ export class DeviceServiceTicketsService {
       throw new NotFoundException('Device service ticket not found');
     if (current.status !== DeviceServiceTicketStatus.RECEIVED) {
       throw new BadRequestException('Only received devices can be returned');
+    }
+    if (
+      !this.clean(dto.resultNote) &&
+      !this.clean(dto.returnCondition) &&
+      !this.clean(dto.repairMethod)
+    ) {
+      throw new BadRequestException(
+        'Provide the service result, return condition, or repair method before returning the device',
+      );
     }
 
     const returnedAt = this.parseDate(dto.returnedAt) ?? new Date();

@@ -1,12 +1,13 @@
-import { Download, Loader2, PenLine, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Eye, Loader2, PenLine, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Dispatch, FormEvent, SetStateAction, useMemo, useState } from 'react';
+import { Dispatch, FormEvent, SetStateAction, useEffect, useId, useMemo, useState } from 'react';
 import { ApiUser, Paginated, apiFetch, apiFetchAllPages } from '../../api';
 import { getRoleName } from '../../auth/roles';
 import { DateInput } from '../../components/DateInput';
 import { Notice } from '../../components/Notice';
 import { PageFrame } from '../../components/PageFrame';
 import { PageTitle } from '../../components/PageTitle';
+import { EquipmentAreaNav } from '../../components/EquipmentAreaNav';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
@@ -39,11 +40,13 @@ type AccessoryStockRow = {
 };
 
 type StockMovementType = 'IMPORT' | 'EXPORT' | 'ADJUSTMENT';
+type StockMovementPurpose = 'PURCHASE' | 'SALE' | 'WARRANTY_REPLACEMENT' | 'SERVICE_USE' | 'OTHER';
 
 type StockMovementRow = {
   id: string;
   code: string;
   type: StockMovementType;
+  purpose: StockMovementPurpose;
   quantityDelta: number | string;
   unit?: string | null;
   serialNumber?: string | null;
@@ -53,6 +56,8 @@ type StockMovementRow = {
   totalPrice?: number | string | null;
   reason?: string | null;
   note?: string | null;
+  supplierName?: string | null;
+  externalReference?: string | null;
   occurredAt: string;
   componentAccessory?: AccessoryStockRow | null;
   machine?: {
@@ -66,6 +71,7 @@ type StockMovementRow = {
   maintenance?: { id: string; code?: string | null; title?: string | null } | null;
   deviceServiceTicket?: { id: string; receiveCode?: string | null; returnCode?: string | null; deviceName?: string | null; modelName?: string | null } | null;
   createdBy?: { fullName?: string | null; email?: string | null } | null;
+  assignedEngineer?: { id: string; fullName?: string | null; email?: string | null } | null;
 };
 
 type MachineOption = {
@@ -109,15 +115,53 @@ type MovementForm = {
   customerId: string;
   machineId: string;
   note: string;
+  externalReference: string;
+  assignedEngineerId: string;
   occurredAt: string;
+  purpose: StockMovementPurpose;
   quantity: number;
   quantityDelta: number;
   reason: string;
   serialNumber: string;
+  supplierName: string;
   type: StockMovementType;
   unit: string;
   unitCost: number;
   unitPrice: number;
+};
+
+type AccessoryMovementReport = {
+  from: string;
+  to: string;
+  groupBy: 'day' | 'month' | 'year';
+  summary: {
+    movementCount: number;
+    importedQuantity: number;
+    importedCost: number;
+    exportedQuantity: number;
+    soldQuantity: number;
+    salesRevenue: number;
+    salesCost: number;
+    grossProfit: number;
+    warrantyQuantity: number;
+    warrantyCost: number;
+    serviceUseQuantity: number;
+    serviceUseCost: number;
+    otherExportQuantity: number;
+    otherExportCost: number;
+    adjustmentDelta: number;
+  };
+  timeline: Array<AccessoryMovementReport['summary'] & { period: string }>;
+  byAccessory: Array<{
+    id: string;
+    code: string;
+    name: string;
+    unit: string;
+    importedQuantity: number;
+    exportedQuantity: number;
+    salesRevenue: number;
+    warrantyCost: number;
+  }>;
 };
 
 type UsedPartsSummary = {
@@ -142,28 +186,45 @@ type UsedPartsSummary = {
 };
 
 const movementTypes: StockMovementType[] = ['IMPORT', 'EXPORT', 'ADJUSTMENT'];
+const exportPurposes: StockMovementPurpose[] = ['SALE', 'WARRANTY_REPLACEMENT', 'SERVICE_USE', 'OTHER'];
 const accessoryUnits = ['cái', 'bộ', 'chiếc', 'cặp', 'sợi', 'dây', 'ống', 'lọ', 'hộp', 'gói', 'kit', 'test', 'cuộn', 'mét'];
 
 export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
   const queryClient = useQueryClient();
   const role = getRoleName(user);
   const canManageAccessories = role === 'admin';
-  const [activeTab, setActiveTab] = useState<'stock' | 'catalog' | 'history'>('catalog');
+  const [activeTab, setActiveTab] = useState<'stock' | 'catalog' | 'history' | 'report'>('catalog');
   const [search, setSearch] = useState('');
+  const [listPage, setListPage] = useState(1);
+  const [detailAccessory, setDetailAccessory] = useState<AccessoryStockRow | null>(null);
+  const [detailPage, setDetailPage] = useState(1);
   const [movementSearch, setMovementSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search);
   const debouncedMovementSearch = useDebouncedValue(movementSearch);
   const [revenueFrom, setRevenueFrom] = useState(() => toDateInput(startOfMonth(new Date())));
   const [revenueTo, setRevenueTo] = useState(() => toDateInput(new Date()));
+  const [reportFrom, setReportFrom] = useState(() => toDateInput(startOfMonth(new Date())));
+  const [reportTo, setReportTo] = useState(() => toDateInput(new Date()));
+  const [reportGroupBy, setReportGroupBy] = useState<'day' | 'month' | 'year'>('day');
+  const [movementPurposeFilter, setMovementPurposeFilter] = useState('');
+  const [movementTypeFilter, setMovementTypeFilter] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [showSalesSummary, setShowSalesSummary] = useState(false);
   const [form, setForm] = useState<MovementForm>(() => emptyMovementForm());
+  const [selectedAccessory, setSelectedAccessory] = useState<AccessoryStockRow | null>(null);
+  const [selectedMachine, setSelectedMachine] = useState<MachineOption | null>(null);
+  const [selectedCustomer, setSelectedCustomer] = useState<CustomerOption | null>(null);
+  const [selectedEngineer, setSelectedEngineer] = useState<ApiUser | null>(null);
+  const [movementValidationError, setMovementValidationError] = useState('');
   const [catalogForm, setCatalogForm] = useState<CatalogAccessoryForm | null>(null);
-  const params = new URLSearchParams({ limit: '100' });
+  const params = new URLSearchParams({ limit: '20', page: String(listPage) });
   if (debouncedSearch.trim()) params.set('search', debouncedSearch.trim());
   const movementParams = new URLSearchParams({ limit: '100' });
   if (debouncedMovementSearch.trim()) movementParams.set('search', debouncedMovementSearch.trim());
+  if (movementPurposeFilter) movementParams.set('purpose', movementPurposeFilter);
+  if (movementTypeFilter) movementParams.set('type', movementTypeFilter);
   const revenueParams = new URLSearchParams({ from: revenueFrom, to: revenueTo });
+  const reportParams = new URLSearchParams({ from: reportFrom, to: reportTo, groupBy: reportGroupBy });
 
   const stockQuery = useQuery({
     queryKey: queryKeys.accessoryInventory.stock(params.toString()),
@@ -175,28 +236,28 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
     queryFn: async () => apiFetch<Paginated<StockMovementRow>>(`/accessory-inventory/movements?${movementParams.toString()}`),
   });
 
+  const detailParams = new URLSearchParams({ componentAccessoryId: detailAccessory?.id || '', limit: '10', page: String(detailPage) });
+  const accessoryDetailQuery = useQuery({
+    enabled: Boolean(detailAccessory),
+    queryKey: ['accessory-inventory', 'detail', detailAccessory?.id, detailPage],
+    queryFn: () => apiFetch<Paginated<StockMovementRow>>(`/accessory-inventory/movements?${detailParams.toString()}`),
+  });
+
   const optionsQuery = useQuery({
     queryKey: queryKeys.accessoryInventory.options,
-    queryFn: async () => {
-      const [accessories, machines, customers, machineModels] = await Promise.all([
-        apiFetchAllPages<AccessoryStockRow>('/component-accessories'),
-        apiFetchAllPages<MachineOption>('/machines'),
-        apiFetchAllPages<CustomerOption>('/customers'),
-        apiFetchAllPages<MachineModelOption>('/machine-models'),
-      ]);
-      return {
-        accessories,
-        machines,
-        customers,
-        machineModels,
-      };
-    },
+    queryFn: () => apiFetchAllPages<MachineModelOption>('/machine-models'),
   });
 
   const usedPartsSummaryQuery = useQuery({
-    enabled: canManageAccessories && activeTab === 'stock' && showSalesSummary,
+    enabled: canManageAccessories && activeTab === 'report' && showSalesSummary,
     queryKey: ['work-operations', 'used-parts-summary', revenueParams.toString()],
     queryFn: async () => apiFetch<UsedPartsSummary>(`/work-operations/used-parts/summary?${revenueParams.toString()}`),
+  });
+
+  const movementReportQuery = useQuery({
+    enabled: canManageAccessories && activeTab === 'report',
+    queryKey: ['accessory-inventory', 'report', reportParams.toString()],
+    queryFn: async () => apiFetch<AccessoryMovementReport>(`/accessory-inventory/report?${reportParams.toString()}`),
   });
 
   const createMovementMutation = useMutation({
@@ -207,6 +268,11 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
       }),
     onSuccess: async () => {
       setForm(emptyMovementForm());
+      setSelectedAccessory(null);
+      setSelectedMachine(null);
+      setSelectedCustomer(null);
+      setSelectedEngineer(null);
+      setMovementValidationError('');
       setShowForm(false);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['accessory-inventory'] }),
@@ -252,16 +318,17 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
 
   const stockRows = stockQuery.data?.data ?? [];
   const movementRows = movementsQuery.data?.data ?? [];
-  const accessories = optionsQuery.data?.accessories ?? [];
-  const machines = optionsQuery.data?.machines ?? [];
-  const customers = optionsQuery.data?.customers ?? [];
-  const machineModels = optionsQuery.data?.machineModels ?? [];
+  const machineModels = optionsQuery.data ?? [];
   const usedPartsSummary = usedPartsSummaryQuery.data ?? null;
   const catalogError =
     createAccessoryMutation.error ||
     updateAccessoryMutation.error ||
     deleteAccessoryMutation.error;
   const isSavingCatalog = createAccessoryMutation.isPending || updateAccessoryMutation.isPending;
+  useEffect(() => {
+    const totalPages = Math.max(1, stockQuery.data?.meta.totalPages ?? 1);
+    if (listPage > totalPages) setListPage(totalPages);
+  }, [listPage, stockQuery.data?.meta.totalPages]);
   const totals = useMemo(
     () => ({
       accessories: stockRows.length,
@@ -272,34 +339,68 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
     [stockRows],
   );
 
-  function selectAccessory(accessoryId: string) {
-    const accessory = accessories.find((item) => item.id === accessoryId) || stockRows.find((item) => item.id === accessoryId);
+  function selectAccessory(accessory: AccessoryStockRow | null) {
+    setSelectedAccessory(accessory);
     setForm((current) => ({
       ...current,
-      componentAccessoryId: accessoryId,
+      componentAccessoryId: accessory?.id || '',
       unit: accessory?.unit || current.unit || 'cái',
       unitCost: Number(accessory?.unitCost || 0),
       unitPrice: Number(accessory?.salePrice || 0),
     }));
   }
 
-  function selectMachine(machineId: string) {
-    const machine = machines.find((item) => item.id === machineId);
+  function selectMachine(machine: MachineOption | null) {
+    setSelectedMachine(machine);
+    if (machine?.customer) setSelectedCustomer(machine.customer);
     setForm((current) => ({
       ...current,
-      machineId,
+      machineId: machine?.id || '',
       customerId: machine?.customer?.id || current.customerId,
     }));
   }
 
+  function openMovementForm() {
+    setForm(emptyMovementForm());
+    setSelectedAccessory(null);
+    setSelectedMachine(null);
+    setSelectedCustomer(null);
+    setSelectedEngineer(null);
+    setMovementValidationError('');
+    setShowForm(true);
+  }
+
   function submitMovement(event: FormEvent) {
     event.preventDefault();
+    if (!form.componentAccessoryId) {
+      setMovementValidationError('Vui lòng chọn phụ kiện.');
+      return;
+    }
+    if (form.type === 'EXPORT' && form.purpose !== 'OTHER' && !form.assignedEngineerId) {
+      setMovementValidationError('Vui lòng chọn kỹ sư phụ trách.');
+      return;
+    }
+    if (form.type === 'EXPORT' && form.purpose === 'WARRANTY_REPLACEMENT' && !form.machineId) {
+      setMovementValidationError('Vui lòng chọn máy được thay thế.');
+      return;
+    }
+    setMovementValidationError('');
     createMovementMutation.mutate();
+  }
+
+  async function exportAllMovements() {
+    const rows = await apiFetchAllPages<StockMovementRow>(`/accessory-inventory/movements?${movementParams.toString()}`);
+    exportMovementsCsv(rows);
   }
 
   function openCreateAccessory() {
     setCatalogForm(emptyCatalogForm());
     setActiveTab('catalog');
+  }
+
+  function openAccessoryDetails(accessory: AccessoryStockRow) {
+    setDetailPage(1);
+    setDetailAccessory(accessory);
   }
 
   function openEditAccessory(row: AccessoryStockRow) {
@@ -326,22 +427,23 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
 
   return (
     <PageFrame>
+      <EquipmentAreaNav active="accessories" />
       <section className="grid gap-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="grid gap-3 min-[720px]:grid-cols-[minmax(0,1fr)_auto] min-[720px]:items-end">
           <PageTitle eyebrow="Phụ kiện" title="Quản lý linh kiện thay thế" />
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 min-[720px]:justify-end">
             <Button disabled={stockQuery.isFetching || movementsQuery.isFetching} onClick={() => void Promise.all([stockQuery.refetch(), movementsQuery.refetch()])} type="button" variant="outline">
               {stockQuery.isFetching || movementsQuery.isFetching ? <Loader2 className="spin-icon" size={16} /> : <RefreshCw size={16} />}
               Làm mới
             </Button>
-            {activeTab === 'stock' ? (
-              <Button onClick={() => setShowForm((value) => !value)} type="button">
+            {canManageAccessories && activeTab !== 'catalog' ? (
+              <Button onClick={() => { setActiveTab('stock'); openMovementForm(); }} type="button">
                 <Plus size={16} />
                 Tạo phiếu kho
               </Button>
             ) : null}
             {activeTab === 'history' ? (
-              <Button disabled={!movementRows.length} onClick={() => exportMovementsCsv(movementRows)} type="button" variant="outline">
+              <Button disabled={!movementRows.length} onClick={() => void exportAllMovements()} type="button" variant="outline">
                 <Download size={16} />
                 Xuất lịch sử
               </Button>
@@ -350,10 +452,11 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
         </div>
 
         <Card className="p-1.5">
-          <div className="grid gap-2 md:grid-cols-3">
+          <div className="grid gap-2 md:grid-cols-4">
             <TabButton active={activeTab === 'catalog'} label="Danh mục phụ kiện" onClick={() => setActiveTab('catalog')} />
             <TabButton active={activeTab === 'stock'} label="Tồn kho" onClick={() => setActiveTab('stock')} />
             <TabButton active={activeTab === 'history'} label="Lịch sử phát sinh" onClick={() => setActiveTab('history')} />
+            {canManageAccessories ? <TabButton active={activeTab === 'report'} label="Báo cáo" onClick={() => setActiveTab('report')} /> : null}
           </div>
         </Card>
 
@@ -363,10 +466,10 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
 
         {activeTab === 'stock' ? (
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <InventoryMetric label="Mặt hàng" value={totals.accessories} />
-            <InventoryMetric label="Tổng số lượng" value={formatQuantity(totals.stock)} />
-            <InventoryMetric label="Giá trị tồn kho" value={formatMoney(totals.value)} />
-            <InventoryMetric label="Đang hết hàng" tone="warn" value={totals.low} />
+            <InventoryMetric label="Mặt hàng (trang)" value={totals.accessories} />
+            <InventoryMetric label="Số lượng (trang)" value={formatQuantity(totals.stock)} />
+            <InventoryMetric label="Giá trị tồn (trang)" value={formatMoney(totals.value)} />
+            <InventoryMetric label="Hết hàng (trang)" tone="warn" value={totals.low} />
           </div>
         ) : null}
 
@@ -375,138 +478,76 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
         {stockQuery.error instanceof Error ? <Notice message={stockQuery.error.message} /> : null}
         {movementsQuery.error instanceof Error ? <Notice message={movementsQuery.error.message} /> : null}
         {usedPartsSummaryQuery.error instanceof Error ? <Notice message={usedPartsSummaryQuery.error.message} /> : null}
-
-        {canManageAccessories && activeTab === 'stock' ? (
-          <div className="grid gap-3">
-            <Button className="justify-self-start" onClick={() => setShowSalesSummary((value) => !value)} type="button" variant="outline">
-              {showSalesSummary ? 'Ẩn báo cáo linh kiện thay thế' : 'Xem báo cáo linh kiện thay thế'}
-            </Button>
-            {showSalesSummary ? (
-          <Card className="grid gap-4 p-4">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <Badge variant="outline">Theo dõi</Badge>
-                <h2 className="mt-2 text-lg font-semibold text-[#202124]">Doanh số thay thế linh kiện</h2>
-              </div>
-              <div className="grid gap-2 sm:grid-cols-[160px_160px_auto]">
-                <DateInput label="Từ ngày" onChange={setRevenueFrom} value={revenueFrom} />
-                <DateInput label="Đến ngày" onChange={setRevenueTo} value={revenueTo} />
-                <Button className="self-end" disabled={usedPartsSummaryQuery.isFetching} onClick={() => void usedPartsSummaryQuery.refetch()} type="button" variant="outline">
-                  {usedPartsSummaryQuery.isFetching ? <Loader2 className="spin-icon" size={16} /> : <RefreshCw size={16} />}
-                  Cập nhật
-                </Button>
-              </div>
-            </div>
-            <div className="grid gap-3 md:grid-cols-4">
-              <InventoryMetric label="Linh kiện đã thay" value={formatQuantity(usedPartsSummary?.totals.parts ?? 0)} />
-              <InventoryMetric label="Doanh thu" value={formatMoney(usedPartsSummary?.totals.totalRevenue ?? 0)} />
-              <InventoryMetric label="Giá vốn" value={formatMoney(usedPartsSummary?.totals.totalCost ?? 0)} />
-              <InventoryMetric label="Lãi gộp" tone={(usedPartsSummary?.totals.grossProfit ?? 0) < 0 ? 'warn' : 'neutral'} value={formatMoney(usedPartsSummary?.totals.grossProfit ?? 0)} />
-            </div>
-            {usedPartsSummary?.byEngineer?.length ? (
-              <div className="overflow-hidden rounded-[18px] border border-[#eef0f3]">
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[760px] text-left text-sm">
-                    <thead className="bg-[#fafafa] text-xs uppercase text-[#667085]">
-                      <tr>
-                        <th className="border-b border-[#eef0f3] px-4 py-3">Kỹ sư</th>
-                        <th className="border-b border-[#eef0f3] px-4 py-3">Số lượng</th>
-                        <th className="border-b border-[#eef0f3] px-4 py-3">Doanh thu</th>
-                        <th className="border-b border-[#eef0f3] px-4 py-3">Giá vốn</th>
-                        <th className="border-b border-[#eef0f3] px-4 py-3">Lãi gộp</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {usedPartsSummary.byEngineer.slice(0, 5).map((engineer) => (
-                        <tr className="hover:bg-[#fafafa]" key={engineer.engineerId}>
-                          <td className="border-b border-[#f1f2f4] px-4 py-3 font-semibold text-[#202124]">{engineer.engineerName}</td>
-                          <td className="border-b border-[#f1f2f4] px-4 py-3">{formatQuantity(engineer.quantity)}</td>
-                          <td className="border-b border-[#f1f2f4] px-4 py-3">{formatMoney(engineer.totalRevenue)}</td>
-                          <td className="border-b border-[#f1f2f4] px-4 py-3">{formatMoney(engineer.totalCost)}</td>
-                          <td className="border-b border-[#f1f2f4] px-4 py-3 font-semibold text-[#202124]">{formatMoney(engineer.grossProfit)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            ) : (
-              <div className="rounded-xl bg-[#fafafa] p-4 text-sm font-semibold text-[#667085]">Chưa có linh kiện thay thế trong khoảng này.</div>
-            )}
-          </Card>
-            ) : null}
-          </div>
-        ) : null}
+        {movementReportQuery.error instanceof Error ? <Notice message={movementReportQuery.error.message} /> : null}
 
         {activeTab === 'stock' && showForm ? (
-          <form className="grid gap-4 rounded-[24px] border border-[#dbe6f3] bg-[#fbfdff] p-4 shadow-[0_12px_30px_rgba(15,23,42,0.04)]" onSubmit={submitMovement}>
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="text-xl font-semibold text-[#202124]">Phiếu kho phụ kiện</h2>
+          <div className="fixed inset-0 z-[60] grid place-items-center bg-[#182033]/45 p-3 backdrop-blur-[2px] sm:p-6" onMouseDown={(event) => { if (event.target === event.currentTarget && !createMovementMutation.isPending) setShowForm(false); }} role="presentation">
+            <form aria-labelledby="accessory-movement-title" aria-modal="true" className="flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-[#e4e7ec] bg-white shadow-[0_24px_80px_rgba(15,23,42,0.24)]" onKeyDown={(event) => { if (event.key === 'Escape' && !createMovementMutation.isPending) setShowForm(false); }} onSubmit={submitMovement} role="dialog">
+              <header className="flex shrink-0 items-start justify-between gap-4 border-b border-[#e8ebef] px-5 py-4 sm:px-7">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-[#8b1e2d]">Kho phụ kiện</p>
+                  <h2 className="mt-1 text-xl font-semibold text-[#202124]" id="accessory-movement-title">{form.type === 'IMPORT' ? 'Tạo phiếu nhập' : form.type === 'EXPORT' && form.purpose === 'SALE' ? 'Tạo phiếu xuất bán' : form.type === 'EXPORT' ? 'Tạo phiếu xuất kho' : 'Điều chỉnh tồn kho'}</h2>
+                </div>
+                <Button aria-label="Đóng form" disabled={createMovementMutation.isPending} onClick={() => setShowForm(false)} type="button" variant="outline"><X size={16} />Đóng</Button>
+              </header>
+
+              <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-7">
+                {createMovementMutation.error instanceof Error ? <Notice message={createMovementMutation.error.message} /> : null}
+                {movementValidationError ? <Notice message={movementValidationError} /> : null}
+                <section className="grid gap-3">
+                  <div className="flex items-center gap-2"><span className="grid size-7 place-items-center rounded-full bg-[#f8eaec] text-sm font-bold text-[#8b1e2d]">1</span><h3 className="text-sm font-semibold text-[#344054]">Thông tin phiếu</h3></div>
+                  <div className="grid gap-3 md:grid-cols-3">
+                    <label className={fieldLabelClass}>Loại phiếu<select className={fieldClass} onChange={(event) => { const type = event.target.value as StockMovementType; setSelectedEngineer(null); setForm((current) => ({ ...current, type, purpose: type === 'IMPORT' ? 'PURCHASE' : 'OTHER', assignedEngineerId: '' })); }} value={form.type}>{movementTypes.map((type) => <option key={type} value={type}>{movementTypeLabel(type)}</option>)}</select></label>
+                    {form.type === 'EXPORT' ? <label className={fieldLabelClass}>Mục đích xuất<select className={fieldClass} onChange={(event) => { setSelectedEngineer(null); setForm((current) => ({ ...current, purpose: event.target.value as StockMovementPurpose, assignedEngineerId: '' })); }} value={form.purpose}>{exportPurposes.map((purpose) => <option key={purpose} value={purpose}>{movementPurposeLabel(purpose)}</option>)}</select></label> : null}
+                    <DateInput label="Ngày phát sinh" onChange={(value) => setForm((current) => ({ ...current, occurredAt: value }))} value={form.occurredAt} />
+                  </div>
+                </section>
+
+                <section className="grid gap-3 border-t border-[#e8ebef] pt-5">
+                  <div className="flex items-center gap-2"><span className="grid size-7 place-items-center rounded-full bg-[#f8eaec] text-sm font-bold text-[#8b1e2d]">2</span><h3 className="text-sm font-semibold text-[#344054]">Mặt hàng và giá trị</h3></div>
+                  <div className="grid min-w-0 gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                    <SearchEntityPicker<AccessoryStockRow> endpoint="/component-accessories" label="Phụ kiện" onSelect={selectAccessory} optionLabel={(item) => [item.code, item.name, item.machineModel?.displayName || item.machineModel?.name].filter(Boolean).join(' · ')} selectedLabel={(item) => [item.code, item.name].filter(Boolean).join(' · ')} placeholder="Tìm theo mã, tên hoặc model" selected={selectedAccessory} required />
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {form.type === 'ADJUSTMENT' ? <NumberInput label="Tăng / giảm tồn" onChange={(value) => setForm((current) => ({ ...current, quantityDelta: value }))} value={form.quantityDelta} /> : <NumberInput label="Số lượng" min={0.01} onChange={(value) => setForm((current) => ({ ...current, quantity: value }))} value={form.quantity} />}
+                      <TextInput label="Đơn vị tính" onChange={(value) => setForm((current) => ({ ...current, unit: value }))} required value={form.unit} />
+                    </div>
+                  </div>
+                  {selectedAccessory ? <div className="flex flex-wrap items-center gap-x-5 gap-y-1 rounded-lg bg-[#f8f9fb] px-3 py-2 text-sm text-[#52606d]"><span>Mã: <strong className="text-[#202124]">{selectedAccessory.code}</strong></span><span>Đơn vị: <strong className="text-[#202124]">{form.unit}</strong></span>{selectedAccessory.machineModel?.displayName || selectedAccessory.machineModel?.name ? <span>Model: <strong className="text-[#202124]">{selectedAccessory.machineModel.displayName || selectedAccessory.machineModel.name}</strong></span> : null}{stockRows.find((row) => row.id === selectedAccessory.id) ? <span>Tồn hiện tại: <strong className="text-[#202124]">{formatQuantity(Number(stockRows.find((row) => row.id === selectedAccessory.id)?.currentStock || 0))}</strong></span> : null}</div> : null}
+                  <div className="grid gap-3 md:grid-cols-3">
+                    <TextInput label="S/N linh kiện (nếu có)" onChange={(value) => setForm((current) => ({ ...current, serialNumber: value }))} value={form.serialNumber} />
+                    {form.type === 'IMPORT' ? <NumberInput label="Giá vốn đơn vị (lô nhập)" min={0} onChange={(value) => setForm((current) => ({ ...current, unitCost: value }))} value={form.unitCost} /> : null}
+                    {form.type === 'EXPORT' && form.purpose === 'SALE' ? <NumberInput label="Giá bán mỗi đơn vị" min={0} onChange={(value) => setForm((current) => ({ ...current, unitPrice: value }))} value={form.unitPrice} /> : null}
+                    {form.type === 'IMPORT' ? <TextInput label="Nhà cung cấp" onChange={(value) => setForm((current) => ({ ...current, supplierName: value }))} value={form.supplierName} /> : null}
+                  </div>
+                  {form.type === 'EXPORT' && form.purpose === 'SALE' ? <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#eadadd] bg-[#fff8f8] px-4 py-3"><span className="text-sm text-[#52606d]">Thành tiền dự kiến</span><strong className="text-lg text-[#8b1e2d]">{formatMoney(form.quantity * form.unitPrice)}</strong></div> : null}
+                  {form.type === 'IMPORT' ? <TextInput label="Số hóa đơn / chứng từ" onChange={(value) => setForm((current) => ({ ...current, externalReference: value }))} value={form.externalReference} /> : null}
+                </section>
+
+                {form.type === 'EXPORT' && form.purpose !== 'OTHER' ? <section className="grid gap-3 border-t border-[#e8ebef] pt-5">
+                  <div className="flex items-center gap-2"><span className="grid size-7 place-items-center rounded-full bg-[#f8eaec] text-sm font-bold text-[#8b1e2d]">3</span><h3 className="text-sm font-semibold text-[#344054]">Người nhận và đối tượng liên quan</h3></div>
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <SearchEntityPicker<ApiUser> endpoint="/users" queryParams="roleName=engineer&status=ACTIVE" label="Kỹ sư phụ trách" onSelect={(engineer) => { setSelectedEngineer(engineer); setForm((current) => ({ ...current, assignedEngineerId: engineer?.id || '' })); }} optionLabel={(engineer) => engineer.fullName || engineer.email || 'Kỹ sư'} placeholder="Tìm theo tên, email hoặc số điện thoại" selected={selectedEngineer} required />
+                    {form.purpose === 'WARRANTY_REPLACEMENT' ? <SearchEntityPicker<MachineOption> endpoint="/machines" label="Máy được thay thế" onSelect={selectMachine} optionLabel={machineLabel} placeholder="Tìm theo mã máy, model hoặc S/N" selected={selectedMachine} required /> : null}
+                    <SearchEntityPicker<CustomerOption> endpoint="/customers" label="Khách hàng" onSelect={(customer) => { setSelectedCustomer(customer); setForm((current) => ({ ...current, customerId: customer?.id || '' })); }} optionLabel={(customer) => [customer.name || customer.hospitalName, customer.hospitalName && customer.name ? customer.hospitalName : null].filter(Boolean).join(' · ')} placeholder="Tìm theo mã, tên, điện thoại" selected={selectedCustomer} />
+                  </div>
+                </section> : null}
+
+                <details className="border-t border-[#e8ebef] pt-4">
+                  <summary className="w-fit cursor-pointer text-sm font-semibold text-[#52666f]">Thông tin bổ sung</summary>
+                  <div className="mt-3 grid gap-3 md:grid-cols-2">
+                    {form.type !== 'IMPORT' ? <TextInput label="Mã đơn hàng / chứng từ" onChange={(value) => setForm((current) => ({ ...current, externalReference: value }))} value={form.externalReference} /> : null}
+                    <TextInput label="Lý do" onChange={(value) => setForm((current) => ({ ...current, reason: value }))} value={form.reason} />
+                    <TextInput label="Ghi chú" onChange={(value) => setForm((current) => ({ ...current, note: value }))} value={form.note} />
+                  </div>
+                </details>
               </div>
-              <span className="rounded-xl bg-white px-3 py-2 text-sm font-bold text-[#3e8375] shadow-[inset_0_0_0_1px_rgba(62,131,117,0.18)]">
-                {movementTypeLabel(form.type)}
-              </span>
-            </div>
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-              <label className={fieldLabelClass}>
-                Loại phát sinh
-                <select className={fieldClass} onChange={(event) => setForm((current) => ({ ...current, type: event.target.value as StockMovementType }))} value={form.type}>
-                  {movementTypes.map((type) => (
-                    <option key={type} value={type}>{movementTypeLabel(type)}</option>
-                  ))}
-                </select>
-              </label>
-              <DateInput label="Ngày phát sinh" onChange={(value) => setForm((current) => ({ ...current, occurredAt: value }))} value={form.occurredAt} />
-              <label className={`${fieldLabelClass} xl:col-span-2`}>
-                Phụ kiện
-                <select className={fieldClass} onChange={(event) => selectAccessory(event.target.value)} required value={form.componentAccessoryId}>
-                  <option value="">Chọn phụ kiện</option>
-                  {accessories.map((accessory) => (
-                    <option key={accessory.id} value={accessory.id}>
-                      {[accessory.code, accessory.name, accessory.machineModel?.displayName || accessory.machineModel?.name].filter(Boolean).join(' - ')}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {form.type === 'ADJUSTMENT' ? (
-                <NumberInput label="Tăng/giảm tồn" onChange={(value) => setForm((current) => ({ ...current, quantityDelta: value }))} value={form.quantityDelta} />
-              ) : (
-                <NumberInput label="Số lượng" min={0.01} onChange={(value) => setForm((current) => ({ ...current, quantity: value }))} value={form.quantity} />
-              )}
-              <TextInput label="Đơn vị" onChange={(value) => setForm((current) => ({ ...current, unit: value }))} value={form.unit} />
-              <NumberInput label="Giá vốn" min={0} onChange={(value) => setForm((current) => ({ ...current, unitCost: value }))} value={form.unitCost} />
-              <NumberInput label="Giá bán" min={0} onChange={(value) => setForm((current) => ({ ...current, unitPrice: value }))} value={form.unitPrice} />
-              <TextInput label="Serial linh kiện" onChange={(value) => setForm((current) => ({ ...current, serialNumber: value }))} value={form.serialNumber} />
-              <label className={fieldLabelClass}>
-                Gắn máy
-                <select className={fieldClass} onChange={(event) => selectMachine(event.target.value)} value={form.machineId}>
-                  <option value="">Không gắn máy</option>
-                  {machines.map((machine) => (
-                    <option key={machine.id} value={machine.id}>{machineLabel(machine)}</option>
-                  ))}
-                </select>
-              </label>
-              <label className={fieldLabelClass}>
-                Khách hàng
-                <select className={fieldClass} onChange={(event) => setForm((current) => ({ ...current, customerId: event.target.value }))} value={form.customerId}>
-                  <option value="">Không gắn khách</option>
-                  {customers.map((customer) => (
-                    <option key={customer.id} value={customer.id}>{customerLabel(customer)}</option>
-                  ))}
-                </select>
-              </label>
-              <TextInput label="Lý do" onChange={(value) => setForm((current) => ({ ...current, reason: value }))} value={form.reason} wide />
-              <TextInput label="Ghi chú" onChange={(value) => setForm((current) => ({ ...current, note: value }))} value={form.note} wide />
-            </div>
-            <div className="flex flex-wrap justify-end gap-2">
-              <button className="secondary-button" onClick={() => setShowForm(false)} type="button">Hủy</button>
-              <button className="primary-button" disabled={createMovementMutation.isPending} type="submit">
-                {createMovementMutation.isPending ? <Loader2 className="spin-icon" size={16} /> : null}
-                Lưu phát sinh
-              </button>
-            </div>
-          </form>
+
+              <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[#e8ebef] bg-white px-5 py-4 sm:px-7">
+                <p className="text-sm text-[#667085]">{form.type === 'EXPORT' && form.purpose !== 'OTHER' ? 'Kỹ sư phụ trách là thông tin bắt buộc.' : 'Kiểm tra lại mặt hàng và số lượng trước khi lưu.'}</p>
+                <div className="flex gap-2"><Button disabled={createMovementMutation.isPending} onClick={() => setShowForm(false)} type="button" variant="outline">Hủy</Button><Button disabled={createMovementMutation.isPending} type="submit">{createMovementMutation.isPending ? <Loader2 className="spin-icon" size={16} /> : null}Lưu phiếu</Button></div>
+              </footer>
+            </form>
+          </div>
         ) : null}
 
         {activeTab === 'stock' ? (
@@ -514,7 +555,7 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
           <div className="grid gap-3 min-[900px]:grid-cols-[minmax(0,1fr)_auto] min-[900px]:items-end">
             <label className="operation-filter-field">
               <span>Tìm tồn kho</span>
-              <input onChange={(event) => setSearch(event.target.value)} placeholder="Mã phụ kiện, tên, model..." value={search} />
+              <input onChange={(event) => { setSearch(event.target.value); setListPage(1); }} placeholder="Mã phụ kiện, tên, model..." value={search} />
             </label>
             <Button disabled={!stockRows.length} onClick={() => exportStockCsv(stockRows)} type="button" variant="outline">
               <Download size={16} />
@@ -523,7 +564,7 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
           </div>
           <div className="overflow-hidden rounded-[20px] border border-[#eef0f3]">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[980px] text-left text-sm">
+              <table className="responsive-data-table w-full min-w-[980px] text-left text-sm">
                 <thead className="bg-[#fafafa] text-xs uppercase text-[#667085]">
                   <tr>
                     <th className="border-b border-[#eef0f3] px-4 py-3">Phụ kiện</th>
@@ -532,15 +573,16 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
                     <th className="border-b border-[#eef0f3] px-4 py-3">Giá vốn</th>
                     <th className="border-b border-[#eef0f3] px-4 py-3">Giá bán</th>
                     <th className="border-b border-[#eef0f3] px-4 py-3">Giá trị tồn</th>
+                    <th className="border-b border-[#eef0f3] px-4 py-3">Chi tiết</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {stockQuery.isLoading ? <TableMessage colSpan={6} text="Đang tải tồn kho" /> : null}
-                  {!stockQuery.isLoading && !stockRows.length ? <TableMessage colSpan={6} text="Chưa có phụ kiện phù hợp." /> : null}
+                  {stockQuery.isLoading ? <TableMessage colSpan={7} text="Đang tải tồn kho" /> : null}
+                  {!stockQuery.isLoading && !stockRows.length ? <TableMessage colSpan={7} text="Chưa có phụ kiện phù hợp." /> : null}
                   {stockRows.map((row) => (
                     <tr className="hover:bg-[#fafafa]" key={row.id}>
                       <td className="border-b border-[#f1f2f4] px-4 py-3">
-                        <strong className="block text-[#202124]">{row.name}</strong>
+                        <button className="block max-w-full truncate text-left font-semibold text-[#202124] hover:text-[#8b1e2d] hover:underline" onClick={() => openAccessoryDetails(row)} title="Xem chi tiết phụ kiện và lịch sử giá" type="button">{row.name}</button>
                         <span className="text-xs font-semibold text-[#667085]">{row.code}</span>
                       </td>
                       <td className="border-b border-[#f1f2f4] px-4 py-3">{row.machineModel?.displayName || row.machineModel?.name || '-'}</td>
@@ -552,11 +594,13 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
                       <td className="border-b border-[#f1f2f4] px-4 py-3">{formatMoney(Number(row.unitCost || 0))}</td>
                       <td className="border-b border-[#f1f2f4] px-4 py-3">{formatMoney(Number(row.salePrice || 0))}</td>
                       <td className="border-b border-[#f1f2f4] px-4 py-3 font-semibold text-[#202124]">{formatMoney(Number(row.stockValue || 0))}</td>
+                      <td className="border-b border-[#f1f2f4] px-4 py-3"><Button onClick={() => openAccessoryDetails(row)} size="sm" type="button" variant="outline"><Eye size={14} />Xem</Button></td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+            <InventoryPager page={stockQuery.data?.meta.page ?? listPage} pageSize={stockQuery.data?.meta.limit ?? 20} total={stockQuery.data?.meta.total ?? 0} totalPages={stockQuery.data?.meta.totalPages ?? 1} disabled={stockQuery.isFetching} onPageChange={setListPage} />
           </div>
         </section>
         ) : null}
@@ -567,12 +611,14 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
           onCreate={openCreateAccessory}
           onDelete={deleteAccessory}
           onEdit={openEditAccessory}
+          onView={openAccessoryDetails}
           rows={stockRows}
           search={search}
-          setSearch={setSearch}
+          setSearch={(value) => { setSearch(value); setListPage(1); }}
           stockQueryLoading={stockQuery.isLoading}
         />
         ) : null}
+        {activeTab === 'catalog' ? <InventoryPager page={stockQuery.data?.meta.page ?? listPage} pageSize={stockQuery.data?.meta.limit ?? 20} total={stockQuery.data?.meta.total ?? 0} totalPages={stockQuery.data?.meta.totalPages ?? 1} disabled={stockQuery.isFetching} onPageChange={setListPage} /> : null}
 
         {activeTab === 'history' ? (
         <section className="grid gap-3 rounded-[24px] bg-white p-4 shadow-[inset_0_0_0_1px_rgba(24,24,27,0.07),0_12px_30px_rgba(24,24,27,0.05)]">
@@ -580,9 +626,13 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
             <span>Tìm lịch sử phát sinh</span>
             <span className="relative block min-w-0">
               <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#8a8f99]" size={16} />
-              <input className="pl-9" onChange={(event) => setMovementSearch(event.target.value)} placeholder="Mã phiếu, serial, máy, khách..." value={movementSearch} />
+              <input className="pl-9" onChange={(event) => setMovementSearch(event.target.value)} placeholder="Mã phiếu, S/N, máy, khách..." value={movementSearch} />
             </span>
           </label>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className={fieldLabelClass}>Loại phát sinh<select className={fieldClass} onChange={(event) => setMovementTypeFilter(event.target.value)} value={movementTypeFilter}><option value="">Tất cả</option>{movementTypes.map((type) => <option key={type} value={type}>{movementTypeLabel(type)}</option>)}</select></label>
+            <label className={fieldLabelClass}>Mục đích<select className={fieldClass} onChange={(event) => setMovementPurposeFilter(event.target.value)} value={movementPurposeFilter}><option value="">Tất cả</option>{['PURCHASE', ...exportPurposes].map((purpose) => <option key={purpose} value={purpose}>{movementPurposeLabel(purpose as StockMovementPurpose)}</option>)}</select></label>
+          </div>
           <div className="grid gap-2">
             {movementsQuery.isLoading ? <div className="py-10 text-center text-sm font-semibold text-[#667085]">Đang tải lịch sử kho</div> : null}
             {!movementsQuery.isLoading && !movementRows.length ? <div className="py-10 text-center text-sm font-semibold text-[#667085]">Chưa có phát sinh kho.</div> : null}
@@ -591,6 +641,28 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
             ))}
           </div>
         </section>
+        ) : null}
+
+        {activeTab === 'report' && canManageAccessories ? (
+          <AccessoryReportSection
+            from={reportFrom}
+            groupBy={reportGroupBy}
+            isLoading={movementReportQuery.isLoading || movementReportQuery.isFetching}
+            onFromChange={setReportFrom}
+            onGroupByChange={setReportGroupBy}
+            onToChange={setReportTo}
+            report={movementReportQuery.data}
+            showSalesSummary={showSalesSummary}
+            to={reportTo}
+            toggleSalesSummary={() => setShowSalesSummary((value) => !value)}
+            usedPartsSummary={usedPartsSummary}
+            usedPartsLoading={usedPartsSummaryQuery.isFetching}
+            usedPartsFrom={revenueFrom}
+            usedPartsTo={revenueTo}
+            onUsedPartsFromChange={setRevenueFrom}
+            onUsedPartsToChange={setRevenueTo}
+            onRefreshUsedParts={() => void usedPartsSummaryQuery.refetch()}
+          />
         ) : null}
 
         {catalogForm ? (
@@ -603,6 +675,20 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
             setForm={setCatalogForm}
           />
         ) : null}
+        {detailAccessory ? (
+          <AccessoryDetailsModal
+            accessory={detailAccessory}
+            isLoading={accessoryDetailQuery.isLoading || accessoryDetailQuery.isFetching}
+            error={accessoryDetailQuery.error}
+            movements={accessoryDetailQuery.data?.data ?? []}
+            page={accessoryDetailQuery.data?.meta.page ?? detailPage}
+            pageSize={accessoryDetailQuery.data?.meta.limit ?? 10}
+            total={accessoryDetailQuery.data?.meta.total ?? 0}
+            totalPages={accessoryDetailQuery.data?.meta.totalPages ?? 1}
+            onClose={() => setDetailAccessory(null)}
+            onPageChange={setDetailPage}
+          />
+        ) : null}
       </section>
     </PageFrame>
   );
@@ -611,7 +697,8 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
 function TabButton({ active, label, onClick }: { active: boolean; label: string; onClick: () => void }) {
   return (
     <button
-      className={`min-h-11 rounded-md px-4 py-3 text-center text-sm font-semibold outline-none transition focus-visible:ring-[3px] focus-visible:ring-ring/35 ${active ? 'bg-primary text-primary-foreground shadow-sm' : 'bg-transparent text-[#344054] hover:bg-accent'}`}
+      aria-pressed={active}
+      className={`min-h-11 rounded-md px-4 py-3 text-center text-sm font-semibold outline-none transition focus-visible:ring-[3px] focus-visible:ring-ring/35 ${active ? 'bg-primary text-primary-foreground shadow-sm' : 'bg-transparent text-[#52666f] hover:bg-accent'}`}
       onClick={onClick}
       type="button"
     >
@@ -620,11 +707,141 @@ function TabButton({ active, label, onClick }: { active: boolean; label: string;
   );
 }
 
+function AccessoryReportSection({
+  from, groupBy, isLoading, onFromChange, onGroupByChange, onToChange, report, to,
+  showSalesSummary, toggleSalesSummary, usedPartsSummary, usedPartsLoading,
+  usedPartsFrom, usedPartsTo, onUsedPartsFromChange, onUsedPartsToChange, onRefreshUsedParts,
+}: {
+  from: string; to: string; groupBy: 'day' | 'month' | 'year'; isLoading: boolean;
+  onFromChange: (value: string) => void; onToChange: (value: string) => void;
+  onGroupByChange: (value: 'day' | 'month' | 'year') => void; report?: AccessoryMovementReport;
+  showSalesSummary: boolean; toggleSalesSummary: () => void; usedPartsSummary: UsedPartsSummary | null;
+  usedPartsLoading: boolean; usedPartsFrom: string; usedPartsTo: string;
+  onUsedPartsFromChange: (value: string) => void; onUsedPartsToChange: (value: string) => void;
+  onRefreshUsedParts: () => void;
+}) {
+  const summary = report?.summary;
+  const periodQuantity = (period: AccessoryMovementReport['timeline'][number]) =>
+    period.importedQuantity + period.soldQuantity + period.warrantyQuantity + period.serviceUseQuantity + period.otherExportQuantity;
+  const maxQuantity = Math.max(1, ...(report?.timeline.map(periodQuantity) || []));
+  return (
+    <section className="grid gap-4">
+      <Card className="grid gap-4 p-4 sm:p-5">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div><h2 className="text-lg font-semibold text-[#202124]">Báo cáo nhập xuất phụ kiện</h2><p className="mt-1 text-sm text-[#667085]">Theo dõi số lượng, giá vốn và doanh thu trong kỳ.</p></div>
+          <div className="grid w-full gap-2 sm:w-auto sm:grid-cols-[160px_160px_130px]">
+            <DateInput label="Từ ngày" onChange={onFromChange} value={from} />
+            <DateInput label="Đến ngày" onChange={onToChange} value={to} />
+            <label className={fieldLabelClass}>Gom theo<select className={fieldClass} onChange={(event) => onGroupByChange(event.target.value as 'day' | 'month' | 'year')} value={groupBy}><option value="day">Ngày</option><option value="month">Tháng</option><option value="year">Năm</option></select></label>
+          </div>
+        </div>
+        <dl className="grid gap-3 border-t border-[#eef0f3] pt-3 sm:grid-cols-3">
+          <div><dt className="text-xs text-[#667085]">Doanh thu bán</dt><dd className="mt-1 font-semibold text-[#202124]">{formatMoney(summary?.salesRevenue || 0)}</dd></div>
+          <div><dt className="text-xs text-[#667085]">Lãi gộp</dt><dd className="mt-1 font-semibold text-[#202124]">{formatMoney(summary?.grossProfit || 0)}</dd></div>
+          <div><dt className="text-xs text-[#667085]">Tổng giá vốn nhập</dt><dd className="mt-1 font-semibold text-[#202124]">{formatMoney(summary?.importedCost || 0)}</dd></div>
+        </dl>
+      </Card>
+      <Card className="grid gap-4 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold text-[#202124]">Diễn biến theo {groupBy === 'day' ? 'ngày' : groupBy === 'month' ? 'tháng' : 'năm'}</h3><Button disabled={!report?.timeline.length} onClick={() => report && exportAccessoryReportCsv(report)} type="button" variant="outline"><Download size={16} />Xuất báo cáo CSV</Button></div>
+        <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-[#667085]">
+          {[['Nhập', '#87949b'], ['Bán', '#951b2b'], ['Bảo hành', '#d58b37'], ['Sửa chữa / bảo trì', '#4e8b78'], ['Khác', '#8793b0']].map(([label, color]) => <span className="inline-flex items-center gap-1.5" key={label}><i className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: color }} />{label}</span>)}
+        </div>
+        {isLoading ? <div className="py-8 text-center text-sm text-[#667085]">Đang tổng hợp dữ liệu…</div> : !report?.timeline.length ? <div className="rounded-xl bg-[#fafafa] p-5 text-center text-sm text-[#667085]">Không có phát sinh trong khoảng thời gian này.</div> : (
+          <div className="grid gap-3">{report.timeline.map((period) => { const total = periodQuantity(period); const width = (value: number) => `${total ? Math.max(value ? 1 : 0, value / maxQuantity * 100) : 0}%`; return <div className="grid gap-1.5 sm:grid-cols-[92px_minmax(0,1fr)_165px] sm:items-center" key={period.period}>
+            <strong className="text-xs font-semibold text-[#344054]">{period.period}</strong>
+            <div aria-label={`${period.period}: nhập ${period.importedQuantity}, bán ${period.soldQuantity}, bảo hành ${period.warrantyQuantity}, sửa chữa bảo trì ${period.serviceUseQuantity}`} className="flex h-5 overflow-hidden rounded bg-[#f1f2f4]" role="img">
+              <span title={`Nhập ${formatQuantity(period.importedQuantity)}`} style={{ background: '#87949b', width: width(period.importedQuantity) }} />
+              <span title={`Bán ${formatQuantity(period.soldQuantity)}`} style={{ background: '#951b2b', width: width(period.soldQuantity) }} />
+              <span title={`Bảo hành ${formatQuantity(period.warrantyQuantity)}`} style={{ background: '#d58b37', width: width(period.warrantyQuantity) }} />
+              <span title={`Sửa chữa / bảo trì ${formatQuantity(period.serviceUseQuantity)}`} style={{ background: '#4e8b78', width: width(period.serviceUseQuantity) }} />
+              <span title={`Khác ${formatQuantity(period.otherExportQuantity)}`} style={{ background: '#8793b0', width: width(period.otherExportQuantity) }} />
+            </div>
+            <span className="text-xs text-[#667085] sm:text-right">Bán {formatMoney(period.salesRevenue)} · {formatQuantity(total)} đơn vị</span>
+          </div>; })}</div>
+        )}
+        {report?.byAccessory.length ? <div className="overflow-x-auto rounded-xl border border-[#e8ebef]"><table className="w-full min-w-[720px] text-left text-sm"><thead className="bg-[#f7f7f6] text-xs uppercase text-[#667085]"><tr><th className="px-3 py-3">Phụ kiện</th><th className="px-3 py-3">Đã nhập</th><th className="px-3 py-3">Đã xuất</th><th className="px-3 py-3">Doanh thu bán</th><th className="px-3 py-3">Chi phí bảo hành</th></tr></thead><tbody>{report.byAccessory.map((item) => <tr className="border-t border-[#eef0f3]" key={item.id}><td className="px-3 py-3"><strong className="block text-[#202124]">{item.name}</strong><span className="text-xs text-[#667085]">{item.code}</span></td><td className="px-3 py-3">{formatQuantity(item.importedQuantity)} {item.unit}</td><td className="px-3 py-3">{formatQuantity(item.exportedQuantity)} {item.unit}</td><td className="px-3 py-3">{formatMoney(item.salesRevenue)}</td><td className="px-3 py-3">{formatMoney(item.warrantyCost)}</td></tr>)}</tbody></table></div> : null}
+      </Card>
+      <Card className="grid gap-4 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold text-[#202124]">Linh kiện đã thay theo kỹ sư</h3></div><Button onClick={toggleSalesSummary} type="button" variant="outline">{showSalesSummary ? 'Ẩn chi tiết' : 'Xem chi tiết'}</Button></div>
+        {showSalesSummary ? <><div className="grid gap-2 sm:grid-cols-[160px_160px_auto]"><DateInput label="Từ ngày" onChange={onUsedPartsFromChange} value={usedPartsFrom} /><DateInput label="Đến ngày" onChange={onUsedPartsToChange} value={usedPartsTo} /><Button className="self-end" disabled={usedPartsLoading} onClick={onRefreshUsedParts} type="button" variant="outline">{usedPartsLoading ? <Loader2 className="spin-icon" size={16} /> : <RefreshCw size={16} />}Cập nhật</Button></div><div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4"><InventoryMetric label="Linh kiện đã thay" value={formatQuantity(usedPartsSummary?.totals.parts ?? 0)} /><InventoryMetric label="Doanh thu" value={formatMoney(usedPartsSummary?.totals.totalRevenue ?? 0)} /><InventoryMetric label="Giá vốn" value={formatMoney(usedPartsSummary?.totals.totalCost ?? 0)} /><InventoryMetric label="Lãi gộp" value={formatMoney(usedPartsSummary?.totals.grossProfit ?? 0)} /></div>{usedPartsSummary?.byEngineer.length ? <div className="overflow-x-auto rounded-xl border border-[#e8ebef]"><table className="w-full min-w-[620px] text-left text-sm"><thead className="bg-[#f7f7f6] text-xs uppercase text-[#667085]"><tr><th className="px-3 py-3">Kỹ sư</th><th className="px-3 py-3">Số lượng</th><th className="px-3 py-3">Doanh thu</th><th className="px-3 py-3">Giá vốn</th><th className="px-3 py-3">Lãi gộp</th></tr></thead><tbody>{usedPartsSummary.byEngineer.map((engineer) => <tr className="border-t border-[#eef0f3]" key={engineer.engineerId}><td className="px-3 py-3 font-semibold">{engineer.engineerName}</td><td className="px-3 py-3">{formatQuantity(engineer.quantity)}</td><td className="px-3 py-3">{formatMoney(engineer.totalRevenue)}</td><td className="px-3 py-3">{formatMoney(engineer.totalCost)}</td><td className="px-3 py-3">{formatMoney(engineer.grossProfit)}</td></tr>)}</tbody></table></div> : <div className="text-sm text-[#667085]">Chưa có dữ liệu linh kiện thay trong kỳ.</div>}</> : null}
+      </Card>
+    </section>
+  );
+}
+
+function InventoryPager({ page, pageSize, total, totalPages, disabled, onPageChange }: { page: number; pageSize: number; total: number; totalPages: number; disabled: boolean; onPageChange: (page: number) => void }) {
+  const first = total ? (page - 1) * pageSize + 1 : 0;
+  const last = Math.min(total, page * pageSize);
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#eef0f3] px-1 pt-3 text-sm text-[#667085]">
+      <span>{first}–{last} / {total} phụ kiện</span>
+      <div className="flex items-center gap-2">
+        <Button aria-label="Trang trước" disabled={disabled || page <= 1} onClick={() => onPageChange(Math.max(1, page - 1))} size="sm" type="button" variant="outline"><ChevronLeft size={15} />Trước</Button>
+        <span className="min-w-16 text-center">{page}/{Math.max(1, totalPages)}</span>
+        <Button aria-label="Trang sau" disabled={disabled || page >= totalPages} onClick={() => onPageChange(Math.min(totalPages, page + 1))} size="sm" type="button" variant="outline">Sau<ChevronRight size={15} /></Button>
+      </div>
+    </div>
+  );
+}
+
+function AccessoryDetailsModal({ accessory, isLoading, error, movements, page, pageSize, total, totalPages, onClose, onPageChange }: {
+  accessory: AccessoryStockRow;
+  isLoading: boolean;
+  error: unknown;
+  movements: StockMovementRow[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+  onClose: () => void;
+  onPageChange: (page: number) => void;
+}) {
+  return (
+    <div className="fixed inset-0 z-[70] grid place-items-center bg-[#182033]/45 p-3 backdrop-blur-[2px] sm:p-6" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }} role="presentation">
+      <section aria-labelledby="accessory-details-title" aria-modal="true" className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-[#e4e7ec] bg-white shadow-[0_24px_80px_rgba(15,23,42,0.24)]" onKeyDown={(event) => { if (event.key === 'Escape') onClose(); }} role="dialog" tabIndex={-1}>
+        <header className="flex items-start justify-between gap-4 border-b border-[#e8ebef] px-5 py-4 sm:px-6">
+          <div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-wide text-[#8b1e2d]">Chi tiết phụ kiện</p><h2 className="mt-1 truncate text-xl font-semibold text-[#202124]" id="accessory-details-title">{accessory.name}</h2><p className="mt-1 text-sm text-[#667085]">{accessory.code} · {accessory.machineModel?.displayName || accessory.machineModel?.name || 'Chưa gắn model'}</p></div>
+          <Button aria-label="Đóng chi tiết" onClick={onClose} type="button" variant="outline"><X size={16} />Đóng</Button>
+        </header>
+        <div className="grid gap-3 overflow-y-auto p-5 sm:p-6">
+          <dl className="grid gap-3 sm:grid-cols-3">
+            <div className="rounded-lg bg-[#f7f8fa] p-3"><dt className="text-xs text-[#667085]">Tồn hiện tại</dt><dd className="mt-1 font-semibold text-[#202124]">{formatQuantity(Number(accessory.currentStock || 0))} {accessory.unit || 'cái'}</dd></div>
+            <div className="rounded-lg bg-[#f7f8fa] p-3"><dt className="text-xs text-[#667085]">Giá vốn bình quân hiện tại</dt><dd className="mt-1 font-semibold text-[#202124]">{formatMoney(Number(accessory.unitCost || 0))}</dd></div>
+            <div className="rounded-lg bg-[#f7f8fa] p-3"><dt className="text-xs text-[#667085]">Giá trị tồn kho</dt><dd className="mt-1 font-semibold text-[#202124]">{formatMoney(Number(accessory.stockValue || 0))}</dd></div>
+          </dl>
+          <div className="flex flex-wrap items-end justify-between gap-2"><div><h3 className="font-semibold text-[#202124]">Lịch sử nhập xuất và giá theo từng phiếu</h3></div><span className="text-xs text-[#667085]">Đơn giá và thành tiền được lưu riêng cho mỗi lần phát sinh</span></div>
+          {error instanceof Error ? <Notice message={error.message} /> : null}
+          <div className="overflow-x-auto rounded-lg border border-[#e8ebef]">
+            <table className="w-full min-w-[860px] text-left text-sm">
+              <thead className="bg-[#f7f8fa] text-xs uppercase text-[#667085]"><tr><th className="px-3 py-3">Ngày</th><th className="px-3 py-3">Loại phiếu</th><th className="px-3 py-3">Số lượng</th><th className="px-3 py-3">Đơn giá vốn</th><th className="px-3 py-3">Thành tiền vốn</th><th className="px-3 py-3">Nhà cung cấp</th><th className="px-3 py-3">Chứng từ</th></tr></thead>
+              <tbody>
+                {isLoading ? <TableMessage colSpan={7} text="Đang tải lịch sử giá" /> : null}
+                {!isLoading && !movements.length ? <TableMessage colSpan={7} text="Chưa có lịch sử nhập xuất cho phụ kiện này." /> : null}
+                {movements.map((movement) => <tr className="border-t border-[#eef0f3]" key={movement.id}>
+                  <td className="whitespace-nowrap px-3 py-3">{formatDate(movement.occurredAt)}</td>
+                  <td className="px-3 py-3"><span className={`whitespace-nowrap rounded-md px-2 py-1 text-xs font-semibold ${movement.type === 'IMPORT' ? 'bg-[#eefaf3] text-[#177245]' : movement.type === 'EXPORT' ? 'bg-[#fff5f5] text-[#b5121b]' : 'bg-[#f3f4f6] text-[#52606d]'}`}>{movementTypeLabel(movement.type)}</span></td>
+                  <td className="whitespace-nowrap px-3 py-3">{Number(movement.quantityDelta) > 0 ? '+' : ''}{formatQuantity(Number(movement.quantityDelta))} {movement.unit || accessory.unit || 'cái'}</td>
+                  <td className="whitespace-nowrap px-3 py-3">{formatMoney(Number(movement.unitCost || 0))}</td>
+                  <td className="whitespace-nowrap px-3 py-3 font-semibold">{formatMoney(Number(movement.totalCost || 0))}</td>
+                  <td className="max-w-48 truncate px-3 py-3" title={movement.supplierName || ''}>{movement.supplierName || '—'}</td>
+                  <td className="max-w-48 truncate px-3 py-3" title={movement.externalReference || ''}>{movement.externalReference || '—'}</td>
+                </tr>)}
+              </tbody>
+            </table>
+          </div>
+          <InventoryPager page={page} pageSize={pageSize} total={total} totalPages={totalPages} disabled={isLoading} onPageChange={onPageChange} />
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function CatalogSection({
   canManageAccessories,
   onCreate,
   onDelete,
   onEdit,
+  onView,
   rows,
   search,
   setSearch,
@@ -634,6 +851,7 @@ function CatalogSection({
   onCreate: () => void;
   onDelete: (row: AccessoryStockRow) => void;
   onEdit: (row: AccessoryStockRow) => void;
+  onView: (row: AccessoryStockRow) => void;
   rows: AccessoryStockRow[];
   search: string;
   setSearch: (value: string) => void;
@@ -651,7 +869,7 @@ function CatalogSection({
       </div>
       <label className="relative block w-full max-w-xl">
         <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#8a8f99]" size={17} />
-        <Input aria-label="Tìm phụ kiện" className="pl-10" onChange={(event) => setSearch(event.target.value)} placeholder="Tìm theo mã, tên hoặc model" value={search} />
+        <Input aria-label="Tìm phụ kiện" className="pl-10" onChange={(event) => { setSearch(event.target.value); }} placeholder="Tìm theo mã, tên hoặc model" value={search} />
       </label>
       {stockQueryLoading ? (
         <div className="rounded-2xl border border-dashed border-[#d9dee5] px-4 py-12 text-center text-sm text-[#667085]">Đang tải danh mục…</div>
@@ -668,7 +886,7 @@ function CatalogSection({
               <article className="grid min-w-0 gap-4 rounded-2xl border border-[#e8ebef] bg-[#fff] p-4 transition-colors hover:border-[#cad5df]" key={row.id}>
                 <div className="flex min-w-0 items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <h3 className="break-words font-semibold leading-5 text-[#202124]">{row.name}</h3>
+                    <button className="break-words text-left font-semibold leading-5 text-[#202124] hover:text-[#8b1e2d] hover:underline" onClick={() => onView(row)} title="Xem chi tiết phụ kiện và lịch sử giá" type="button">{row.name}</button>
                     <p className="mt-1 truncate text-xs font-medium tracking-wide text-[#667085]">{row.code}</p>
                   </div>
                   <Badge className="shrink-0" variant={row.status === 'INACTIVE' ? 'secondary' : 'outline'}>{row.status === 'INACTIVE' ? 'Ngừng dùng' : 'Đang dùng'}</Badge>
@@ -683,10 +901,13 @@ function CatalogSection({
                 </div>
                 <div className="flex flex-wrap items-end justify-between gap-3">
                   <div className="text-xs leading-5 text-[#667085]">Giá vốn {formatMoney(Number(row.unitCost || 0))}<br />Giá bán {formatMoney(Number(row.salePrice || 0))}</div>
-                  {canManageAccessories ? <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
+                    <Button onClick={() => onView(row)} size="sm" type="button" variant="outline"><Eye size={14} />Chi tiết</Button>
+                    {canManageAccessories ? <>
                     <Button aria-label={`Sửa ${row.name}`} onClick={() => onEdit(row)} size="sm" type="button" variant="outline"><PenLine size={14} />Sửa</Button>
                     <Button aria-label={`Xóa ${row.name}`} onClick={() => onDelete(row)} size="sm" type="button" variant="destructive"><Trash2 size={14} />Xóa</Button>
-                  </div> : null}
+                    </> : null}
+                  </div>
                 </div>
               </article>
             );
@@ -753,7 +974,7 @@ function CatalogAccessoryModal({
           </label>
           <label className="flex min-h-11 items-center gap-3 rounded-xl border border-[#d7dce5] bg-white px-3 text-sm font-semibold text-[#3f4654]">
             <input checked={form.requiresSerial} className="h-4 w-4 accent-[#3e8375]" onChange={(event) => setForm((current) => current ? { ...current, requiresSerial: event.target.checked } : current)} type="checkbox" />
-            Cần serial khi thay thế
+            Ghi nhận S/N khi có
           </label>
           <TextInput label="Ghi chú" onChange={(value) => setForm((current) => current ? { ...current, description: value } : current)} value={form.description} wide />
         </div>
@@ -769,6 +990,86 @@ function CatalogAccessoryModal({
   );
 }
 
+function SearchEntityPicker<T extends { id: string }>({
+  endpoint,
+  label,
+  onSelect,
+  optionLabel,
+  selectedLabel,
+  placeholder,
+  queryParams = '',
+  required = false,
+  selected,
+}: {
+  endpoint: string;
+  label: string;
+  onSelect: (item: T | null) => void;
+  optionLabel: (item: T) => string;
+  selectedLabel?: (item: T) => string;
+  placeholder: string;
+  queryParams?: string;
+  required?: boolean;
+  selected: T | null;
+}) {
+  const inputId = useId();
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search, 250);
+  const params = new URLSearchParams(queryParams);
+  params.set('limit', '20');
+  params.set('page', '1');
+  if (debouncedSearch.trim()) params.set('search', debouncedSearch.trim());
+  const optionsQuery = useQuery({
+    enabled: open,
+    queryKey: ['accessory-inventory', 'picker', endpoint, params.toString()],
+    queryFn: async () => {
+      const result = await apiFetch<Paginated<T> | T[]>(`${endpoint}?${params.toString()}`);
+      return Array.isArray(result) ? result : result.data;
+    },
+  });
+
+  function choose(item: T | null) {
+    onSelect(item);
+    setSearch('');
+    setOpen(false);
+  }
+
+  return (
+    <div className={`${fieldLabelClass} min-w-0`}>
+      <span>{label}{required ? <span className="ml-1 text-[#b42318]" aria-hidden="true">*</span> : null}</span>
+      <div className="relative">
+        <div className={`flex min-h-10 items-center gap-2 rounded-md border bg-white px-3 py-1.5 text-sm font-medium shadow-sm transition focus-within:ring-2 focus-within:ring-ring/30 ${open ? 'border-[#8b1e2d]' : 'border-input'}`}>
+          {open ? (
+            <>
+              <Search className="shrink-0 text-[#667085]" size={16} aria-hidden="true" />
+              <input autoComplete="new-password" autoCorrect="off" autoFocus aria-autocomplete="list" aria-controls={`${inputId}-options`} aria-expanded="true" aria-label={`Tìm ${label.toLowerCase()}`} className="h-7 min-w-0 flex-1 bg-transparent outline-none placeholder:font-normal placeholder:text-[#98a2b3]" id={inputId} name={`entity-search-${inputId}`} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setOpen(false); } }} placeholder={placeholder} role="combobox" spellCheck={false} value={search} />
+              <button aria-label="Đóng danh sách" className="grid size-7 shrink-0 place-items-center rounded text-[#667085] hover:bg-[#f2f4f7]" onClick={() => setOpen(false)} type="button"><X size={15} /></button>
+            </>
+          ) : (
+            <>
+              <button aria-expanded="false" className={`min-w-0 flex-1 truncate text-left ${selected ? 'text-[#202124]' : 'font-normal text-[#667085]'}`} onClick={() => setOpen(true)} title={selected ? optionLabel(selected) : undefined} type="button">{selected ? selectedLabel?.(selected) || optionLabel(selected) : placeholder}</button>
+              {selected ? <button aria-label={`Xóa ${label.toLowerCase()}`} className="grid size-7 shrink-0 place-items-center rounded text-[#667085] hover:bg-[#f2f4f7]" onClick={() => choose(null)} type="button"><X size={15} /></button> : <Search className="shrink-0 text-[#667085]" size={16} aria-hidden="true" />}
+            </>
+          )}
+        </div>
+        {open ? (
+          <div className="absolute left-0 right-0 top-full z-[80] mt-1 max-h-64 overflow-y-auto rounded-lg border border-[#d0d5dd] bg-white py-1 shadow-xl" id={`${inputId}-options`} role="listbox" aria-label={`${label} tìm kiếm`}>
+            {optionsQuery.isLoading ? <p className="px-3 py-3 text-sm font-normal text-[#667085]">Đang tìm…</p> : null}
+            {optionsQuery.error instanceof Error ? <p className="px-3 py-3 text-sm font-normal text-[#b42318]">{optionsQuery.error.message}</p> : null}
+            {!optionsQuery.isLoading && !optionsQuery.error && !optionsQuery.data?.length ? <p className="px-3 py-3 text-sm font-normal text-[#667085]">Không tìm thấy kết quả.</p> : null}
+            {optionsQuery.data?.map((item) => (
+              <button aria-selected={selected?.id === item.id} className="block w-full px-3 py-2.5 text-left text-sm font-medium text-[#344054] hover:bg-[#f8eaec] focus:bg-[#f8eaec] focus:outline-none" key={item.id} onClick={() => choose(item)} role="option" type="button">
+                <span className="block truncate">{optionLabel(item)}</span>
+              </button>
+            ))}
+            {optionsQuery.data && optionsQuery.data.length === 20 ? <p className="border-t border-[#eef0f3] px-3 py-2 text-xs font-normal text-[#667085]">Hiển thị 20 kết quả đầu. Nhập thêm từ khóa để thu hẹp.</p> : null}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 function MovementCard({ movement }: { movement: StockMovementRow }) {
   const quantity = Number(movement.quantityDelta || 0);
   return (
@@ -776,6 +1077,7 @@ function MovementCard({ movement }: { movement: StockMovementRow }) {
       <div className="min-w-0">
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <span className={`rounded-lg px-2.5 py-1 text-xs font-bold ${movementTypeTone(movement.type)}`}>{movementTypeLabel(movement.type)}</span>
+          <span className="rounded-lg bg-white px-2.5 py-1 text-xs font-semibold text-[#52666f]">{movementPurposeLabel(movement.purpose || (movement.type === 'IMPORT' ? 'PURCHASE' : 'OTHER'))}</span>
           <span className="text-xs font-semibold text-[#667085]">{movement.code}</span>
         </div>
         <h3 className="truncate text-base font-semibold text-[#202124]">{movement.componentAccessory?.name || 'Phụ kiện'}</h3>
@@ -787,12 +1089,14 @@ function MovementCard({ movement }: { movement: StockMovementRow }) {
       <div className="grid gap-1 text-sm text-[#667085]">
         <span>Ngày: <strong className="text-[#202124]">{formatDate(movement.occurredAt)}</strong></span>
         <span>Số lượng: <strong className={quantity < 0 ? 'text-[#b5121b]' : 'text-[#177245]'}>{quantity > 0 ? '+' : ''}{formatQuantity(quantity)} {movement.unit || ''}</strong></span>
-        <span>Giá bán: <strong className="text-[#202124]">{formatMoney(Number(movement.totalPrice || 0))}</strong></span>
+        <span>Giá vốn: <strong className="text-[#202124]">{formatMoney(Number(movement.totalCost || 0))}</strong></span>
+        <span>Thành tiền: <strong className="text-[#202124]">{formatMoney(Number(movement.totalPrice || 0))}</strong></span>
       </div>
       <div className="grid gap-1 text-sm text-[#667085]">
         <span>Máy: <strong className="text-[#202124]">{movement.machine ? machineLabel(movement.machine) : '-'}</strong></span>
         <span>Khách: <strong className="text-[#202124]">{movement.customer ? customerLabel(movement.customer) : '-'}</strong></span>
         <span>Phiếu: <strong className="text-[#202124]">{movementSourceLabel(movement)}</strong></span>
+        <span>Kỹ sư: <strong className="text-[#202124]">{movement.assignedEngineer?.fullName || '-'}</strong></span>
       </div>
     </article>
   );
@@ -854,11 +1158,15 @@ function emptyMovementForm(): MovementForm {
     customerId: '',
     machineId: '',
     note: '',
+    externalReference: '',
+    assignedEngineerId: '',
     occurredAt: toDateInput(new Date()),
+    purpose: 'PURCHASE',
     quantity: 1,
     quantityDelta: 0,
     reason: '',
     serialNumber: '',
+    supplierName: '',
     type: 'IMPORT',
     unit: 'cái',
     unitCost: 0,
@@ -871,13 +1179,17 @@ function normalizeMovementPayload(form: MovementForm) {
     Object.entries({
       componentAccessoryId: form.componentAccessoryId,
       customerId: form.customerId || undefined,
+      externalReference: form.externalReference.trim() || undefined,
+      assignedEngineerId: form.assignedEngineerId || undefined,
       machineId: form.machineId || undefined,
       note: form.note.trim() || undefined,
+      purpose: form.purpose,
       occurredAt: form.occurredAt,
       quantity: form.type === 'ADJUSTMENT' ? undefined : Number(form.quantity || 0),
       quantityDelta: form.type === 'ADJUSTMENT' ? Number(form.quantityDelta || 0) : undefined,
       reason: form.reason.trim() || undefined,
       serialNumber: form.serialNumber.trim() || undefined,
+      supplierName: form.supplierName.trim() || undefined,
       type: form.type,
       unit: form.unit.trim() || 'cái',
       unitCost: Number(form.unitCost || 0),
@@ -950,6 +1262,17 @@ function movementTypeLabel(type: StockMovementType) {
   if (type === 'IMPORT') return 'Nhập kho';
   if (type === 'EXPORT') return 'Xuất kho';
   return 'Điều chỉnh tồn';
+}
+
+function movementPurposeLabel(purpose: StockMovementPurpose) {
+  const labels: Record<StockMovementPurpose, string> = {
+    PURCHASE: 'Mua hàng / nhập kho',
+    SALE: 'Xuất bán',
+    WARRANTY_REPLACEMENT: 'Thay thế bảo hành',
+    SERVICE_USE: 'Dùng sửa chữa / bảo trì',
+    OTHER: 'Xuất mục đích khác',
+  };
+  return labels[purpose];
 }
 
 function movementTypeTone(type: StockMovementType) {
@@ -1026,18 +1349,23 @@ function exportStockCsv(rows: AccessoryStockRow[]) {
 }
 
 function exportMovementsCsv(rows: StockMovementRow[]) {
-  const header = ['Mã phiếu', 'Loại', 'Ngày', 'Phụ kiện', 'Serial', 'Số lượng', 'Đơn vị', 'Giá bán', 'Máy', 'Khách', 'Phiếu liên quan'];
+  const header = ['Mã phiếu', 'Loại', 'Mục đích', 'Ngày', 'Phụ kiện', 'S/N', 'Số lượng', 'Đơn vị', 'Nhà cung cấp', 'Chứng từ', 'Giá vốn', 'Thành tiền', 'Máy', 'Khách', 'Kỹ sư được giao', 'Phiếu liên quan'];
   const body = rows.map((row) => [
     row.code,
     movementTypeLabel(row.type),
+    movementPurposeLabel(row.purpose || (row.type === 'IMPORT' ? 'PURCHASE' : 'OTHER')),
     formatDate(row.occurredAt),
     [row.componentAccessory?.code, row.componentAccessory?.name].filter(Boolean).join(' - '),
     row.serialNumber || '',
     row.quantityDelta || 0,
     row.unit || '',
+    row.supplierName || '',
+    row.externalReference || '',
+    row.totalCost || 0,
     row.totalPrice || 0,
     row.machine ? machineLabel(row.machine) : '',
     row.customer ? customerLabel(row.customer) : '',
+    row.assignedEngineer?.fullName || '',
     movementSourceLabel(row),
   ]);
   const csv = [header, ...body].map((line) => line.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(',')).join('\n');
@@ -1050,5 +1378,18 @@ function exportMovementsCsv(rows: StockMovementRow[]) {
   URL.revokeObjectURL(url);
 }
 
+function exportAccessoryReportCsv(report: AccessoryMovementReport) {
+  const header = ['Kỳ', 'Lượt phiếu', 'Số lượng nhập', 'Giá vốn nhập', 'Số lượng xuất', 'Số lượng bán', 'Doanh thu bán', 'Giá vốn bán', 'Lãi gộp', 'SL bảo hành', 'Chi phí bảo hành', 'SL sửa chữa/bảo trì', 'Chi phí sửa chữa/bảo trì', 'Xuất khác', 'Điều chỉnh tồn'];
+  const rows = report.timeline.map((item) => [item.period, item.movementCount, item.importedQuantity, item.importedCost, item.exportedQuantity, item.soldQuantity, item.salesRevenue, item.salesCost, item.salesRevenue - item.salesCost, item.warrantyQuantity, item.warrantyCost, item.serviceUseQuantity, item.serviceUseCost, item.otherExportQuantity, item.adjustmentDelta]);
+  const csv = [header, ...rows].map((line) => line.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(',')).join('\n');
+  const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = `bao-cao-phu-kien-${report.from}-${report.to}.csv`;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
+
 const fieldLabelClass = 'grid gap-1.5 text-sm font-semibold text-[#3f4654]';
-const fieldClass = 'h-11 min-w-0 rounded-xl border border-[#d7dce5] bg-white px-3 text-sm font-semibold text-[#202124] outline-none transition focus:border-[#3e8375] focus:shadow-[0_0_0_3px_rgba(62,131,117,0.12)]';
+const fieldClass = 'h-10 min-w-0 rounded-md border border-input bg-background px-3 text-sm font-medium text-foreground outline-none transition focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:ring-offset-1';

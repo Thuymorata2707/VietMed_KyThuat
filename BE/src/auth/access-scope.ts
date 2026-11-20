@@ -24,17 +24,19 @@ export function machineAccessWhere(
   if (isAdmin(user) || isManager(user)) {
     return {
       OR: [
-        { importReviewRegionId: user.regionId },
         { customer: { regionId: user.regionId } },
-        { customerId: null },
-        { installedBy: { regionId: user.regionId } },
-        { primaryEngineer: { regionId: user.regionId } },
-        { repairs: { some: { engineer: { regionId: user.regionId } } } },
-        { maintenances: { some: { engineer: { regionId: user.regionId } } } },
         {
-          installations: { some: { installedBy: { regionId: user.regionId } } },
+          AND: [
+            { customerId: null },
+            {
+              OR: [
+                { importReviewRegionId: user.regionId },
+                { installedBy: { regionId: user.regionId } },
+                { primaryEngineer: { regionId: user.regionId } },
+              ],
+            },
+          ],
         },
-        { demoLoans: { some: { engineer: { regionId: user.regionId } } } },
       ],
     };
   }
@@ -65,40 +67,7 @@ export function customerAccessWhere(
   }
 
   if (isAdmin(user) || isManager(user)) {
-    return {
-      OR: [
-        { importReviewRegionId: user.regionId },
-        { regionId: user.regionId },
-        // Older quick-created customers may predate region assignment. Keep
-        // them visible to the branch already working on their tickets/assets.
-        {
-          regionId: null,
-          OR: [
-            { machines: { some: machineAccessWhere(user) } },
-            {
-              machineInstallations: {
-                some: {
-                  OR: [
-                    { installedBy: { regionId: user.regionId } },
-                    {
-                      assignments: {
-                        some: { engineer: { regionId: user.regionId } },
-                      },
-                    },
-                  ],
-                },
-              },
-            },
-            { repairs: { some: { engineer: { regionId: user.regionId } } } },
-            {
-              maintenances: {
-                some: { engineer: { regionId: user.regionId } },
-              },
-            },
-          ],
-        },
-      ],
-    };
+    return { regionId: user.regionId };
   }
 
   if (isEngineer(user)) {
@@ -127,20 +96,20 @@ export function repairAccessWhere(user?: RequestUser): Prisma.RepairWhereInput {
   if (isAdmin(user) || isManager(user)) {
     return {
       OR: [
-        { engineer: { regionId: user.regionId } },
-        { assignments: { some: { engineer: { regionId: user.regionId } } } },
-        { createdBy: { regionId: user.regionId } },
+        { customer: { regionId: user.regionId } },
+        { machine: { customer: { regionId: user.regionId } } },
         {
-          customer: {
-            regionId: user.regionId,
-          },
-        },
-        {
-          machine: {
-            customer: {
-              regionId: user.regionId,
+          AND: [
+            { customerId: null },
+            { OR: [{ machineId: null }, { machine: { customerId: null } }] },
+            {
+              OR: [
+                { engineer: { regionId: user.regionId } },
+                { assignments: { some: { engineer: { regionId: user.regionId } } } },
+                { createdBy: { regionId: user.regionId } },
+              ],
             },
-          },
+          ],
         },
       ],
     };
@@ -172,19 +141,19 @@ export function maintenanceAccessWhere(
   if (isAdmin(user) || isManager(user)) {
     return {
       OR: [
-        { engineer: { regionId: user.regionId } },
-        { assignments: { some: { engineer: { regionId: user.regionId } } } },
+        { customer: { regionId: user.regionId } },
+        { machine: { customer: { regionId: user.regionId } } },
         {
-          customer: {
-            regionId: user.regionId,
-          },
-        },
-        {
-          machine: {
-            customer: {
-              regionId: user.regionId,
+          AND: [
+            { customerId: null },
+            { OR: [{ machineId: null }, { machine: { customerId: null } }] },
+            {
+              OR: [
+                { engineer: { regionId: user.regionId } },
+                { assignments: { some: { engineer: { regionId: user.regionId } } } },
+              ],
             },
-          },
+          ],
         },
       ],
     };
@@ -214,14 +183,7 @@ export function installationAccessWhere(
   }
 
   if (isAdmin(user) || isManager(user)) {
-    return {
-      OR: [
-        { customer: { regionId: user.regionId } },
-        { installedBy: { regionId: user.regionId } },
-        { assignments: { some: { engineer: { regionId: user.regionId } } } },
-        { machine: { customer: { regionId: user.regionId } } },
-      ],
-    };
+    return { customer: { regionId: user.regionId } };
   }
 
   if (isEngineer(user)) {
@@ -246,14 +208,7 @@ export function demoLoanAccessWhere(
   }
 
   if (isAdmin(user) || isManager(user)) {
-    return {
-      OR: [
-        { customer: { regionId: user.regionId } },
-        { engineer: { regionId: user.regionId } },
-        { assignments: { some: { engineer: { regionId: user.regionId } } } },
-        { machine: { customer: { regionId: user.regionId } } },
-      ],
-    };
+    return { customer: { regionId: user.regionId } };
   }
 
   if (isEngineer(user)) {
@@ -278,10 +233,20 @@ export function deviceServiceTicketAccessWhere(
   if (isAdmin(user) || isManager(user)) {
     return {
       OR: [
-        { engineer: { regionId: user.regionId } },
-        { createdBy: { regionId: user.regionId } },
         { customer: { regionId: user.regionId } },
         { machine: { customer: { regionId: user.regionId } } },
+        {
+          AND: [
+            { customerId: null },
+            { OR: [{ machineId: null }, { machine: { customerId: null } }] },
+            {
+              OR: [
+                { engineer: { regionId: user.regionId } },
+                { createdBy: { regionId: user.regionId } },
+              ],
+            },
+          ],
+        },
       ],
     };
   }
@@ -312,9 +277,15 @@ export function inventoryMovementAccessWhere(
   if (isAdmin(user) || isManager(user)) {
     return {
       OR: [
-        { createdBy: { regionId: user.regionId } },
         { customer: { regionId: user.regionId } },
         { machine: { customer: { regionId: user.regionId } } },
+        {
+          AND: [
+            { customerId: null },
+            { machine: { customerId: null } },
+            { createdBy: { regionId: user.regionId } },
+          ],
+        },
       ],
     };
   }

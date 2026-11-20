@@ -5,6 +5,9 @@ import { ApiUser, Paginated, apiFetch } from '../../api';
 import { getRoleName } from '../../auth/roles';
 import { PageFrame } from '../../components/PageFrame';
 import { queryKeys } from '../../lib/queryKeys';
+import { Button } from '../../components/ui/button';
+import { Card } from '../../components/ui/card';
+import { Input } from '../../components/ui/input';
 
 type KnowledgeArticleCategory = 'COMMON_FAULT' | 'PACKING' | 'REPAIR' | 'INSTALLATION' | 'MAINTENANCE' | 'SAFETY' | 'OTHER';
 type KnowledgeArticleStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
@@ -74,37 +77,37 @@ const categoryMeta: Record<KnowledgeArticleCategory, { label: string; shortLabel
     label: 'Quy trình đóng hàng',
     shortLabel: 'Đóng hàng',
     icon: <Boxes size={18} />,
-    tone: 'bg-[#f4f4f5] text-[#155e8a] border-[#cfe7f7]',
+    tone: 'bg-muted text-muted-foreground border-border',
   },
   REPAIR: {
     label: 'Quy trình sửa chữa',
     shortLabel: 'Sửa chữa',
     icon: <Wrench size={18} />,
-    tone: 'bg-[#fff9ed] text-[#9a5b00] border-[#f4ddb5]',
+    tone: 'bg-muted text-muted-foreground border-border',
   },
   INSTALLATION: {
     label: 'Quy trình lắp đặt',
     shortLabel: 'Lắp đặt',
     icon: <PackageCheck size={18} />,
-    tone: 'bg-[#f3fbf6] text-[#197044] border-[#ccebd8]',
+    tone: 'bg-muted text-muted-foreground border-border',
   },
   MAINTENANCE: {
     label: 'Bảo trì định kỳ',
     shortLabel: 'Bảo trì',
     icon: <ClipboardCheck size={18} />,
-    tone: 'bg-[#f8f6ff] text-[#5840a6] border-[#ddd5ff]',
+    tone: 'bg-muted text-muted-foreground border-border',
   },
   SAFETY: {
     label: 'An toàn & bàn giao',
     shortLabel: 'An toàn',
     icon: <ShieldCheck size={18} />,
-    tone: 'bg-[#f7f7f7] text-[#444444] border-[#dddddd]',
+    tone: 'bg-muted text-muted-foreground border-border',
   },
   OTHER: {
     label: 'Kinh nghiệm khác',
     shortLabel: 'Khác',
     icon: <BookOpenCheck size={18} />,
-    tone: 'bg-[#f7f7f7] text-[#444444] border-[#dddddd]',
+    tone: 'bg-muted text-muted-foreground border-border',
   },
 };
 
@@ -271,7 +274,7 @@ export function KnowledgeBasePage({ user }: { user: ApiUser }) {
   }
 
   async function handleDelete(article: KnowledgeArticle) {
-    if (!window.confirm(`Delete "${article.title}"?`)) return;
+    if (!window.confirm(`Bạn có chắc muốn xóa "${article.title}" không?`)) return;
     setFormError('');
     try {
       await deleteArticleMutation.mutateAsync(article.id);
@@ -291,30 +294,27 @@ export function KnowledgeBasePage({ user }: { user: ApiUser }) {
 
   return (
     <PageFrame>
-      <section className="relative overflow-hidden rounded-[30px] border border-[#e4e4e7] bg-[#f4f4f5] p-6 shadow-[0_12px_30px_rgba(24,24,27,0.06)] lg:p-8">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_8%_10%,rgba(37,99,235,0.11),transparent_30%),radial-gradient(circle_at_88%_12%,rgba(255,255,255,0.92),transparent_34%),linear-gradient(135deg,rgba(255,255,255,0.86),rgba(239,246,255,0.78))]" />
-        <div className="relative grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(320px,0.8fr)] lg:items-end">
+      <Card className="grid gap-5 bg-muted/30 p-5 sm:p-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(320px,0.8fr)] lg:items-end">
           <div className="max-w-3xl">
-            <span className="inline-flex items-center gap-2 rounded-full border border-[#e4e4e7] bg-white px-3 py-1 text-xs font-semibold text-[#18181b]">
+            <span className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-semibold text-primary">
               <BookOpenCheck size={15} />
               Kinh nghiệm kỹ thuật
             </span>
-            <h1 className="mt-4 text-3xl font-semibold tracking-tight text-[#1f1f1f] md:text-4xl">Sổ tay chia sẻ giữa các kỹ sư</h1>
+            <h1 className="mt-3 text-2xl font-semibold tracking-tight text-foreground md:text-3xl">Sổ tay chia sẻ giữa các kỹ sư</h1>
           </div>
           <div className="grid grid-cols-3 gap-3">
             <KnowledgeMetric label="Chủ đề" value={categoryOptions.length} />
             <KnowledgeMetric label="Bài viết" value={articles.length} />
             <KnowledgeMetric label="Bước xử lý" value={totalSteps} />
           </div>
-        </div>
-      </section>
+      </Card>
 
       <section className="grid gap-5 lg:grid-cols-[300px_minmax(0,1fr)]">
-        <aside className="grid content-start gap-4 rounded-2xl border border-[#e4e4e7] bg-white p-4 shadow-[0_14px_36px_rgba(24,24,27,0.06)] lg:sticky lg:top-4">
-          <label className="flex h-11 items-center gap-2 rounded-xl border border-[#d4d4d8] bg-[#fafafa] px-3 text-[#666666] focus-within:border-[#18181b] focus-within:bg-white focus-within:shadow-[0_0_0_3px_rgba(24,24,27,0.12)]">
+        <Card className="grid content-start gap-4 p-4 lg:sticky lg:top-4">
+          <label className="flex h-10 items-center gap-2 rounded-md border border-input bg-background px-3 text-muted-foreground transition focus-within:ring-2 focus-within:ring-ring/30 focus-within:ring-offset-1">
             <Search size={16} />
-            <input
-              className="min-w-0 flex-1 border-0 bg-transparent text-sm text-[#1f1f1f] outline-none"
+            <Input
+              className="h-auto min-w-0 flex-1 border-0 bg-transparent p-0 text-sm shadow-none focus-visible:ring-0"
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Tìm lỗi, model, quy trình"
               value={query}
@@ -322,10 +322,10 @@ export function KnowledgeBasePage({ user }: { user: ApiUser }) {
           </label>
 
           {canContribute ? (
-            <button className="primary-button justify-center" onClick={openCreateForm} type="button">
+            <Button className="w-full justify-center" onClick={openCreateForm} type="button">
               <Plus size={16} />
-              Add Article
-            </button>
+              Thêm bài viết
+            </Button>
           ) : null}
 
           <div className="grid gap-2">
@@ -348,11 +348,7 @@ export function KnowledgeBasePage({ user }: { user: ApiUser }) {
             ))}
           </div>
 
-          <div className="rounded-2xl border border-dashed border-[#e4e4e7] bg-[#fafafa] p-4 text-sm text-[#666666]">
-            <strong className="block text-[#1f1f1f]">{canApprove ? 'Phê duyệt nội dung' : 'Đóng góp kinh nghiệm kỹ thuật'}</strong>
-            {canApprove ? 'Phê duyệt bài viết kỹ thuật.' : 'Tạo bản nháp để trình phê duyệt.'}
-          </div>
-        </aside>
+        </Card>
 
         <div className="grid min-w-0 gap-5">
           {error ? <div className="rounded-2xl border border-[#fecdd3] bg-[#fff1f3] p-4 text-sm font-medium text-[#b5121b]">{error}</div> : null}
@@ -392,15 +388,15 @@ export function KnowledgeBasePage({ user }: { user: ApiUser }) {
 
       {isFormOpen ? (
         <div className="fixed inset-0 z-50 grid place-items-center bg-[#182033]/45 p-4 backdrop-blur-sm">
-          <form className="grid max-h-[92dvh] w-full max-w-4xl overflow-hidden rounded-[26px] border border-[#e4e4e7] bg-white shadow-[0_30px_90px_rgba(24,24,27,0.26)]" onSubmit={handleSubmit}>
+          <form className="grid max-h-[92dvh] w-full max-w-4xl overflow-hidden rounded-xl border border-border bg-card shadow-xl" onSubmit={handleSubmit}>
             <div className="flex items-start justify-between gap-4 border-b border-[#ededf0] p-5">
               <div>
                 <h2 className="text-xl font-semibold text-[#1f1f1f]">{editingArticle ? 'Sửa bài viết' : 'Thêm bài viết'}</h2>
               </div>
-              <button className="secondary-button compact" onClick={() => setIsFormOpen(false)} type="button">
+              <Button size="sm" variant="outline" onClick={() => setIsFormOpen(false)} type="button">
                 <X size={16} />
                 Hủy
-              </button>
+              </Button>
             </div>
 
             <div className="grid max-h-[calc(92dvh-150px)] gap-4 overflow-y-auto p-5 md:grid-cols-2">
@@ -466,11 +462,11 @@ export function KnowledgeBasePage({ user }: { user: ApiUser }) {
             </div>
 
             <div className="flex justify-end gap-2 border-t border-[#ededf0] p-5">
-              <button className="secondary-button" onClick={() => setIsFormOpen(false)} type="button">Cancel</button>
-              <button className="primary-button" disabled={saving} type="submit">
+              <Button variant="outline" onClick={() => setIsFormOpen(false)} type="button">Hủy</Button>
+              <Button disabled={saving} type="submit">
                 {saving ? <Loader2 className="spin-icon" size={16} /> : null}
-                Save
-              </button>
+                Lưu
+              </Button>
             </div>
           </form>
         </div>
@@ -481,28 +477,28 @@ export function KnowledgeBasePage({ user }: { user: ApiUser }) {
 
 function KnowledgeMetric({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-2xl border border-white/80 bg-white/85 p-4 shadow-[0_12px_28px_rgba(24,24,27,0.08)]">
+    <Card className="grid gap-1 p-3 shadow-none">
       <span className="text-xs font-semibold text-[#777777]">{label}</span>
       <strong className="mt-1 block text-2xl font-semibold text-[#1f1f1f]">{value}</strong>
-    </div>
+    </Card>
   );
 }
 
 function CategoryButton({ active, count, icon, label, onClick }: { active: boolean; count: number; icon: ReactNode; label: string; onClick: () => void }) {
   return (
-    <button
-      className={`flex min-h-12 items-center justify-between gap-3 rounded-xl border px-3 text-left text-sm font-semibold transition active:translate-y-px ${
-        active ? 'border-[#e4e4e7] bg-[#f4f4f5] text-[#18181b] shadow-[0_10px_24px_rgba(24,24,27,0.10)]' : 'border-[#eef1f5] bg-white text-[#444444] hover:border-[#e4e4e7] hover:text-[#18181b]'
-      }`}
+    <Button
+      className={`min-h-11 w-full justify-between px-3 text-left ${active ? '' : 'font-medium'}`}
+      aria-pressed={active}
       onClick={onClick}
       type="button"
+      variant={active ? 'default' : 'outline'}
     >
       <span className="flex min-w-0 items-center gap-2">
         {icon}
         <span className="truncate">{label}</span>
       </span>
       <span className="rounded-full bg-[#f4f5f7] px-2 py-0.5 text-xs text-[#666666]">{count}</span>
-    </button>
+    </Button>
   );
 }
 
@@ -528,7 +524,7 @@ function ArticleCard({
   const meta = categoryMeta[article.category];
   const canEditArticle = canApprove || article.createdBy?.id === currentUserId;
   return (
-    <div className={`grid min-h-[230px] content-between rounded-2xl border bg-white p-4 shadow-[0_10px_28px_rgba(24,24,27,0.05)] transition hover:-translate-y-0.5 hover:border-[#e4e4e7] hover:shadow-[0_18px_42px_rgba(24,24,27,0.10)] ${active ? 'border-[#18181b] ring-4 ring-[#f4f4f5]' : 'border-[#e4e4e7]'}`}>
+    <Card className={`grid min-h-[230px] content-between p-4 transition hover:border-primary/30 ${active ? 'border-primary ring-2 ring-primary/10' : ''}`}>
       <button className="text-left" onClick={onSelect} type="button">
         <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${meta.tone}`}>
           {meta.icon}
@@ -556,21 +552,21 @@ function ArticleCard({
               {statusLabel(article.status)}
             </span>
             <div className="flex gap-1.5">
-              {canApprove && article.status === 'DRAFT' ? <button className="primary-button compact" onClick={onPublish} type="button">Publish</button> : null}
-              <button className="secondary-button compact" onClick={onEdit} type="button"><Pencil size={14} />Edit</button>
-              <button className="danger-button compact" onClick={onDelete} type="button"><Trash2 size={14} />Delete</button>
+              {canApprove && article.status === 'DRAFT' ? <Button size="sm" onClick={onPublish} type="button">Xuất bản</Button> : null}
+              <Button size="sm" variant="outline" onClick={onEdit} type="button"><Pencil size={14} />Sửa</Button>
+              <Button size="sm" variant="destructive" onClick={onDelete} type="button"><Trash2 size={14} />Xóa</Button>
             </div>
           </div>
         ) : null}
       </div>
-    </div>
+    </Card>
   );
 }
 
 function ArticleDetail({ article }: { article: KnowledgeArticle }) {
   const meta = categoryMeta[article.category];
   return (
-    <article className="overflow-hidden rounded-[26px] border border-[#e4e4e7] bg-white shadow-[0_18px_50px_rgba(24,24,27,0.08)]">
+    <article className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
       <div className="grid gap-4 border-b border-[#ededf0] bg-[#fafafa] p-5 lg:grid-cols-[minmax(0,1fr)_260px]">
         <div>
           <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${meta.tone}`}>
@@ -593,7 +589,7 @@ function ArticleDetail({ article }: { article: KnowledgeArticle }) {
             <SectionBlock icon={<AlertTriangle size={18} />} title="Dấu hiệu nhận biết">
               <ul className="grid gap-2">
                 {safeList(article.symptoms).map((symptom) => (
-                  <li className="rounded-xl border border-[#bfdbfe] bg-[#eff6ff] px-3 py-2 text-sm text-[#555555]" key={symptom}>{symptom}</li>
+                  <li className="rounded-md border border-border bg-muted/30 px-3 py-2 text-sm text-foreground" key={symptom}>{symptom}</li>
                 ))}
               </ul>
             </SectionBlock>
@@ -602,8 +598,8 @@ function ArticleDetail({ article }: { article: KnowledgeArticle }) {
           <SectionBlock icon={<FileText size={18} />} title="Quy trình xử lý">
             <ol className="grid gap-3">
               {safeList(article.steps).map((step, index) => (
-                <li className="grid grid-cols-[34px_minmax(0,1fr)] gap-3 rounded-2xl border border-[#ededf0] bg-white p-3" key={`${step}-${index}`}>
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#18181b] text-sm font-semibold text-white">{index + 1}</span>
+                <li className="grid grid-cols-[34px_minmax(0,1fr)] gap-3 rounded-lg border border-border bg-card p-3" key={`${step}-${index}`}>
+                  <span className="flex h-8 w-8 items-center justify-center rounded-md bg-primary/10 text-sm font-semibold text-primary">{index + 1}</span>
                   <span className="self-center text-sm leading-6 text-[#444444]">{step}</span>
                 </li>
               ))}
@@ -622,7 +618,7 @@ function ArticleDetail({ article }: { article: KnowledgeArticle }) {
             <ul className="grid gap-2">
               {safeList(article.checklist).map((item) => (
                 <li className="flex gap-2 rounded-xl bg-[#f7f8fa] px-3 py-2 text-sm text-[#555555]" key={item}>
-                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#18181b]" />
+                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
                   <span>{item}</span>
                 </li>
               ))}

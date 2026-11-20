@@ -6,6 +6,9 @@ import { Notice } from '../../components/Notice';
 import { PageFrame } from '../../components/PageFrame';
 import { PageTitle } from '../../components/PageTitle';
 import { queryKeys } from '../../lib/queryKeys';
+import { Button } from '../../components/ui/button';
+import { Card } from '../../components/ui/card';
+import { Input } from '../../components/ui/input';
 
 type Role = {
   id: string;
@@ -93,22 +96,22 @@ export function AdminRolesPage() {
           eyebrow="Quản trị hệ thống"
           title="Vai trò"
         />
-        <button className="secondary-button" disabled={loading} onClick={() => void rolesQuery.refetch()} type="button">
+        <Button variant="outline" disabled={loading} onClick={() => void rolesQuery.refetch()} type="button">
           {loading ? <Loader2 className="spin-icon" size={17} /> : <RefreshCw size={17} />}
           {loading ? 'Đang tải' : 'Làm mới dữ liệu'}
-        </button>
+        </Button>
       </div>
 
       {error ? <Notice message={error} /> : null}
       {success ? <div className="success-notice">{success}</div> : null}
 
-      <section className="overflow-hidden rounded-lg border border-[#e5e5e5] bg-white">
-        <div className="list-toolbar">
-          <input onChange={(event) => setQuery(event.target.value)} placeholder="Tìm vai trò" value={query} />
-          <button className="primary-button compact" onClick={openCreateModal} type="button">
+      <Card className="overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/30 p-4">
+          <Input className="max-w-sm" onChange={(event) => setQuery(event.target.value)} placeholder="Tìm vai trò" value={query} />
+          <Button onClick={openCreateModal} type="button">
             <Plus size={17} />
-            Add Role
-          </button>
+            Thêm vai trò
+          </Button>
         </div>
 
         <div className="overflow-x-auto">
@@ -163,19 +166,18 @@ export function AdminRolesPage() {
           totalPages={totalPages}
           onPageChange={setPage}
         />
-      </section>
+      </Card>
 
       {isModalOpen ? (
         <div className="crud-modal-backdrop" role="presentation">
           <section aria-modal="true" className="crud-modal" role="dialog">
             <div className="form-panel-heading">
               <div>
-                <span>Add</span>
                 <h2>Vai trò hệ thống</h2>
               </div>
-              <button className="icon-button" onClick={closeModal} title="Close" type="button">
+              <Button aria-label="Đóng" onClick={closeModal} variant="icon" type="button">
                 <X size={16} />
-              </button>
+              </Button>
             </div>
 
             <form className="admin-role-form" onSubmit={handleSubmit}>
@@ -184,12 +186,12 @@ export function AdminRolesPage() {
                 <input onChange={(event) => setName(event.target.value)} required value={name} />
               </label>
               <div className="modal-actions">
-                <button className="secondary-button" onClick={closeModal} type="button">
-                  Cancel
-                </button>
-                <button className="primary-button" disabled={saving} type="submit">
+                <Button variant="outline" onClick={closeModal} type="button">
+                  Hủy
+                </Button>
+                <Button disabled={saving} type="submit">
                   {saving ? 'Đang lưu' : 'Lưu vai trò'}
-                </button>
+                </Button>
               </div>
             </form>
           </section>

@@ -18,6 +18,10 @@ export class ListMachinesQueryDto extends PaginationQueryDto {
   inventoryStatus?: MachineInventoryStatus;
 
   @IsOptional()
+  @IsString()
+  inventoryStatuses?: string;
+
+  @IsOptional()
   @IsEnum(MachineProductCategory)
   productCategory?: MachineProductCategory;
 

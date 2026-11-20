@@ -7,11 +7,11 @@ import { RoleName } from '../../auth/roles';
 import { Notice } from '../../components/Notice';
 import { DateInput } from '../../components/DateInput';
 import { PageFrame } from '../../components/PageFrame';
-import { PageTitle } from '../../components/PageTitle';
-import { InfoHint } from '../../components/InfoHint';
 import { canAccessApplicationSupport } from '../../config/navigation';
 import { queryKeys } from '../../lib/queryKeys';
 import { exportReportXlsx } from '../../utils/xlsxExport';
+import { Button } from '../../components/ui/button';
+import { Card } from '../../components/ui/card';
 
 type WeeklyReportsPageProps = {
   currentRole: RoleName;
@@ -72,10 +72,11 @@ type TicketRowsResponse = {
     installations: number;
     repairs: number;
     maintenances: number;
+    demos: number;
   };
   rows: Array<WeeklyReportRow & {
     sourceId: string;
-    sourceType: 'MachineInstallation' | 'Repair' | 'Maintenance';
+    sourceType: 'MachineInstallation' | 'Repair' | 'Maintenance' | 'DemoLoan';
   }>;
 };
 
@@ -321,7 +322,7 @@ export function WeeklyReportsPage({ currentRole, user }: WeeklyReportsPageProps)
   function importTicketRows() {
     if (!ticketRows?.rows.length) return;
     mergeImportedRows(ticketRows.rows);
-    setSuccess('Đã thêm phiếu hoàn thành.');
+    setSuccess('Đã thêm hoạt động kỹ thuật và demo vào báo cáo nháp.');
   }
 
   function importApplicationSupportRows() {
@@ -441,47 +442,47 @@ export function WeeklyReportsPage({ currentRole, user }: WeeklyReportsPageProps)
 
   return (
     <PageFrame>
-      <PageTitle
-        eyebrow="Kỹ sư"
-        title="Báo cáo tuần"
-      />
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#991b2b]">{isAdmin ? 'Rà soát báo cáo' : 'Kỹ sư thiết bị y tế'}</p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-[-0.025em] text-[#252c30]">Báo cáo tuần</h1>
+        </div>
+      </header>
 
       {error ? <Notice message={error} /> : null}
       {success ? <div className="success-notice">{success}</div> : null}
 
-      <section className="grid min-w-0 gap-4 rounded-lg border border-[#e5e5e5] bg-white p-4 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
+      <Card className="grid min-w-0 gap-5 p-4 shadow-none sm:p-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <span className="text-xs font-medium text-[#18181b]">Tuần báo cáo</span>
             <h2 className="mt-1 text-xl text-[#1f1f1f]">
               {formatDate(weekStart)} - {formatDate(weekEnd)}
             </h2>
-            <span className="mt-1 inline-flex w-fit items-center rounded-md bg-[#eef2f6] px-2 py-1 text-xs font-semibold text-[#475467]">
-              {isAdmin ? selectedEngineer?.fullName || selectedEngineer?.email || 'Chọn kỹ sư' : user.fullName || user.email}
-            </span>
+            {!isAdmin ? <span className="mt-1 inline-flex w-fit items-center rounded-md bg-[#f8ecee] px-2 py-1 text-xs font-semibold text-[#991b2b]">{user.fullName || user.email}</span> : null}
           </div>
-          <div className="flex min-w-0 flex-wrap gap-2">
-            <button className="secondary-button" onClick={() => setWeekStart(toDateInput(addDays(new Date(`${weekStart}T00:00:00`), -7)))} type="button">
+          <div className="flex min-w-0 flex-wrap gap-2.5">
+            <Button variant="outline" onClick={() => setWeekStart(toDateInput(addDays(new Date(`${weekStart}T00:00:00`), -7)))} type="button">
               <ChevronLeft size={16} />
               Tuần trước
-            </button>
+            </Button>
             <DateInput className="min-w-[160px]" onChange={(value) => setWeekStart(value ? toDateInput(startOfWeek(new Date(`${value}T00:00:00`))) : '')} value={weekStart} />
-            <button className="secondary-button" onClick={() => setWeekStart(currentWeekStart)} type="button">
+            <Button variant="outline" onClick={() => setWeekStart(currentWeekStart)} type="button">
               Tuần này
-            </button>
-            <button className="secondary-button" onClick={() => setWeekStart(toDateInput(addDays(new Date(`${weekStart}T00:00:00`), 7)))} type="button">
+            </Button>
+            <Button variant="outline" onClick={() => setWeekStart(toDateInput(addDays(new Date(`${weekStart}T00:00:00`), 7)))} type="button">
               Tuần sau
               <ChevronRight size={16} />
-            </button>
+            </Button>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-end justify-between gap-3 border-t border-[#eeeeee] pt-4">
+        <div className="flex flex-wrap items-end justify-between gap-4 border-t border-[#eee9e5] pt-4">
           {isAdmin ? (
             <label className="grid min-w-[280px] gap-1.5 text-sm font-medium text-[#333333]">
               Kỹ sư
               <select
-                className="min-h-10 rounded-lg border border-[#d6d6d6] bg-white px-3 text-[#1f1f1f]"
+                className="h-10 rounded-md border border-input bg-background px-3 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:ring-offset-1"
                 onChange={(event) => setSelectedEngineerId(event.target.value)}
                 value={selectedEngineerId}
               >
@@ -493,42 +494,42 @@ export function WeeklyReportsPage({ currentRole, user }: WeeklyReportsPageProps)
               </select>
             </label>
           ) : null}
-          <div className="ml-auto flex min-w-0 flex-wrap gap-2 max-[760px]:ml-0">
+          <div className="ml-auto flex min-w-0 flex-wrap gap-2.5 max-[760px]:ml-0">
             <span className="inline-flex min-h-10 items-center rounded-lg border border-[#e5e5e5] bg-[#fafafa] px-3 text-sm font-medium text-[#333333]">
               {statusLabels[reportStatus]}
             </span>
-            <button className="secondary-button" onClick={exportWord} type="button">
+            <Button variant="outline" onClick={exportWord} type="button">
               <Download size={16} />
               Xuất Word
-            </button>
-            <button className="secondary-button" onClick={exportCsv} type="button">
+            </Button>
+            <Button variant="outline" onClick={exportCsv} type="button">
               <Download size={16} />
               Xuất Excel
-            </button>
+            </Button>
             {!isAdmin ? (
               <>
-                <button className="secondary-button" disabled={saving || !canEdit} onClick={saveReport} type="button">
+                <Button variant="outline" disabled={saving || !canEdit} onClick={saveReport} type="button">
                   {saving ? <Loader2 className="spin-icon" size={16} /> : <Save size={16} />}
                   {saving ? 'Đang lưu' : 'Lưu bản nháp'}
-                </button>
-                <button className="primary-button" disabled={saving || !canSubmit} onClick={submitReport} type="button">
+                </Button>
+                <Button disabled={saving || !canSubmit} onClick={submitReport} type="button">
                   <Send size={16} />
                   Trình phê duyệt
-                </button>
+                </Button>
               </>
             ) : null}
             {canReview ? (
-              <button className="primary-button" disabled={saving} onClick={() => reviewReport('APPROVED')} type="button">
+              <Button disabled={saving} onClick={() => reviewReport('APPROVED')} type="button">
                 <Send size={16} />
                 Duyệt báo cáo
-              </button>
+              </Button>
             ) : null}
           </div>
         </div>
-      </section>
+      </Card>
 
       {(report?.reviewNote || canReview) ? (
-        <section className="grid gap-4 rounded-lg border border-[#e5e5e5] bg-white p-4 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
+        <Card className="grid gap-5 p-5 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <span className="text-xs font-semibold text-[#18181b]">Phản hồi báo cáo</span>
@@ -557,30 +558,30 @@ export function WeeklyReportsPage({ currentRole, user }: WeeklyReportsPageProps)
             <label className="grid gap-2 text-sm font-medium text-[#333333]">
               Nội dung cần chỉnh nếu trả báo cáo
               <textarea
-                className="min-h-24 rounded-lg border border-[#d6d6d6] px-3 py-2.5 text-[#1f1f1f] outline-none focus:border-[#18181b]"
+                className="min-h-28 rounded-lg border border-[#ded9d5] bg-white px-3.5 py-3 leading-6 text-foreground outline-none transition-colors focus-visible:border-[#bb5964] focus-visible:ring-2 focus-visible:ring-[#991b2b]/15 disabled:bg-[#f7f5f3]"
                 onChange={(event) => setReviewNoteDraft(event.target.value)}
                 placeholder="Ví dụ: bổ sung kết quả sửa chữa tại khách hàng A và ghi rõ tồn đọng còn lại."
                 value={reviewNoteDraft}
               />
             </label>
           ) : report?.reviewNote ? (
-            <div className="rounded-lg border border-[#eeeeee] bg-[#fafafa] p-3 text-sm leading-6 text-[#333333]">
+            <div className="rounded-lg border border-[#eee9e5] bg-[#faf8f6] p-4 text-sm leading-7 text-[#333333]">
               {report.reviewNote}
             </div>
           ) : null}
 
           {canReview ? (
             <div className="flex flex-wrap justify-end gap-2">
-              <button className="secondary-button" disabled={saving} onClick={() => reviewReport('NEEDS_REVISION')} type="button">
+              <Button variant="outline" disabled={saving} onClick={() => reviewReport('NEEDS_REVISION')} type="button">
                 Yêu cầu sửa
-              </button>
+              </Button>
             </div>
           ) : null}
-        </section>
+        </Card>
       ) : null}
 
-      <section className="overflow-hidden rounded-2xl border border-[#e5e5e5] bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eeeeee] bg-[#faf9f7] px-5 py-4">
+      <Card className="overflow-hidden shadow-none">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#e9e4e0] bg-[#fffdfc] px-5 py-5 sm:px-6">
           <div>
             <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#991b2b]">BÁO CÁO DẠNG TÀI LIỆU</span>
             <h2 className="mt-1 text-xl font-semibold tracking-[-0.02em] text-[#252c30]">Nội dung báo cáo</h2>
@@ -589,15 +590,14 @@ export function WeeklyReportsPage({ currentRole, user }: WeeklyReportsPageProps)
             {isAdmin ? selectedEngineer?.fullName || selectedEngineer?.email || 'Kỹ sư' : user.fullName || user.email}
           </span>
         </div>
-        <div className="grid gap-4 bg-[#f7f6f4] p-4 md:p-6">
+        <div className="grid gap-5 bg-[#faf8f6] p-4 sm:gap-6 sm:p-5 lg:p-6">
           <WeeklyReflectionField
-            index="01" label="Tóm tắt tuần" prompt="Điểm nổi bật và kết quả chung" value={note}
+            index="01" label="Tóm tắt tuần" value={note}
             disabled={!canEdit || isAdmin} placeholder="Tóm tắt kết quả tuần…" onChange={setNote}
           />
           <WeeklyReflectionField
             index="02"
             label="Công việc đã thực hiện và kết quả"
-            prompt="Nêu công việc, kết quả và tác động. Mỗi ý một dòng."
             value={accomplishments}
             disabled={!canEdit || isAdmin}
             placeholder="Công việc, kết quả, số liệu…"
@@ -606,35 +606,33 @@ export function WeeklyReportsPage({ currentRole, user }: WeeklyReportsPageProps)
           <WeeklyReflectionField
             index="03"
             label="Tiến độ và thời gian hoàn thành"
-            prompt="Thời gian thực tế, đúng hạn hoặc lý do chậm"
             value={timeSummary}
             disabled={!canEdit || isAdmin}
-            placeholder="So sánh thời gian dự kiến với thực tế; ghi rõ việc chậm tiến độ..."
+            placeholder="Tiến độ và thời gian thực tế..."
             onChange={setTimeSummary}
           />
           <WeeklyReflectionField
             index="04"
             label="Kiến thức và kinh nghiệm đã học"
-            prompt="Kỹ thuật, quy trình hoặc bài học có thể áp dụng"
             value={learnings}
             disabled={!canEdit || isAdmin}
-            placeholder="Mô tả điều đã học, cách áp dụng và điều cần ghi nhớ..."
+            placeholder="Kiến thức và kinh nghiệm..."
             onChange={setLearnings}
           />
           <WeeklyReflectionField
-            index="05" label="Khó khăn và nội dung cần hỗ trợ" prompt="Vướng mắc, nguyên nhân và hỗ trợ cần thiết" value={blockers}
+            index="05" label="Khó khăn và nội dung cần hỗ trợ" value={blockers}
             disabled={!canEdit || isAdmin}
-            placeholder="Nêu rõ vấn đề, ảnh hưởng và đề xuất hỗ trợ..." onChange={setBlockers}
+            placeholder="Khó khăn và hỗ trợ cần thiết..." onChange={setBlockers}
           />
           <WeeklyReflectionField
-            index="06" label="Kế hoạch tuần tiếp theo" prompt="Ưu tiên, đầu việc và mục tiêu dự kiến" value={nextWeekPlan}
+            index="06" label="Kế hoạch tuần tiếp theo" value={nextWeekPlan}
             disabled={!canEdit || isAdmin}
-            placeholder="Liệt kê các việc ưu tiên và kết quả mong đợi..." onChange={setNextWeekPlan}
+            placeholder="Kế hoạch công việc..." onChange={setNextWeekPlan}
           />
         </div>
-      </section>
+      </Card>
 
-      <section className="grid gap-4 rounded-lg border border-[#e5e5e5] bg-[#ffffff] p-4 shadow-[0_1px_2px_rgba(24,24,27,0.04)] md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+      <Card className="grid gap-5 border-l-4 border-l-[#991b2b] bg-[#fffdfc] p-5 shadow-none md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-[#f4f4f5] text-[#18181b]">
@@ -642,35 +640,38 @@ export function WeeklyReportsPage({ currentRole, user }: WeeklyReportsPageProps)
             </span>
             <div>
               <span className="text-xs font-semibold text-[#18181b]">Dữ liệu trong tuần</span>
-              <h2 className="text-lg font-semibold text-[#1f1f1f]">Tự lập báo cáo từ lịch và phiếu hoàn thành</h2>
+              <h2 className="text-lg font-semibold text-[#1f1f1f]">Hoạt động ghi nhận trong tuần</h2>
             </div>
           </div>
-          <div className="mt-3 flex flex-wrap gap-2 text-sm">
-            <span className="rounded-lg border border-[#e5e5e5] bg-white px-3 py-2 font-medium text-[#333333]">
+          <div className="mt-4 flex flex-wrap gap-2.5 text-sm leading-5">
+            <span className="rounded-lg border border-[#e5e0dc] bg-white px-3.5 py-2.5 font-medium text-[#333333]">
               {loadingDailyWorkRows ? 'Đang tải lịch...' : `${dailyWorkRows?.counts.total ?? 0} lịch`}
             </span>
-            <span className="rounded-lg border border-[#e5e5e5] bg-white px-3 py-2 font-medium text-[#333333]">
-              {loadingTicketRows ? 'Đang tải phiếu...' : `${ticketRows?.counts.total ?? 0} phiếu hoàn thành`}
+            <span className="rounded-lg border border-[#e5e0dc] bg-white px-3.5 py-2.5 font-medium text-[#333333]">
+              {loadingTicketRows ? 'Đang tải hoạt động...' : `${ticketRows?.counts.total ?? 0} hoạt động kỹ thuật & demo`}
             </span>
             {canLoadApplicationSupport ? (
-              <span className="rounded-lg border border-[#e5e5e5] bg-white px-3 py-2 font-medium text-[#333333]">
+              <span className="rounded-lg border border-[#e5e0dc] bg-white px-3.5 py-2.5 font-medium text-[#333333]">
                 {loadingApplicationSupportRows ? 'Đang tải ứng dụng xét nghiệm...' : `${applicationSupportRows?.counts.total ?? 0} ca ứng dụng xét nghiệm`}
               </span>
             ) : null}
-            <span className="rounded-lg border border-[#b9e8ca] bg-[#eefaf3] px-3 py-2 font-medium text-[#177245]">
+            <span className="rounded-lg border border-[#b9e8ca] bg-[#eefaf3] px-3.5 py-2.5 font-medium text-[#177245]">
               Đã phê duyệt: {dailyWorkRows?.counts.byStatus.APPROVED ?? 0}
             </span>
-            <span className="rounded-lg border border-[#efd8a8] bg-[#fffaeb] px-3 py-2 font-medium text-[#9b5a17]">
+            <span className="rounded-lg border border-[#efd8a8] bg-[#fffaeb] px-3.5 py-2.5 font-medium text-[#9b5a17]">
               Chờ phê duyệt: {dailyWorkRows?.counts.byStatus.PENDING ?? 0}
             </span>
-            <span className="rounded-lg border border-[#eeeeee] bg-white px-3 py-2 text-[#666666]">
+            <span className="rounded-lg border border-[#e5e0dc] bg-white px-3.5 py-2.5 text-[#59514e]">
               Lắp đặt: {ticketRows?.counts.installations ?? 0}
             </span>
-            <span className="rounded-lg border border-[#eeeeee] bg-white px-3 py-2 text-[#666666]">
+            <span className="rounded-lg border border-[#e5e0dc] bg-white px-3.5 py-2.5 text-[#59514e]">
               Sửa chữa: {ticketRows?.counts.repairs ?? 0}
             </span>
-            <span className="rounded-lg border border-[#eeeeee] bg-white px-3 py-2 text-[#666666]">
+            <span className="rounded-lg border border-[#e5e0dc] bg-white px-3.5 py-2.5 text-[#59514e]">
               Bảo trì: {ticketRows?.counts.maintenances ?? 0}
+            </span>
+            <span className="rounded-lg border border-[#ead5dd] bg-[#fff7fa] px-3.5 py-2.5 font-medium text-[#8d3155]">
+              Demo / dùng thử: {ticketRows?.counts.demos ?? 0}
             </span>
             {canLoadApplicationSupport ? (
               <>
@@ -683,7 +684,7 @@ export function WeeklyReportsPage({ currentRole, user }: WeeklyReportsPageProps)
               </>
             ) : null}
             {Object.entries(dailyWorkRows?.counts.byType ?? {}).slice(0, 4).map(([type, count]) => (
-              <span className="rounded-lg border border-[#eeeeee] bg-white px-3 py-2 text-[#666666]" key={type}>
+              <span className="rounded-lg border border-[#e5e0dc] bg-white px-3.5 py-2.5 text-[#59514e]" key={type}>
                 {dailyWorkTypeLabels[type as DailyWorkType] || type}: {count}
               </span>
             ))}
@@ -691,25 +692,25 @@ export function WeeklyReportsPage({ currentRole, user }: WeeklyReportsPageProps)
         </div>
         {!isAdmin ? (
           <div className="grid gap-2">
-            <button className="secondary-button justify-center" disabled={saving || !canEdit || !dailyWorkRows?.rows.length} onClick={importDailyWorkRows} type="button">
+            <Button variant="outline" className="justify-center" disabled={saving || !canEdit || !dailyWorkRows?.rows.length} onClick={importDailyWorkRows} type="button">
               <CalendarCheck size={16} />
               Lấy từ lịch tuần, giữ đủ ngày
-            </button>
-            <button className="primary-button justify-center" disabled={saving || !canEdit || !ticketRows?.rows.length} onClick={importTicketRows} type="button">
+            </Button>
+            <Button className="justify-center" disabled={saving || !canEdit || !ticketRows?.rows.length} onClick={importTicketRows} type="button">
               <Sparkles size={16} />
-              Lấy từ phiếu hoàn thành
-            </button>
+              Lấy hoạt động kỹ thuật & demo
+            </Button>
             {canLoadApplicationSupport ? (
-              <button className="secondary-button justify-center" disabled={saving || !canEdit || !applicationSupportRows?.rows.length} onClick={importApplicationSupportRows} type="button">
+              <Button variant="outline" className="justify-center" disabled={saving || !canEdit || !applicationSupportRows?.rows.length} onClick={importApplicationSupportRows} type="button">
                 <Sparkles size={16} />
                 Lấy ứng dụng xét nghiệm
-              </button>
+              </Button>
             ) : null}
           </div>
         ) : null}
-      </section>
+      </Card>
 
-      <section className="min-w-0 overflow-hidden rounded-lg border border-[#e5e5e5] bg-white shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
+      <Card className="min-w-0 overflow-hidden">
         {loading ? (
           <div className="grid min-h-36 place-items-center text-[#666666]">
             <span className="inline-flex items-center gap-2">
@@ -718,42 +719,43 @@ export function WeeklyReportsPage({ currentRole, user }: WeeklyReportsPageProps)
             </span>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          <div className="hidden overflow-x-auto md:block">
             <table className="min-w-[1120px] border-collapse text-left text-sm">
               <thead>
                 <tr className="bg-[#fafafa] text-xs text-[#666666]">
-                  <th className="w-[128px] border-b border-[#eeeeee] p-3">Ngày</th>
-                  <th className="w-[170px] border-b border-[#eeeeee] p-3">Khách hàng</th>
-                  <th className="w-[150px] border-b border-[#eeeeee] p-3">Máy</th>
-                  <th className="border-b border-[#eeeeee] p-3">Nội dung</th>
-                  <th className="border-b border-[#eeeeee] p-3">Kết quả</th>
-                  <th className="border-b border-[#eeeeee] p-3">Tồn đọng</th>
-                  <th className="border-b border-[#eeeeee] p-3">Đề xuất</th>
+                  <th className="w-[140px] border-b border-[#eeeeee] px-4 py-3.5">Ngày</th>
+                  <th className="w-[180px] border-b border-[#eeeeee] px-4 py-3.5">Khách hàng</th>
+                  <th className="w-[170px] border-b border-[#eeeeee] px-4 py-3.5">Máy</th>
+                  <th className="border-b border-[#eeeeee] px-4 py-3.5">Nội dung</th>
+                  <th className="border-b border-[#eeeeee] px-4 py-3.5">Kết quả</th>
+                  <th className="border-b border-[#eeeeee] px-4 py-3.5">Tồn đọng</th>
+                  <th className="border-b border-[#eeeeee] px-4 py-3.5">Đề xuất</th>
                   <th className="w-[54px] border-b border-[#eeeeee] p-3"></th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((row, index) => (
                   <tr className="align-top" key={`${row.id || 'new'}-${index}`}>
-                    <td className="border-b border-[#eeeeee] p-2">
+                    <td className="border-b border-[#eeeeee] p-3">
                       <DateInput className="min-w-[150px]" disabled={!canEdit || isAdmin} onChange={(value) => updateRow(index, { workDate: value })} value={toDateInput(new Date(row.workDate))} />
                     </td>
-                    <td className="border-b border-[#eeeeee] p-2">
+                    <td className="border-b border-[#eeeeee] p-3">
                       <textarea className="weekly-cell" disabled={!canEdit || isAdmin} onChange={(event) => updateRow(index, { customer: event.target.value })} value={row.customer} />
                     </td>
-                    <td className="border-b border-[#eeeeee] p-2">
+                    <td className="border-b border-[#eeeeee] p-3">
                       <textarea className="weekly-cell" disabled={!canEdit || isAdmin} onChange={(event) => updateRow(index, { machine: event.target.value })} value={row.machine} />
                     </td>
-                    <td className="border-b border-[#eeeeee] p-2">
+                    <td className="border-b border-[#eeeeee] p-3">
                       <textarea className="weekly-cell min-h-[72px]" disabled={!canEdit || isAdmin} onChange={(event) => updateRow(index, { content: event.target.value })} value={row.content} />
                     </td>
-                    <td className="border-b border-[#eeeeee] p-2">
+                    <td className="border-b border-[#eeeeee] p-3">
                       <textarea className="weekly-cell min-h-[72px]" disabled={!canEdit || isAdmin} onChange={(event) => updateRow(index, { result: event.target.value })} value={row.result} />
                     </td>
-                    <td className="border-b border-[#eeeeee] p-2">
+                    <td className="border-b border-[#eeeeee] p-3">
                       <textarea className="weekly-cell min-h-[72px]" disabled={!canEdit || isAdmin} onChange={(event) => updateRow(index, { pending: event.target.value })} value={row.pending} />
                     </td>
-                    <td className="border-b border-[#eeeeee] p-2">
+                    <td className="border-b border-[#eeeeee] p-3">
                       <textarea className="weekly-cell min-h-[72px]" disabled={!canEdit || isAdmin} onChange={(event) => updateRow(index, { proposal: event.target.value })} value={row.proposal} />
                     </td>
                     <td className="border-b border-[#eeeeee] p-2">
@@ -768,8 +770,30 @@ export function WeeklyReportsPage({ currentRole, user }: WeeklyReportsPageProps)
               </tbody>
             </table>
           </div>
+          <div className="grid gap-3 p-3 md:hidden">
+            {rows.map((row, index) => (
+              <article className="grid min-w-0 gap-3 rounded-lg border border-[#e7e3df] bg-white p-3" key={`mobile-${row.id || 'new'}-${index}`}>
+                <div className="flex items-center justify-between gap-3 border-b border-[#eeeeee] pb-2">
+                  <strong className="text-sm font-semibold text-[#252c30]">Ngày {formatDate(row.workDate)}</strong>
+                  {!isAdmin ? <button aria-label={`Xóa dòng ${index + 1}`} className="icon-button" disabled={!canEdit} onClick={() => removeRow(index)} title="Xóa dòng" type="button"><Trash2 size={15} /></button> : null}
+                </div>
+                <DateInput label="Ngày thực hiện" disabled={!canEdit || isAdmin} onChange={(value) => updateRow(index, { workDate: value })} value={toDateInput(new Date(row.workDate))} />
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {([
+                    ['Khách hàng', 'customer'], ['Thiết bị', 'machine'], ['Nội dung', 'content'], ['Kết quả', 'result'], ['Tồn đọng', 'pending'], ['Đề xuất', 'proposal'],
+                  ] as const).map(([label, key]) => (
+                    <label className="grid min-w-0 gap-1.5 text-sm font-medium text-[#333333]" key={key}>
+                      {label}
+                      <textarea className="weekly-cell min-h-[72px] w-full" disabled={!canEdit || isAdmin} onChange={(event) => updateRow(index, { [key]: event.target.value })} value={row[key]} />
+                    </label>
+                  ))}
+                </div>
+              </article>
+            ))}
+          </div>
+          </>
         )}
-      </section>
+      </Card>
 
       {!isAdmin ? (
         <div className="flex min-w-0 flex-wrap justify-between gap-3">
@@ -786,7 +810,6 @@ export function WeeklyReportsPage({ currentRole, user }: WeeklyReportsPageProps)
 function WeeklyReflectionField({
   index,
   label,
-  prompt,
   value,
   disabled,
   placeholder,
@@ -794,21 +817,19 @@ function WeeklyReflectionField({
 }: {
   index: string;
   label: string;
-  prompt: string;
   value: string;
   disabled: boolean;
   placeholder: string;
   onChange: (value: string) => void;
 }) {
   return (
-    <label className="grid content-start gap-3 bg-white p-4 md:p-5">
-      <span className="flex items-center gap-2.5">
-        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-[#f8ecee] text-[11px] font-semibold tabular-nums text-[#991b2b]">{index}</span>
-        <span className="text-sm font-semibold text-[#252c30]">{label}</span>
-        <InfoHint content={prompt} label={label} />
+    <label className="grid content-start gap-4 rounded-xl border border-[#e8e3df] bg-white p-5 sm:p-6">
+      <span className="flex items-start gap-3">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#f8ecee] text-[11px] font-semibold tabular-nums text-[#991b2b]">{index}</span>
+        <span className="pt-1 text-sm font-semibold leading-5 text-[#252c30]">{label}</span>
       </span>
       <textarea
-        className="min-h-56 w-full resize-y rounded-xl border border-[#e5e5e5] bg-[#fdfcfb] px-4 py-4 text-sm leading-7 text-[#252c30] outline-none transition placeholder:text-[#a0a0a0] focus:border-[#a94b57] focus:bg-white focus:ring-2 focus:ring-[#991b2b]/10 disabled:bg-[#fafafa] disabled:text-[#666666]"
+        className="min-h-40 w-full resize-y rounded-lg border border-[#ded9d5] bg-[#fffefd] px-4 py-3.5 text-sm leading-6 text-[#252c30] outline-none transition placeholder:text-[#85807d] focus:border-[#a94b57] focus:bg-white focus:ring-2 focus:ring-[#991b2b]/10 disabled:bg-[#f8f6f4] disabled:text-[#666666]"
         disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}

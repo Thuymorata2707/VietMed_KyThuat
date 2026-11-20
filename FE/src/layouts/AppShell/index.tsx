@@ -1,9 +1,9 @@
-import { Bell, ChevronDown, ChevronsLeft, ChevronsRight, LogOut, Plus } from 'lucide-react';
+import { Bell, ChevronDown, ChevronsLeft, ChevronsRight, Ellipsis, FileSpreadsheet, LogOut, Plus } from 'lucide-react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ApiUser, Paginated, apiFetch, clearToken, getApiBaseUrl } from '../../api';
-import { getRoleName, roleLabel } from '../../auth/roles';
+import { getRoleName, roleLabel, type RoleName } from '../../auth/roles';
 import { Brand } from '../../components/Brand';
 import { RequireRole } from '../../components/RequireRole';
 import { canAccessApplicationSupport, navGroupsForRole, navItemsForRole, type NavItem } from '../../config/navigation';
@@ -70,6 +70,7 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
   const mainRef = useRef<HTMLElement>(null);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
+  const [isMobileMoreOpen, setIsMobileMoreOpen] = useState(false);
   const [notificationPage, setNotificationPage] = useState(1);
   const notificationRef = useRef<HTMLDivElement>(null);
   const notificationsPageKey = [...queryKeys.notifications.list, notificationPage] as const;
@@ -145,7 +146,17 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
   const role = getRoleName(user);
   const visibleNavItems = navItemsForRole(role, user);
   const visibleNavGroups = navGroupsForRole(role, user).filter((group) => group.items.length > 0);
+  const mobilePrimaryPaths = role === 'engineer'
+    ? ['/', '/my-tasks', '/service-tickets', '/daily-work']
+    : role === 'admin'
+      ? ['/', '/my-tasks', '/service-tickets', '/customers']
+      : ['/', '/service-tickets', '/customers', '/reports'];
+  const mobilePrimaryItems = mobilePrimaryPaths
+    .map((path) => visibleNavItems.find((item) => item.path === path))
+    .filter((item): item is NavItem => Boolean(item));
+  const mobileMoreActive = isMobileMoreOpen || !mobilePrimaryItems.some((item) => navItemMatchesPath(item, location.pathname));
   const activeNavItem = visibleNavItems.find((item) => navItemMatchesPath(item, location.pathname));
+  const activeNavGroup = visibleNavGroups.find((group) => group.items.some((item) => navItemMatchesPath(item, location.pathname)));
   const pageTitle = location.pathname.startsWith('/account-settings')
     ? 'Thiết lập tài khoản'
     : location.pathname.startsWith('/technical-machines')
@@ -157,7 +168,7 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
     : location.pathname.startsWith('/application-support')
       ? 'Hỗ trợ app xét nghiệm'
     : location.pathname.startsWith('/technical-statistics')
-      ? 'Thống kê kỹ thuật'
+      ? 'Báo cáo & phân tích'
     : location.pathname.startsWith('/accessory-inventory')
       ? 'Phụ kiện'
     : location.pathname.startsWith('/daily-work') || location.pathname.startsWith('/daily-reports') || location.pathname.startsWith('/weekly-reports')
@@ -165,7 +176,7 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
     : location.pathname.startsWith('/users') || location.pathname.startsWith('/roles') || location.pathname.startsWith('/audit-logs')
       ? 'Nhân sự'
     : location.pathname.startsWith('/reports')
-      ? 'Báo cáo'
+      ? 'Báo cáo & phân tích'
     : location.pathname.startsWith('/data-import')
       ? 'Nhập dữ liệu'
     : activeNavItem?.label || 'Tổng quan';
@@ -173,6 +184,7 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
 
   useEffect(() => {
     mainRef.current?.scrollTo({ top: 0 });
+    setIsMobileMoreOpen(false);
   }, [location.pathname]);
 
   useEffect(() => {
@@ -246,11 +258,10 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
   }
 
   return (
-    <div className={`app-shell grid min-h-screen min-h-dvh w-full overflow-x-hidden transition-[grid-template-columns] duration-200 max-[1180px]:grid-cols-1 min-[1181px]:h-screen min-[1181px]:overflow-hidden ${isSidebarCollapsed ? 'grid-cols-[76px_minmax(0,1fr)]' : 'grid-cols-[252px_minmax(0,1fr)]'}`}>
-      <aside className={`app-sidebar flex h-screen flex-col overflow-y-auto overscroll-contain border-r border-[#e4e4e7] px-3.5 py-5 shadow-[1px_0_0_rgba(24,24,27,0.03)] max-[1180px]:static max-[1180px]:h-auto max-[1180px]:overflow-visible max-[1180px]:border-b max-[1180px]:border-r-0 max-[1180px]:p-4 ${isSidebarCollapsed ? 'items-center gap-5 px-3 max-[1180px]:items-stretch max-[1180px]:gap-4' : 'gap-5 max-[1180px]:gap-4'}`}>
-        <div className={`min-w-0 items-center gap-2.5 ${isSidebarCollapsed ? 'grid justify-items-center' : 'grid grid-cols-[34px_minmax(0,1fr)_34px]'} max-[1180px]:flex max-[1180px]:justify-between`}>
-          {!isSidebarCollapsed ? <span aria-hidden="true" className="block h-[34px] w-[34px] max-[1180px]:hidden" /> : null}
-          <Brand compact={isSidebarCollapsed} logoOnly />
+    <div className={`app-shell grid min-h-screen min-h-dvh w-full overflow-x-hidden transition-[grid-template-columns] duration-200 max-[1180px]:grid-cols-1 min-[1181px]:h-screen min-[1181px]:overflow-hidden ${isSidebarCollapsed ? 'grid-cols-[76px_minmax(0,1fr)]' : 'grid-cols-[280px_minmax(0,1fr)]'}`}>
+      <aside className={`app-sidebar flex h-screen min-h-0 flex-col overflow-hidden overscroll-contain border-r border-[#e4e4e7] px-3.5 py-5 shadow-[1px_0_0_rgba(24,24,27,0.03)] max-[1180px]:static max-[1180px]:h-auto max-[1180px]:overflow-visible max-[1180px]:border-b max-[1180px]:border-r-0 max-[1180px]:p-4 ${isSidebarCollapsed ? 'items-center gap-5 px-3 max-[1180px]:items-stretch max-[1180px]:gap-4' : 'gap-5 max-[1180px]:gap-4'}`}>
+        <div className={`min-w-0 shrink-0 items-center gap-2.5 ${isSidebarCollapsed ? 'grid justify-items-center' : 'grid grid-cols-[minmax(0,1fr)_34px]'} max-[1180px]:flex max-[1180px]:justify-between`}>
+          <Brand compact={isSidebarCollapsed} logoOnly={!isSidebarCollapsed} size={isSidebarCollapsed ? 'default' : 'large'} />
           <button
             aria-label={isSidebarCollapsed ? 'Mở rộng thanh menu' : 'Thu gọn thanh menu'}
             className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-lg border border-[#e5e5e5] bg-white text-[#333333] shadow-[0_1px_2px_rgba(24,24,27,0.05)] hover:border-[#e4e4e7] hover:bg-[#f4f4f5] hover:text-[#18181b] max-[1180px]:hidden"
@@ -262,7 +273,7 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
           </button>
         </div>
 
-        <nav className={`${isSidebarCollapsed ? 'grid w-full justify-items-center gap-2' : 'grid gap-3'} max-[1180px]:flex max-[1180px]:justify-start max-[1180px]:gap-2.5 max-[1180px]:overflow-x-auto`}>
+        <nav className={`${isSidebarCollapsed ? 'grid w-full justify-items-center gap-2' : 'grid gap-3'} min-[1181px]:min-h-0 min-[1181px]:flex-1 min-[1181px]:overflow-y-auto min-[1181px]:overscroll-contain max-[1180px]:flex max-[1180px]:justify-start max-[1180px]:gap-2.5 max-[1180px]:overflow-x-auto`}>
           {visibleNavGroups.map((group) => {
             const groupIsActive = group.items.some((item) => navItemMatchesPath(item, location.pathname));
             const itemList = (
@@ -270,17 +281,19 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
                 {group.items.map((item) => {
                   const isActive = navItemMatchesPath(item, location.pathname);
                   return (
+                    <div className="grid gap-1" key={item.path}>
                     <Link
-                      className={`relative flex min-h-[42px] items-center rounded-lg text-[14px] font-medium text-[#71717a] transition hover:bg-[#f4f4f5] hover:text-[#18181b] max-[1180px]:shrink-0 max-[1180px]:gap-2.5 max-[1180px]:px-3 ${
+                      aria-current={isActive ? 'page' : undefined}
+                      className={`relative flex min-h-[42px] items-center whitespace-nowrap rounded-lg text-[14px] font-medium text-[#71717a] transition hover:bg-[#f4f4f5] hover:text-[#18181b] max-[1180px]:shrink-0 max-[1180px]:gap-2.5 max-[1180px]:px-3 ${
                         isActive ? 'bg-[#f4f4f5] text-[#18181b] shadow-[inset_0_0_0_1px_rgba(228,228,231,0.95),0_8px_22px_rgba(24,24,27,0.05)] before:absolute before:left-0 before:h-[18px] before:w-[3px] before:rounded-full before:bg-[#18181b]' : ''
                       } ${isSidebarCollapsed ? 'h-[42px] w-[42px] justify-center gap-0 px-0 max-[1180px]:w-auto max-[1180px]:justify-start max-[1180px]:px-3' : 'gap-2.5 px-3'}`}
-                      key={item.path}
                       title={item.label}
                       to={item.path}
                     >
                       {item.icon}
                       <span className={`transition ${isSidebarCollapsed ? 'w-0 overflow-hidden opacity-0 max-[1180px]:w-auto max-[1180px]:opacity-100' : ''}`}>{item.label}</span>
                     </Link>
+                    </div>
                   );
                 })}
               </div>
@@ -307,7 +320,7 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
           })}
         </nav>
 
-        <div className={`mt-auto grid gap-2 border-t border-[#e5e5e5] pt-[18px] max-[1180px]:hidden ${isSidebarCollapsed ? 'w-full justify-items-center' : ''}`}>
+        <div className={`mt-auto grid shrink-0 gap-2 border-t border-[#e5e5e5] pt-[18px] max-[1180px]:hidden ${isSidebarCollapsed ? 'w-full justify-items-center' : ''}`}>
           <Link className={`grid items-center gap-2.5 rounded-lg p-1.5 hover:bg-white ${isSidebarCollapsed ? 'flex h-[42px] w-[42px] justify-center p-0' : 'grid-cols-[40px_minmax(0,1fr)]'}`} title="Thiết lập tài khoản" to="/account-settings">
             <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl border border-[#e5e5e5] bg-white text-[13px] font-medium text-[#1f1f1f]">
               {user.engineerProfile?.photoUrl ? (
@@ -331,22 +344,23 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
       <main ref={mainRef} id="main-content" className="min-w-0 overflow-x-hidden overscroll-contain bg-transparent [&>*]:min-w-0 min-[1181px]:h-screen min-[1181px]:overflow-y-auto">
         <header className="app-header sticky top-0 z-[2] flex min-h-[66px] items-center justify-between gap-4 border-b border-[#e4e4e7] px-6 backdrop-blur-md backdrop-saturate-150 [transform:translateZ(0)] [will-change:transform] max-[1366px]:px-4 max-[1180px]:flex-wrap max-sm:items-start max-sm:gap-3 max-sm:p-4">
           <div className="min-w-0">
-            <span className="block text-[12px] font-medium text-[#666666]">VietMed Kỹ Thuật</span>
-            <strong className="block text-[18px] leading-tight text-[#1f1f1f]">{pageTitle}</strong>
+            <nav aria-label="Đường dẫn" className="flex min-w-0 items-center gap-2 overflow-hidden text-[13px] text-muted-foreground">
+              <Link className="shrink-0 transition hover:text-[#8d1825]" to="/">Tổng quan</Link>
+              {activeNavGroup ? <><span aria-hidden="true" className="text-border">/</span><span className="shrink-0">{activeNavGroup.label}</span></> : null}
+              <span aria-hidden="true" className="text-border">/</span>
+              <span aria-current="page" className="truncate font-semibold text-foreground">{pageTitle}</span>
+            </nav>
           </div>
           <div className="flex min-w-0 items-center justify-end gap-2.5 max-[1180px]:w-full max-[1180px]:flex-wrap max-[1180px]:justify-start max-sm:w-full">
             {role === 'admin' || role === 'engineer' ? (
               <Link
-                className="inline-flex min-h-[38px] items-center justify-center gap-2 rounded-lg bg-[#18212f] px-3.5 text-[13px] font-semibold text-white shadow-[0_10px_24px_rgba(24,24,27,0.14)] transition hover:-translate-y-px hover:bg-[#18181b]"
+                className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-[10px] bg-[#8d1825] px-3.5 text-[13px] font-semibold text-white shadow-none transition hover:bg-[#75131f]"
                 to="/service-tickets/create"
               >
                 <Plus size={16} />
                 Tạo phiếu
               </Link>
             ) : null}
-            <span className="inline-flex min-h-[34px] items-center whitespace-nowrap rounded-lg border border-[#b9dfc9] bg-[#edf8f2] px-2.5 py-[7px] text-[12px] font-medium text-[#1b7a4c] before:mr-[7px] before:h-[7px] before:w-[7px] before:rounded-full before:bg-[#1b7a4c] before:content-['']" title={getApiBaseUrl()}>
-              Kết nối ổn định
-            </span>
             <span className="min-h-[34px] rounded-lg border border-[#e5e5e5] bg-[#fafafa] px-2.5 py-[7px] text-[12px] font-medium text-[#333333]">{roleLabel(role)}</span>
             <div className="relative" ref={notificationRef}>
               <button
@@ -448,7 +462,7 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
           </div>
         </header>
 
-        <Suspense fallback={<RouteLoadingState />}>
+        <Suspense fallback={null}>
         <Routes>
           <Route path="/" element={<DashboardPage role={role} user={user} />} />
           <Route
@@ -574,11 +588,11 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
             path="/reports"
             element={
               <RequireRole
-                allowedRoles={['admin', 'manager']}
+                allowedRoles={['admin', 'manager', 'engineer']}
                 currentRole={role}
                 renderDenied={(message) => <AccessDeniedPage message={message} />}
               >
-                <ReportsPage />
+                <ReportsPage currentRole={role} user={user} />
               </RequireRole>
             }
           />
@@ -944,7 +958,15 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
                       readOnly={role !== 'admin'}
                     />
                   ) : role === 'admin' && adminCrudConfigs[key] ? (
-                    <AdminCrudPage config={adminCrudConfigs[key]} />
+                    <AdminCrudPage
+                      config={adminCrudConfigs[key]}
+                      headerControl={key === 'product-industries' ? (
+                        <Link className="secondary-button" to="/data-import">
+                          <FileSpreadsheet size={17} />
+                          Nhập dữ liệu
+                        </Link>
+                      ) : undefined}
+                    />
                   ) : (
                     <ResourcePage config={resources[key]} />
                   )}
@@ -956,19 +978,42 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
         </Routes>
         </Suspense>
       </main>
+
+      <nav aria-label="Điều hướng chính" className="app-tabbar">
+        <div className="app-tabbar-items">
+          {mobilePrimaryItems.map((item) => {
+            const active = navItemMatchesPath(item, location.pathname);
+            return <Link aria-current={active ? 'page' : undefined} className={active ? 'is-active' : ''} key={item.path} onClick={() => setIsMobileMoreOpen(false)} to={item.path}>{item.icon}<span>{mobileTabLabel(item, role)}</span></Link>;
+          })}
+          <button aria-controls="app-mobile-more" aria-expanded={isMobileMoreOpen} className={mobileMoreActive ? 'is-active' : ''} onClick={() => setIsMobileMoreOpen((open) => !open)} type="button"><Ellipsis size={20} /><span>Thêm</span></button>
+        </div>
+        {isMobileMoreOpen ? (
+          <div className="app-mobile-more" id="app-mobile-more">
+            <div className="app-mobile-more-head"><strong>Điều hướng</strong><span>{roleLabel(role)}</span></div>
+            {visibleNavGroups.map((group) => {
+              const items = group.items.filter((item) => !mobilePrimaryItems.some((primary) => primary.path === item.path));
+              if (!items.length) return null;
+              return <section className="app-mobile-more-group" key={group.label}><h2>{group.label}</h2>{items.map((item) => <div key={item.path}><Link aria-current={navItemMatchesPath(item, location.pathname) ? 'page' : undefined} onClick={() => setIsMobileMoreOpen(false)} to={item.path}>{item.icon}<span>{item.label}</span></Link>{item.path === '/product-industries' ? <Link aria-current={location.pathname.startsWith('/data-import') ? 'page' : undefined} onClick={() => setIsMobileMoreOpen(false)} to="/data-import"><FileSpreadsheet size={18} /><span>Nhập dữ liệu</span></Link> : null}</div>)}</section>;
+            })}
+            <section className="app-mobile-more-account">
+              <Link onClick={() => setIsMobileMoreOpen(false)} to="/account-settings"><span className="app-mobile-avatar">{user.engineerProfile?.photoUrl ? <img alt="" src={user.engineerProfile.photoUrl} /> : initials(user.fullName || user.email)}</span><span><strong>{user.fullName || user.email}</strong><small>Thiết lập tài khoản</small></span></Link>
+              <button onClick={logout} type="button"><LogOut size={17} /><span>Đăng xuất</span></button>
+            </section>
+          </div>
+        ) : null}
+      </nav>
     </div>
   );
 }
 
-function RouteLoadingState() {
-  return (
-    <div className="grid min-h-[320px] place-items-center px-4">
-      <div className="grid justify-items-center gap-3 rounded-lg border border-[#e5e5e5] bg-white px-6 py-5 text-sm font-medium text-[#666666] shadow-[0_8px_24px_rgba(24,24,27,0.06)]">
-        <div className="h-9 w-9 animate-spin rounded-full border-2 border-[#e4e4e7] border-t-[#18181b]" />
-        <span>Đang mở màn hình...</span>
-      </div>
-    </div>
-  );
+function mobileTabLabel(item: NavItem, role: RoleName) {
+  if (item.path === '/') return 'Tổng quan';
+  if (item.path === '/my-tasks') return role === 'admin' ? 'Điều phối' : 'Việc của tôi';
+  if (item.path === '/service-tickets') return 'Phiếu';
+  if (item.path === '/daily-work') return 'Lịch';
+  if (item.path === '/customers') return 'Khách hàng';
+  if (item.path === '/reports') return 'Báo cáo';
+  return item.label;
 }
 
 function LegacyCustomerProfileRedirect() {

@@ -392,8 +392,11 @@ export function isTodayTask(task: EngineerTask) {
 }
 
 export function isOverdueTask(task: EngineerTask) {
+  if (task.kind !== 'maintenance') return false;
+  if (task.status === 'OVERDUE') return true;
+  if (!['SCHEDULED', 'ASSIGNED', 'IN_PROGRESS'].includes(task.status)) return false;
   const value = taskDateValue(task);
-  if (!value || ['COMPLETED', 'CANCELLED', 'INSTALLED'].includes(task.status)) return false;
+  if (!value) return false;
   const date = new Date(value);
   const today = new Date();
   today.setHours(0, 0, 0, 0);

@@ -20,6 +20,7 @@ import { machineDisplayName, machineModelName, machineModelOptionLabel, machineP
 import { isTechnicalUser } from '../../utils/technicalUsers';
 import { fetchModelAccessories, normalizeUsedPartsPayload } from '../../utils/workParts';
 import { attachmentOptionsByKind } from '../EngineerTasksPage/constants';
+import { Card } from '../../components/ui/card';
 import type { AttachmentType } from '../EngineerTasksPage/types';
 import { AsyncEntityPicker, type PickerOption } from '../EngineerTasksPage/components/AsyncEntityPicker';
 
@@ -797,6 +798,10 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
       setFormError('Vui lòng chọn khách hàng ở bước 2 trước khi tạo phiếu lắp đặt.');
       return;
     }
+    if (kind === 'repair' && !form.description.trim()) {
+      setFormError('Vui lòng mô tả sự cố trước khi tạo phiếu sửa chữa.');
+      return;
+    }
     if (role === 'engineer') {
       if (!form.customerId) {
         setFormError('Vui lòng chọn khách hàng cho phiếu.');
@@ -880,10 +885,23 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
                 </label>
                 <label className={labelClass}>
                   Loại phiếu
-                  <select className={fieldClass} disabled={Boolean(fixedKind)} onChange={(event) => changeKind(event.target.value as TicketKind)} value={kind}>
+                  <select
+                    className={fieldClass}
+                    disabled={Boolean(fixedKind)}
+                    onChange={(event) => {
+                      if (event.target.value === 'demo') {
+                        const params = new URLSearchParams({ returnTo: backHref });
+                        navigate(`/demo-loans/create?${params.toString()}`);
+                        return;
+                      }
+                      changeKind(event.target.value as TicketKind);
+                    }}
+                    value={kind}
+                  >
                     <option value="repair">Sửa chữa</option>
                     <option value="maintenance">Bảo trì</option>
                     <option value="installation">Lắp đặt</option>
+                    <option value="demo">Demo / dùng thử</option>
                   </select>
                 </label>
                 {role === 'admin' ? <fieldset className={`${labelClass} md:col-span-2`}>
@@ -1026,7 +1044,7 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
                   })}
                   initialOptions={machineOptions.filter((option) => !selectedMachineIds.includes(option.value) && machinePickerRowFilter(kind, form.customerId, user, option.row))}
                   inputClassName={fieldClass}
-                  label={kind === 'installation' ? 'Máy chính từ kho' : selectedMachineIds.length ? 'Thêm thiết bị vào phiếu' : 'Chọn thiết bị'}
+                  label={kind === 'installation' ? 'Máy chính từ kho' : selectedMachineIds.length ? 'Thêm thiết bị vào phiếu' : role === 'engineer' ? 'Chọn thiết bị' : 'Chọn thiết bị (không bắt buộc)'}
                   onChange={(value, machine) => {
                     rememberMachineOption(machine);
                     if (kind === 'installation') {
@@ -1343,8 +1361,8 @@ function RepairRequestFields({ form, models, updateForm }: { form: TicketForm; m
         <input className={fieldClass} onChange={(event) => updateForm({ serialNumber: event.target.value })} value={form.serialNumber} />
       </label>
       <label className={wideLabelClass}>
-        Mô tả lỗi
-        <textarea className={textareaClass} onChange={(event) => updateForm({ description: event.target.value })} value={form.description} />
+        Mô tả lỗi <span className="text-[#9a1b2e]">*</span>
+        <textarea className={textareaClass} onChange={(event) => updateForm({ description: event.target.value })} required value={form.description} />
       </label>
       <label className={wideLabelClass}>
         Tình trạng lúc nhận
@@ -1392,7 +1410,7 @@ function ServiceCreateOperationalGuide({ currentStep, kind, isEngineer }: { curr
   ];
 
   return (
-    <section aria-label="Tiến độ tạo phiếu" className="grid gap-3 rounded-[24px] border border-[#e4e4e7] bg-white p-3 shadow-[0_8px_24px_rgba(24,24,27,0.04)] md:grid-cols-2">
+    <Card aria-label="Tiến độ tạo phiếu" className="grid gap-3 p-3 shadow-sm md:grid-cols-2">
       {steps.map((step) => {
         const isActive = step.id === currentStep;
         return (
@@ -1411,7 +1429,7 @@ function ServiceCreateOperationalGuide({ currentStep, kind, isEngineer }: { curr
           </div>
         );
       })}
-    </section>
+    </Card>
   );
 }
 
@@ -1538,7 +1556,7 @@ function InstallationFields({
     <>
       <h3 className="text-base font-bold text-[#172033] md:col-span-2">Máy chính</h3>
       {form.machineId ? (
-        <div className="rounded-2xl border border-[#dbeafe] bg-[#f8fbff] p-4 md:col-span-2">
+        <div className="rounded-xl border border-[#e7c8ca] bg-[#fdf8f8] p-4 md:col-span-2">
           <span className="text-xs font-bold uppercase tracking-[0.12em] text-[#42638f]">Máy chính đã chọn</span>
           <div className="mt-2 grid gap-2 text-sm font-semibold text-[#172033] md:grid-cols-3">
             <span className="rounded-xl bg-white px-3 py-2">{selectedMachine?.machineCode || 'Chưa có mã máy'}</span>
@@ -1907,9 +1925,7 @@ function QuickMachinePanel({
             </button>
           </div>
         </>
-      ) : (
-        <p className="md:col-span-2 text-xs font-medium text-[#667085]">Chọn model để nhập số sê-ri và đăng ký máy.</p>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -1961,14 +1977,14 @@ function ModelGridSelect({
               <button
                 className={[
                   'flex w-full min-w-0 items-center justify-between gap-3 border-b border-[#eef2f7] px-3 py-3 text-left transition last:border-b-0',
-                  active ? 'bg-[#eff6ff]' : 'bg-white hover:bg-[#f8fafc]',
+                  active ? 'bg-[#f8ecec]' : 'bg-white hover:bg-[#faf9f7]',
                 ].filter(Boolean).join(' ')}
                 key={model.id}
                 onClick={() => onChange(model.id, model)}
                 type="button"
               >
                 <strong className="min-w-0 truncate text-sm text-[#172033]">{model.code || model.displayName || model.name}</strong>
-                {active ? <span className="shrink-0 rounded-full bg-[#dbeafe] px-2 py-1 text-xs font-bold text-[#1d4ed8]">Đã chọn</span> : null}
+                {active ? <span className="shrink-0 rounded-md bg-[#f1dddd] px-2 py-1 text-xs font-semibold text-[#791923]">Đã chọn</span> : null}
               </button>
             );
           })}
@@ -2078,17 +2094,17 @@ function CreateAttachmentsPanel({
   );
 }
 
-const panelClass = 'rounded-[24px] border border-[#e4e4e7] bg-white/95 p-5 shadow-[0_8px_24px_rgba(24,24,27,0.05)] sm:p-6';
-const sidePanelClass = 'rounded-[24px] border border-[#e4e4e7] bg-[#ffffff] p-5 shadow-[0_8px_24px_rgba(24,24,27,0.04)]';
-const stepBadgeClass = 'flex h-8 w-8 items-center justify-center rounded-xl bg-[#18181b] text-sm font-extrabold text-white shadow-[0_10px_24px_rgba(24,24,27,0.24)]';
-const eyebrowClass = 'text-xs font-bold uppercase tracking-[0.16em] text-[#18181b]';
+const panelClass = 'rounded-xl border border-border bg-card p-4 text-card-foreground shadow-sm sm:p-5';
+const sidePanelClass = 'rounded-xl border border-border bg-muted/30 p-4 text-card-foreground';
+const stepBadgeClass = 'flex h-8 w-8 items-center justify-center rounded-md bg-primary/10 text-sm font-semibold text-primary';
+const eyebrowClass = 'text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground';
 const sectionTitleClass = 'mt-1 text-lg font-bold leading-tight text-[#1f1f1f]';
 const labelClass = 'grid min-w-0 content-start gap-2 font-sans text-sm font-semibold leading-snug text-[#333333]';
 const wideLabelClass = `${labelClass} md:col-span-2`;
 const fieldClass =
-  'h-12 w-full min-w-0 rounded-2xl border border-[#ded8d8] bg-[#ffffff] px-4 font-sans text-sm font-semibold text-[#1f1f1f] outline-none transition placeholder:text-[#9aa6b5] focus:border-[#18181b] focus:bg-white focus:shadow-[0_0_0_4px_rgba(24,24,27,0.12)] disabled:cursor-not-allowed disabled:bg-[#fafafa] disabled:text-[#8a8a8a]';
+  'h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 font-sans text-sm font-medium text-foreground outline-none transition placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground';
 const textareaClass =
-  'min-h-32 w-full min-w-0 resize-y rounded-2xl border border-[#ded8d8] bg-[#ffffff] px-4 py-3 font-sans text-sm font-semibold leading-relaxed text-[#1f1f1f] outline-none transition placeholder:text-[#9aa6b5] focus:border-[#18181b] focus:bg-white focus:shadow-[0_0_0_4px_rgba(24,24,27,0.12)] disabled:cursor-not-allowed disabled:bg-[#fafafa] disabled:text-[#8a8a8a]';
+  'min-h-32 w-full min-w-0 resize-y rounded-md border border-input bg-background px-3 py-2.5 font-sans text-sm font-medium leading-relaxed text-foreground outline-none transition placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground';
 
 function normalizeKind(value: string | null): TicketKind {
   if (value === 'maintenance' || value === 'installation') return value;

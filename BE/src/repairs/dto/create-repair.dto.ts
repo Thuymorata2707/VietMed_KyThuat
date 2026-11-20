@@ -3,6 +3,7 @@ import {
   IsArray,
   IsDateString,
   IsEnum,
+  IsNotEmpty,
   IsOptional,
   IsString,
 } from 'class-validator';
@@ -13,9 +14,9 @@ export class CreateRepairDto extends UsedPartsContainerDto {
   @IsOptional()
   title?: string;
 
-  @IsOptional()
   @IsString()
-  description?: string;
+  @IsNotEmpty()
+  description!: string;
 
   @IsOptional()
   @IsString()

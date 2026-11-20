@@ -10,17 +10,20 @@ import { DeleteTicketDialog } from '../../components/DeleteTicketDialog';
 import { DateInput } from '../../components/DateInput';
 import { PageFrame } from '../../components/PageFrame';
 import { PageTitle } from '../../components/PageTitle';
+import { Button } from '../../components/ui/button';
+import { Card } from '../../components/ui/card';
+import { Input } from '../../components/ui/input';
 import { queryKeys } from '../../lib/queryKeys';
 import { useDebouncedValue } from '../../lib/useDebouncedValue';
 import { displayLabel } from '../../utils/displayLabels';
 import { isTechnicalUser, technicalUserName } from '../../utils/technicalUsers';
 import { hasDeleteRequestNote } from '../../utils/workDeleteRequests';
+import { workFieldClass, workLabelClass, workTextareaClass } from '../../styles/workFormClasses';
 
 type ServiceTicketKind = 'repairs' | 'maintenance';
 type BoardKind = ServiceTicketKind | 'installations';
 type TicketScope = BoardKind | 'demo' | 'device-service';
 type QueueKey = 'action' | 'active' | 'review' | 'closed' | 'all';
-type GroupByKey = 'date' | 'engineer' | 'industry' | 'customer';
 type WorkKind = 'installation' | 'repair' | 'maintenance' | 'demo' | 'applicationSupport';
 
 type ProductIndustry = {
@@ -398,21 +401,14 @@ const queues: Array<{ key: QueueKey; label: string }> = [
   { key: 'closed', label: 'Đã xong' },
 ];
 
-const groupOptions: Array<{ label: string; value: GroupByKey }> = [
-  { label: 'Theo ngày', value: 'date' },
-  { label: 'Theo kỹ sư', value: 'engineer' },
-  { label: 'Theo ngành hàng', value: 'industry' },
-  { label: 'Theo khách hàng', value: 'customer' },
-];
-
 export function ServiceTicketsPage({ user }: { user: ApiUser }) {
   const [searchParams] = useSearchParams();
   const initialKind = searchParams.get('type');
   const [selectedKind, setSelectedKind] = useState<TicketScope | ''>(
-    initialKind === 'demo' || initialKind === 'device-service' ? initialKind : '',
+    initialKind === 'demo' || initialKind === 'device-service' || initialKind === 'repairs' || initialKind === 'maintenance' || initialKind === 'installations' ? initialKind : '',
   );
   useEffect(() => {
-    if (initialKind === 'demo' || initialKind === 'device-service') setSelectedKind(initialKind);
+    setSelectedKind(initialKind === 'demo' || initialKind === 'device-service' || initialKind === 'repairs' || initialKind === 'maintenance' || initialKind === 'installations' ? initialKind : '');
   }, [initialKind]);
   const role = getRoleName(user);
   const defaultRange = useMemo(() => currentMonthRange(), []);
@@ -429,39 +425,39 @@ export function ServiceTicketsPage({ user }: { user: ApiUser }) {
 
   if (!selectedKind) {
     return (
-      <PageFrame>
-        <TicketPortalHero loading={loading} onRefresh={() => void overviewQuery.refetch()} />
+      <PageFrame className="service-ticket-workspace">
+        <TicketPortalHero
+          loading={loading}
+          onRefresh={() => void overviewQuery.refetch()}
+        />
         {error ? <Notice message={error} /> : null}
         <TicketPortalFlowBoard counts={overviewCounts} loading={loading} onSelect={setSelectedKind} />
-        {role !== 'engineer' ? (isReportOpen ? (
+        {role !== 'engineer' ? (
+          <section className="ticket-portal-report-card">
+            <h2>Công việc trong kỳ</h2>
+            <button aria-expanded={isReportOpen} className="secondary-button" onClick={() => setIsReportOpen((current) => !current)} type="button">
+              <BarChart3 size={16} />{isReportOpen ? 'Đóng báo cáo tháng' : 'Mở báo cáo tháng'}
+            </button>
+          </section>
+        ) : null}
+        {role !== 'engineer' && isReportOpen ? (
           <TechnicalWorkRegister
             from={reportFrom}
             loading={reportQuery.isLoading || reportQuery.isFetching}
-            onClose={() => setIsReportOpen(false)}
             onFromChange={setReportFrom}
             onRefresh={() => void reportQuery.refetch()}
             onToChange={setReportTo}
             report={reportQuery.data}
             to={reportTo}
           />
-        ) : (
-          <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e7e1db] bg-white p-4 shadow-[0_8px_24px_rgba(45,35,26,0.045)] sm:p-5">
-            <div>
-              <h2 className="text-lg font-semibold tracking-[-0.02em] text-[#252c30]">Công việc trong kỳ</h2>
-            </div>
-            <button className="secondary-button" onClick={() => setIsReportOpen(true)} type="button">
-              <BarChart3 size={16} />
-              Mở báo cáo tháng
-            </button>
-          </section>
-        )) : null}
+        ) : null}
       </PageFrame>
     );
   }
 
   if (selectedKind === 'demo') {
     return (
-      <PageFrame>
+      <PageFrame className="service-ticket-workspace">
         <DemoLoansBoard onBack={() => setSelectedKind('')} user={user} />
       </PageFrame>
     );
@@ -469,7 +465,7 @@ export function ServiceTicketsPage({ user }: { user: ApiUser }) {
 
   if (selectedKind === 'device-service') {
     return (
-      <PageFrame>
+      <PageFrame className="service-ticket-workspace">
         <DeviceServiceBoard onBack={() => setSelectedKind('')} user={user} />
       </PageFrame>
     );
@@ -480,7 +476,7 @@ export function ServiceTicketsPage({ user }: { user: ApiUser }) {
       kind={selectedKind}
       onBack={() => setSelectedKind('')}
       reportHref={`/technical-statistics?workType=${selectedKind === 'maintenance' ? 'maintenance' : selectedKind === 'installations' ? 'installation' : 'repair'}&returnTo=/service-tickets`}
-      title={`Tổng hợp phiếu ${ticketScopeLabel(selectedKind).toLowerCase()}`}
+      title={ticketScopeLabel(selectedKind)}
       user={user}
     />
   );
@@ -514,10 +510,10 @@ function useTechnicalWorkRegister(from: string, to: string, enabled: boolean) {
 
 function TicketPortalHero({ loading, onRefresh }: { loading: boolean; onRefresh: () => void }) {
   return (
-    <header className="ticket-portal-hero flex flex-wrap items-center justify-between gap-4 rounded-2xl border bg-white px-5 py-5 md:px-6">
-      <h1 className="text-[clamp(26px,3vw,36px)] font-semibold leading-tight tracking-[-0.04em] text-[#252c30]">Trung tâm phiếu kỹ thuật</h1>
-      <button className="secondary-button" disabled={loading} onClick={onRefresh} type="button">
-          {loading ? <Loader2 className="spin-icon" size={17} /> : <RefreshCw size={17} />}
+    <header className="ticket-portal-hero">
+      <h1>Trung tâm phiếu kỹ thuật</h1>
+      <button aria-label="Làm mới" className="secondary-button" disabled={loading} onClick={onRefresh} type="button">
+        {loading ? <Loader2 className="spin-icon" size={17} /> : <RefreshCw size={17} />}
         Làm mới
       </button>
     </header>
@@ -526,11 +522,9 @@ function TicketPortalHero({ loading, onRefresh }: { loading: boolean; onRefresh:
 
 function TicketPortalFlowBoard({ counts, loading, onSelect }: { counts: Record<TicketScope, number>; loading: boolean; onSelect: (value: TicketScope) => void }) {
   return (
-    <section className="ticket-portal-work-panel overflow-hidden rounded-2xl border bg-white">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#ebe5df] px-4 py-4 sm:px-5">
-        <h2 className="text-lg font-semibold tracking-[-0.02em] text-[#252c30]">Chọn loại phiếu</h2>
-      </div>
-      <div className="grid gap-2 p-3 sm:grid-cols-2 xl:grid-cols-3 sm:p-4">
+    <section className="ticket-portal-choice-panel">
+      <h2>Chọn loại phiếu</h2>
+      <div className="ticket-portal-choice-grid">
         {serviceTicketOptions.map((item) => (
           <TicketPortalListButton count={counts[item.countKey]} item={item} key={item.value} loading={loading} onSelect={onSelect} />
         ))}
@@ -550,22 +544,22 @@ function TicketPortalListButton({
   loading: boolean;
   onSelect: (value: TicketScope) => void;
 }) {
-  const className = [
-    'group grid min-h-[76px] w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-[#e8e3de] bg-white p-3 text-left transition hover:border-[#bd8a8e] hover:bg-[#fffdfc] hover:shadow-[0_6px_18px_rgba(75,34,37,0.07)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#861b27] active:translate-y-px sm:p-4',
-  ].join(' ');
-
   return (
-    <button className={className} onClick={() => onSelect(item.value)} type="button">
-      <span className={`${ticketPortalIconClass(item.value)} flex h-10 w-10 items-center justify-center rounded-xl`}>
-        {item.icon}
+    <button
+      className="ticket-portal-choice group"
+      onClick={() => onSelect(item.value)}
+      type="button"
+    >
+      <span className="ticket-portal-choice-leading">
+        <span className={`${ticketPortalIconClass(item.value)} ticket-portal-choice-icon`}>{item.icon}</span>
+        <span className="ticket-portal-choice-copy">
+          <strong>{item.label}</strong>
+          {item.meta ? <span>{item.meta}</span> : null}
+        </span>
       </span>
-      <span className="grid min-w-0 gap-1">
-        <strong className="truncate text-base font-semibold text-[#202124]">{item.label}</strong>
-        {item.meta ? <span className="text-xs text-[#737b80]">{item.meta}</span> : null}
-      </span>
-      <span className="grid justify-items-end gap-1">
-        <strong className="text-xl leading-none tabular-nums text-[#252c30]">{loading ? '—' : count}</strong>
-        <ArrowRight className="text-[#861b27] transition group-hover:translate-x-0.5" size={15} />
+      <span className="ticket-portal-choice-trailing">
+        <strong>{loading ? '—' : count}</strong>
+        <ArrowRight size={17} />
       </span>
     </button>
   );
@@ -574,7 +568,6 @@ function TicketPortalListButton({
 function TechnicalWorkRegister({
   from,
   loading,
-  onClose,
   onFromChange,
   onRefresh,
   onToChange,
@@ -583,7 +576,6 @@ function TechnicalWorkRegister({
 }: {
   from: string;
   loading: boolean;
-  onClose: () => void;
   onFromChange: (value: string) => void;
   onRefresh: () => void;
   onToChange: (value: string) => void;
@@ -619,9 +611,6 @@ function TechnicalWorkRegister({
           <span className="mt-1 block text-sm text-[#737b80]">{loading ? 'Đang tải' : `${filteredRows.length} phiếu`}</span>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button className="secondary-button" onClick={onClose} type="button">
-            Thu gọn
-          </button>
           <button className="secondary-button" disabled={loading} onClick={onRefresh} type="button">
             {loading ? <Loader2 className="spin-icon" size={16} /> : <RefreshCw size={16} />}
             Làm mới
@@ -728,8 +717,8 @@ function TechnicalWorkRegister({
                     {hasReportValue(row.machineCode) ? <span className="mt-0.5 block truncate text-xs font-medium text-[#98a2b3]">Mã máy: {row.machineCode}</span> : null}
                   </td>
                   <td className="border-b border-[#f1f2f4] px-4 py-3 text-[#667085]">{row.province || '-'}</td>
-                  <td className="border-b border-[#f1f2f4] px-4 py-3">{row.customer || '-'}</td>
-                  <td className="border-b border-[#f1f2f4] px-4 py-3">{row.engineer || '-'}</td>
+                  <td className="border-b border-[#f1f2f4] px-4 py-3"><span className="block max-w-full truncate" title={row.customer || '-'}>{row.customer || '-'}</span></td>
+                  <td className="border-b border-[#f1f2f4] px-4 py-3"><span className="block max-w-full truncate" title={row.engineer || '-'}>{row.engineer || '-'}</span></td>
                   <td className="whitespace-nowrap border-b border-[#eef0f3] px-4 py-3"><Badge className="whitespace-nowrap" tone={statusTone(row.status)}>{displayLabel(row.status)}</Badge></td>
                 </tr>
               ))}
@@ -806,6 +795,7 @@ function DemoLoansBoard({ onBack, user }: { onBack: () => void; user: ApiUser })
   const [preparationStatus, setPreparationStatus] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [formError, setFormError] = useState('');
   const [success, setSuccess] = useState('');
   const [returnDraft, setReturnDraft] = useState<DemoReturnDraft | null>(null);
@@ -839,7 +829,7 @@ function DemoLoansBoard({ onBack, user }: { onBack: () => void; user: ApiUser })
     return [...groups.entries()].map(([ticketCode, groupLoans]) => ({ ticketCode, loans: groupLoans }));
   }, [loans]);
   const loanMeta = loansQuery.data?.meta;
-  const summary = demoLoanSummary(loans);
+  const extraFilterCount = [preparationStatus, dateFrom, dateTo].filter(Boolean).length;
 
   const actionMutation = useMutation({
     mutationFn: ({ action, id, ids, entries, payload }: { action: 'handover' | 'return' | 'prepare' | 'cancel'; id?: string; ids?: string[]; entries?: Array<{ id: string; payload?: Record<string, unknown> }>; payload?: Record<string, unknown> }) =>
@@ -893,16 +883,10 @@ function DemoLoansBoard({ onBack, user }: { onBack: () => void; user: ApiUser })
 
   return (
     <div className="grid gap-4">
-      <div className="grid gap-4 min-[980px]:grid-cols-[minmax(0,1fr)_auto] min-[980px]:items-end">
-        <div className="grid gap-3">
-          <button className="secondary-button mt-5 w-fit justify-self-start" onClick={onBack} type="button">
-            <ArrowLeft size={16} />
-            Quay lại loại phiếu
-          </button>
-          <PageTitle
-            eyebrow="Máy demo"
-            title="Bàn giao và thu hồi máy dùng thử"
-          />
+      <div className="service-ticket-page-heading">
+        <div className="service-ticket-page-title">
+          <button aria-label="Quay lại chọn loại phiếu" className="service-ticket-back" onClick={onBack} type="button"><ArrowLeft size={17} /></button>
+          <h1>Phiếu demo / dùng thử</h1>
         </div>
         <div className="flex flex-wrap gap-2 min-[980px]:justify-end">
           {canCreateDemo ? (
@@ -918,45 +902,16 @@ function DemoLoansBoard({ onBack, user }: { onBack: () => void; user: ApiUser })
         </div>
       </div>
 
-      <section className="grid gap-3 sm:grid-cols-4">
-        <DemoMetric label="Đang demo" tone="warn" value={summary.active} />
-        <DemoMetric label="Quá hạn" tone="danger" value={summary.overdue} />
-        <DemoMetric label="Sắp thu hồi" tone="warn" value={summary.dueSoon} />
-        <DemoMetric label="Cần xử lý sau thu hồi" tone="warn" value={summary.preparationRequired} />
-      </section>
-
       {formError ? <Notice message={formError} /> : null}
       {success ? <Notice message={success} /> : null}
 
-      <section className="grid gap-3 rounded-[24px] bg-white p-4 shadow-[inset_0_0_0_1px_rgba(24,24,27,0.07),0_12px_30px_rgba(24,24,27,0.05)]">
-        <div className="grid gap-3 min-[1280px]:grid-cols-[minmax(0,1fr)_150px_190px_150px_150px] min-[1280px]:items-end">
-          <label className="operation-filter-field">
-            <span>Tra cứu</span>
-            <input onChange={(event) => setSearch(event.target.value)} placeholder="Mã phiếu, khách hàng, serial..." value={search} />
-          </label>
-          <label className="operation-filter-field">
-            <span>Trạng thái</span>
-            <select onChange={(event) => setStatus(event.target.value)} value={status}>
-              <option value="">Tất cả</option>
-              <option value="PLANNED">Chờ bàn giao</option>
-              <option value="HANDED_OVER">Đang demo</option>
-              <option value="OVERDUE">Quá hạn</option>
-              <option value="RETURNED">Đã thu hồi</option>
-              <option value="CANCELLED">Đã hủy</option>
-            </select>
-          </label>
-          <label className="operation-filter-field">
-            <span>Sau thu hồi</span>
-            <select onChange={(event) => setPreparationStatus(event.target.value)} value={preparationStatus}>
-              <option value="">Tất cả</option>
-              <option value="REQUIRED">Chờ xử lý</option>
-              <option value="COMPLETED">Đã xử lý</option>
-              <option value="NOT_REQUIRED">Không cần xử lý</option>
-            </select>
-          </label>
-          <DateInput label="Từ ngày" onChange={setDateFrom} value={dateFrom} />
-          <DateInput label="Đến ngày" onChange={setDateTo} value={dateTo} />
+      <section className="service-ticket-panel">
+        <div className="service-ticket-panel-toolbar">
+          <label className="service-ticket-search-field"><Search size={17} /><input aria-label="Tìm phiếu demo" onChange={(event) => setSearch(event.target.value)} placeholder="Tìm mã phiếu, khách hàng, thiết bị, serial" value={search} /></label>
+          <label className="service-ticket-state-filter"><span className="sr-only">Trạng thái phiếu</span><select onChange={(event) => setStatus(event.target.value)} value={status}><option value="">Tất cả phiếu</option><option value="PLANNED">Chờ bàn giao</option><option value="HANDED_OVER">Đang demo</option><option value="OVERDUE">Quá hạn</option><option value="RETURNED">Đã thu hồi</option><option value="CANCELLED">Đã hủy</option></select></label>
+          <Button aria-expanded={filtersOpen} className={filterToggleClass(filtersOpen || extraFilterCount > 0)} onClick={() => setFiltersOpen((current) => !current)} type="button" variant="outline"><Filter size={16} />Lọc{extraFilterCount ? <strong>{extraFilterCount}</strong> : null}<ChevronDown className={filtersOpen ? 'rotate-180 transition' : 'transition'} size={16} /></Button>
         </div>
+        {filtersOpen ? <div className="grid gap-3 border-t border-[#e9e5df] pt-3 min-[760px]:grid-cols-3"><label className="operation-filter-field"><span>Sau thu hồi</span><select onChange={(event) => setPreparationStatus(event.target.value)} value={preparationStatus}><option value="">Tất cả</option><option value="REQUIRED">Chờ xử lý</option><option value="COMPLETED">Đã xử lý</option><option value="NOT_REQUIRED">Không cần xử lý</option></select></label><DateInput label="Từ ngày" onChange={setDateFrom} value={dateFrom} /><DateInput label="Đến ngày" onChange={setDateTo} value={dateTo} /></div> : null}
 
         {loansQuery.isLoading ? (
           <div className="grid min-h-[160px] place-items-center text-sm font-semibold text-[#667085]">
@@ -972,27 +927,48 @@ function DemoLoansBoard({ onBack, user }: { onBack: () => void; user: ApiUser })
           </div>
         ) : null}
 
-        {!loansQuery.isLoading ? (
-          <div className="grid gap-2">
-            {loanGroups.map((group) => {
-              const loan = group.loans[0];
-              const assignedToCurrentUser = group.loans.some((item) => item.engineer?.id === user.id || item.assignments?.some((assignment) => assignment.engineer.id === user.id));
-              return (
-              <DemoLoanCard
-                actionLoading={actionMutation.isPending}
-                canCancel={canManage}
-                canUpdate={canManage || assignedToCurrentUser}
-                canReturn={canManage || (role === 'engineer' && assignedToCurrentUser)}
-                key={group.ticketCode}
-                loan={loan}
-                machines={group.loans}
-                onView={() => { setSelectedLoan(loan); setSelectedLoanMachines(group.loans); }}
-                onReturn={() => openReturnDraft(group.loans)}
-                onPrepare={() => actionMutation.mutate({ action: 'prepare', id: loan.id })}
-                onCancelPlanned={() => actionMutation.mutate({ action: 'cancel', ids: group.loans.map((item) => item.id) })}
-              />
-            );})}
-          </div>
+        {!loansQuery.isLoading && loanGroups.length ? (
+          <section className="service-ticket-table-section">
+            <div className="flex items-center justify-between gap-3 pb-2">
+              <h2 className="text-sm font-semibold text-[#292725]">Danh sách phiếu</h2>
+              <span className="text-xs tabular-nums text-[#77716b]">{loanMeta?.total ?? loanGroups.length} phiếu</span>
+            </div>
+            <div className="service-ticket-table-frame">
+              <table className="service-ticket-demo-table w-full border-collapse text-left" style={{ tableLayout: 'fixed' }}>
+                <colgroup>
+                  <col style={{ width: '12%' }} />
+                  <col style={{ width: '25%' }} />
+                  <col style={{ width: '12%' }} />
+                  <col style={{ width: '13%' }} />
+                  <col style={{ width: '11%' }} />
+                  <col style={{ width: '27%' }} />
+                </colgroup>
+                <thead><tr className="border-b border-[#e7e5e2] bg-[#f6f6f5] text-[13px] font-semibold text-[#625f5c]">
+                  <th>Phiếu</th><th>Khách hàng / thiết bị</th><th>Trạng thái</th><th>Kỹ sư</th><th>Ngày ghi nhận</th><th><span className="sr-only">Thao tác</span></th>
+                </tr></thead>
+                <tbody>{loanGroups.map((group) => {
+                  const loan = group.loans[0];
+                  const assignedToCurrentUser = group.loans.some((item) => item.engineer?.id === user.id || item.assignments?.some((assignment) => assignment.engineer.id === user.id));
+                  const engineersInGroup = [...new Map(group.loans.flatMap((item) => item.assignments ?? []).map((assignment) => [assignment.engineer.id, technicalUserName(assignment.engineer)])).values()];
+                  return (
+                    <tr className="border-b border-[#eeece9] last:border-0 hover:bg-[#faf9f8]" key={group.ticketCode}>
+                      <td><button className="block max-w-full truncate text-sm font-semibold text-[#8d1825] hover:underline" onClick={() => { setSelectedLoan(loan); setSelectedLoanMachines(group.loans); }} type="button">{group.ticketCode}</button><span className="mt-1 block text-[13px] text-[#77716b]">Demo / dùng thử</span></td>
+                      <td><div className="truncate text-sm font-medium text-[#292725]">{loan.customer ? demoCustomerLabel(loan.customer) : 'Chưa có khách'}</div><div className="mt-1 truncate text-[13px] text-[#77716b]" title={group.loans.map((item) => demoMachineLabel(item.machine)).join(', ')}>{group.loans.map((item) => demoMachineLabel(item.machine)).join(', ')}</div></td>
+                      <td><div className="flex flex-wrap gap-1.5"><Badge tone={statusTone(loan.status)}>{demoStatusLabel(loan.status)}</Badge>{loan.preparationStatus === 'REQUIRED' ? <Badge tone={loan.returnRequiresRepair ? 'danger' : 'warn'}>{loan.returnRequiresRepair ? 'Chờ sửa chữa' : 'Chờ vệ sinh/đóng gói'}</Badge> : null}</div></td>
+                      <td className="text-sm text-[#403d39]">{engineersInGroup.join(', ') || 'Chưa phân công'}</td>
+                      <td className="text-sm tabular-nums text-[#6b6661]">{formatDate(loan.handedOverAt || loan.plannedHandoverAt)}<span className="mt-1 block text-[13px] text-[#77716b]">Thu hồi trước {formatDate(loan.expectedReturnAt)}</span></td>
+                      <td><div className="flex min-w-[210px] flex-wrap justify-start gap-1.5">
+                        <button className="secondary-button compact" onClick={() => { setSelectedLoan(loan); setSelectedLoanMachines(group.loans); }} type="button">Chi tiết</button>
+                        {canManage && loan.status === 'PLANNED' ? <button className="secondary-button danger compact" disabled={actionMutation.isPending} onClick={() => actionMutation.mutate({ action: 'cancel', ids: group.loans.map((item) => item.id) })} type="button">Hủy lịch</button> : null}
+                        {(canManage || (role === 'engineer' && assignedToCurrentUser)) && ['HANDED_OVER', 'OVERDUE'].includes(loan.status) ? <button className="primary-button compact" disabled={actionMutation.isPending} onClick={() => openReturnDraft(group.loans)} type="button">Ghi nhận thu hồi</button> : null}
+                        {(canManage || assignedToCurrentUser) && loan.status === 'RETURNED' && loan.preparationStatus === 'REQUIRED' ? <button className="primary-button compact" disabled={actionMutation.isPending} onClick={() => actionMutation.mutate({ action: 'prepare', id: loan.id })} type="button">Hoàn tất xử lý</button> : null}
+                      </div></td>
+                    </tr>
+                  );
+                })}</tbody>
+              </table>
+            </div>
+          </section>
         ) : null}
         {loanMeta ? <RegisterTablePager description={`${loanGroups.length} phiếu · ${loans.length} máy trong trang này`} disabled={loansQuery.isFetching} page={loanMeta.page} pageSize={loanMeta.limit} total={loanMeta.total} totalPages={Math.max(1, loanMeta.totalPages)} onPageChange={setPage} /> : null}
       </section>
@@ -1008,16 +984,6 @@ function DemoLoansBoard({ onBack, user }: { onBack: () => void; user: ApiUser })
         />
       ) : null}
       {selectedLoan ? <DemoLoanDetailModal loan={selectedLoan} machines={selectedLoanMachines} onClose={() => { setSelectedLoan(null); setSelectedLoanMachines([]); }} /> : null}
-    </div>
-  );
-}
-
-function DemoMetric({ label, tone, value }: { label: string; tone: 'good' | 'warn' | 'danger'; value: number }) {
-  const toneClass = tone === 'good' ? 'text-[#177245]' : tone === 'danger' ? 'text-[#b5121b]' : 'text-[#9b5a17]';
-  return (
-    <div className="rounded-[20px] bg-white p-4 shadow-[inset_0_0_0_1px_rgba(24,24,27,0.07),0_8px_22px_rgba(24,24,27,0.045)]">
-      <span className="text-sm font-medium text-[#667085]">{label}</span>
-      <strong className={`mt-2 block text-3xl font-semibold ${toneClass}`}>{value}</strong>
     </div>
   );
 }
@@ -1046,7 +1012,7 @@ function DemoLoanCard({
   onView: () => void;
 }) {
   return (
-    <article className="grid gap-3 rounded-[20px] bg-[#fafafa] p-4 shadow-[inset_0_0_0_1px_rgba(24,24,27,0.06)] min-[980px]:grid-cols-[minmax(0,1fr)_220px_180px] min-[980px]:items-center">
+    <article className="service-ticket-record-card grid min-w-0 gap-3 rounded-[14px] border border-[#e5e2de] bg-white p-3.5 min-[980px]:grid-cols-[minmax(0,1fr)_220px_180px] min-[980px]:items-center">
       <div className="grid min-w-0 gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone={statusTone(loan.status)}>{demoStatusLabel(loan.status)}</Badge>
@@ -1056,20 +1022,20 @@ function DemoLoanCard({
         <div className="grid gap-1">
           {machines.map((item) => (
             <div className="flex min-w-0 flex-wrap items-center gap-2" key={item.id}>
-              <h3 className="min-w-0 truncate text-lg font-semibold text-[#202124]">{demoMachineLabel(item.machine)}</h3>
+              <h3 className="min-w-0 truncate text-[15px] font-semibold text-[#202124]">{demoMachineLabel(item.machine)}</h3>
               {item.machine?.demoCategory ? <Badge tone="neutral">{demoMachineCategoryLabel(item.machine.demoCategory)}</Badge> : null}
             </div>
           ))}
           {machines.length > 1 ? <span className="text-xs font-semibold text-[#667085]">{machines.length} thiết bị trong phiếu</span> : null}
         </div>
         {loan.preparationStatus === 'REQUIRED' ? <Badge tone={loan.returnRequiresRepair ? 'danger' : 'warn'}>{loan.returnRequiresRepair ? 'Chờ sửa chữa' : 'Chờ vệ sinh/đóng gói'}</Badge> : null}
-        <div className="flex flex-wrap gap-2 text-sm font-medium text-[#667085]">
+        <div className="flex flex-wrap gap-2 text-[13px] font-medium text-[#667085]">
           <span>{loan.customer ? demoCustomerLabel(loan.customer) : 'Chưa có khách'}</span>
           <span>{loan.handoverAddress || loan.customer?.fullAddress || loan.customer?.address || ''}</span>
         </div>
-        {loan.purpose ? <p className="line-clamp-2 text-sm leading-6 text-[#667085]">{loan.purpose}</p> : null}
+        {loan.purpose ? <p className="line-clamp-2 text-[13px] leading-5 text-[#667085]">{loan.purpose}</p> : null}
       </div>
-      <div className="grid gap-2 text-sm text-[#667085]">
+      <div className="grid gap-1.5 text-[13px] text-[#667085]">
         <span>Bàn giao: <strong className="text-[#202124]">{formatDate(loan.handedOverAt || loan.plannedHandoverAt)}</strong></span>
         <span>Hạn thu hồi: <strong className="text-[#202124]">{formatDate(loan.expectedReturnAt)}</strong></span>
         <span>Giao cho: <strong className="text-[#202124]">{[...new Map(machines.flatMap((item) => item.assignments ?? []).map((assignment) => [assignment.engineer.id, technicalUserName(assignment.engineer)])).values()].join(', ') || 'Chưa phân'}</strong></span>
@@ -1238,16 +1204,6 @@ function DemoReturnModal({
   );
 }
 
-function demoLoanSummary(loans: DemoLoanRow[]) {
-  const countTickets = (matching: DemoLoanRow[]) => new Set(matching.map((loan) => loan.ticketCode || loan.code)).size;
-  return {
-    active: countTickets(loans.filter((loan) => loan.status === 'HANDED_OVER')),
-    overdue: countTickets(loans.filter((loan) => loan.status === 'OVERDUE')),
-    dueSoon: countTickets(loans.filter(demoIsDueSoon)),
-    preparationRequired: countTickets(loans.filter((loan) => loan.preparationStatus === 'REQUIRED')),
-  };
-}
-
 function demoIsDueSoon(loan: DemoLoanRow) {
   if (loan.status !== 'HANDED_OVER') return false;
   const dueTime = new Date(loan.expectedReturnAt).getTime();
@@ -1383,8 +1339,6 @@ function DeviceServiceBoard({ onBack, user }: { onBack: () => void; user: ApiUse
 
   const tickets = ticketsQuery.data?.data ?? [];
   const ticketMeta = ticketsQuery.data?.meta;
-  const activeCount = tickets.filter((ticket) => ticket.status === 'RECEIVED').length;
-  const returnedCount = tickets.filter((ticket) => ticket.status === 'RETURNED').length;
   const customers = optionsQuery.data?.customers ?? [];
   const machines = optionsQuery.data?.machines ?? [];
   const engineers = optionsQuery.data?.engineers ?? [];
@@ -1416,13 +1370,10 @@ function DeviceServiceBoard({ onBack, user }: { onBack: () => void; user: ApiUse
 
   return (
     <div className="grid gap-4">
-      <div className="grid gap-4 min-[980px]:grid-cols-[minmax(0,1fr)_auto] min-[980px]:items-end">
-        <div className="grid gap-3">
-          <button className="secondary-button mt-5 w-fit" onClick={onBack} type="button">
-            <ArrowLeft size={16} />
-            Quay lại loại phiếu
-          </button>
-          <PageTitle eyebrow="Phiếu kỹ thuật" title="Nhận / trả thiết bị" />
+      <div className="service-ticket-page-heading">
+        <div className="service-ticket-page-title">
+          <button aria-label="Quay lại chọn loại phiếu" className="service-ticket-back" onClick={onBack} type="button"><ArrowLeft size={17} /></button>
+          <h1>Phiếu nhận / trả thiết bị</h1>
         </div>
         <div className="flex flex-wrap gap-2 min-[980px]:justify-end">
           <button className="primary-button" onClick={() => setReceiveOpen((value) => !value)} type="button">
@@ -1436,17 +1387,11 @@ function DeviceServiceBoard({ onBack, user }: { onBack: () => void; user: ApiUse
         </div>
       </div>
 
-      <section className="grid gap-3 sm:grid-cols-3">
-        <DemoMetric label="Đang ở phòng kỹ thuật" tone="warn" value={activeCount} />
-        <DemoMetric label="Đã trả thiết bị" tone="good" value={returnedCount} />
-        <DemoMetric label="Tổng phiếu" tone="good" value={ticketMeta?.total ?? 0} />
-      </section>
-
       {createMutation.error instanceof Error ? <Notice message={createMutation.error.message} /> : null}
       {returnMutation.error instanceof Error ? <Notice message={returnMutation.error.message} /> : null}
 
       {receiveOpen ? (
-        <section className="grid gap-4 rounded-[24px] border border-[#dbe6f3] bg-[#fbfdff] p-4 shadow-[0_12px_30px_rgba(15,23,42,0.04)]">
+        <Card className="grid gap-4 rounded-xl p-4 shadow-none">
           <h2 className="text-xl font-semibold text-[#202124]">Phiếu nhận thiết bị</h2>
           <div className="grid gap-4 md:grid-cols-2">
             <DateInput label="Ngày nhận" onChange={(value) => setReceiveForm((current) => ({ ...current, receivedAt: value }))} value={receiveForm.receivedAt} />
@@ -1505,39 +1450,49 @@ function DeviceServiceBoard({ onBack, user }: { onBack: () => void; user: ApiUse
               Lưu phiếu nhận
             </button>
           </div>
-        </section>
+        </Card>
       ) : null}
 
-      <section className="grid gap-3 rounded-[24px] bg-white p-4 shadow-[inset_0_0_0_1px_rgba(24,24,27,0.07),0_12px_30px_rgba(24,24,27,0.05)]">
-        <div className="grid gap-3 min-[860px]:grid-cols-[minmax(0,1fr)_180px]">
-          <label className="operation-filter-field">
-            <span>Tra cứu</span>
-            <input onChange={(event) => setSearch(event.target.value)} placeholder="Mã phiếu, khách hàng, serial..." value={search} />
-          </label>
-          <label className="operation-filter-field">
-            <span>Trạng thái</span>
-            <select onChange={(event) => setStatus(event.target.value)} value={status}>
-              <option value="">Tất cả</option>
-              <option value="RECEIVED">Đang ở kỹ thuật</option>
-              <option value="RETURNED">Đã trả</option>
-            </select>
-          </label>
+      <section className="service-ticket-panel">
+        <div className="service-ticket-panel-toolbar">
+          <label className="service-ticket-search-field"><Search size={17} /><input aria-label="Tìm phiếu nhận trả" onChange={(event) => setSearch(event.target.value)} placeholder="Tìm mã phiếu, khách hàng, thiết bị, serial" value={search} /></label>
+          <label className="service-ticket-state-filter"><span className="sr-only">Trạng thái phiếu</span><select onChange={(event) => setStatus(event.target.value)} value={status}><option value="">Tất cả phiếu</option><option value="RECEIVED">Đang ở kỹ thuật</option><option value="RETURNED">Đã trả</option></select></label>
         </div>
         {ticketsQuery.isLoading ? <div className="py-12 text-center text-sm font-semibold text-[#667085]">Đang tải phiếu</div> : null}
-        {!ticketsQuery.isLoading && !tickets.length ? <div className="py-12 text-center text-sm font-semibold text-[#667085]">Chưa có phiếu nhận/trả thiết bị.</div> : null}
-        <div className="grid gap-2">
-          {tickets.map((ticket) => (
-            <DeviceServiceCard
-              key={ticket.id}
-              isAdmin={isAdmin}
-              loading={returnMutation.isPending || deleteMutation.isPending}
-              onDelete={() => setDeleteTarget(ticket)}
-              onView={() => setSelectedDeviceTicket(ticket)}
-              onReturn={() => setReturnForm(emptyDeviceReturnForm(ticket))}
-              ticket={ticket}
-            />
-          ))}
-        </div>
+        {!ticketsQuery.isLoading && !tickets.length ? <div className="grid min-h-36 place-items-center text-center text-sm text-[#666]">Chưa có phiếu nhận/trả thiết bị.</div> : null}
+        {!ticketsQuery.isLoading && tickets.length ? (
+          <section className="service-ticket-table-section">
+            <div className="flex items-center justify-between gap-3 pb-2">
+              <h2 className="text-sm font-semibold text-[#292725]">Danh sách phiếu</h2>
+              <span className="text-xs tabular-nums text-[#77716b]">{ticketMeta?.total ?? tickets.length} phiếu</span>
+            </div>
+            <div className="service-ticket-table-frame">
+              <table className="w-full min-w-[960px] border-collapse text-left">
+                <thead><tr className="border-b border-[#e7e5e2] bg-[#f6f6f5] text-[13px] font-semibold text-[#625f5c]">
+                  <th>Phiếu</th><th>Khách hàng / thiết bị</th><th>Trạng thái</th><th>Kỹ sư</th><th>Ngày ghi nhận</th><th><span className="sr-only">Thao tác</span></th>
+                </tr></thead>
+                <tbody>{tickets.map((ticket) => {
+                  const usedParts = ticket.usedParts ?? [];
+                  const partsTotal = usedParts.reduce((sum, part) => sum + Number(part.totalPrice ?? Number(part.quantity || 0) * Number(part.unitPrice || 0)), 0);
+                  return (
+                    <tr className="border-b border-[#eeece9] last:border-0 hover:bg-[#faf9f8]" key={ticket.id}>
+                      <td><button className="block max-w-full truncate text-sm font-semibold text-[#8d1825] hover:underline" onClick={() => setSelectedDeviceTicket(ticket)} type="button">{ticket.receiveCode}</button><span className="mt-1 block text-[13px] text-[#77716b]">{ticket.returnCode || 'Nhận / trả thiết bị'}</span></td>
+                      <td><div className="truncate text-sm font-medium text-[#292725]">{ticket.customer ? demoCustomerLabel(ticket.customer) : ticket.usingDepartment || 'Chưa có khách hàng'}</div><div className="mt-1 truncate text-[13px] text-[#77716b]">{[ticket.deviceName || ticket.machine?.name || ticket.machine?.modelName, ticket.modelName, ticket.serialNumber ? `S/N ${ticket.serialNumber}` : ''].filter(Boolean).join(' · ') || 'Chưa ghi nhận thiết bị'}</div></td>
+                      <td><div className="flex flex-wrap gap-1.5"><Badge tone={ticket.status === 'RETURNED' ? 'good' : 'warn'}>{deviceStatusLabel(ticket.status)}</Badge>{usedParts.length ? <Badge tone="neutral">{usedParts.length} phụ tùng · {formatMoney(partsTotal)}</Badge> : null}</div></td>
+                      <td className="text-sm text-[#403d39]">{ticket.engineer ? technicalUserName(ticket.engineer) : 'Chưa phân công'}</td>
+                      <td className="whitespace-nowrap text-sm tabular-nums text-[#6b6661]">{formatDate(ticket.receivedAt)}<span className="mt-1 block text-[13px] text-[#77716b]">{ticket.returnedAt ? `Trả ${formatDate(ticket.returnedAt)}` : 'Chưa trả'}</span></td>
+                      <td><div className="flex min-w-[210px] flex-wrap justify-end gap-1.5">
+                        <button className="secondary-button compact" onClick={() => setSelectedDeviceTicket(ticket)} type="button">Chi tiết</button>
+                        {isAdmin && ticket.status === 'RECEIVED' ? <button aria-label={`Xóa phiếu ${ticket.receiveCode}`} className="secondary-button danger compact" disabled={returnMutation.isPending || deleteMutation.isPending} onClick={() => setDeleteTarget(ticket)} type="button"><Trash2 size={14} /></button> : null}
+                        <button className={ticket.status === 'RECEIVED' ? 'primary-button compact' : 'secondary-button compact'} disabled={returnMutation.isPending} onClick={() => setReturnForm(emptyDeviceReturnForm(ticket))} type="button">{ticket.status === 'RECEIVED' ? 'Trả thiết bị' : 'Sửa chi tiết'}</button>
+                      </div></td>
+                    </tr>
+                  );
+                })}</tbody>
+              </table>
+            </div>
+          </section>
+        ) : null}
         {ticketMeta ? <RegisterTablePager disabled={ticketsQuery.isFetching} page={ticketMeta.page} pageSize={ticketMeta.limit} total={ticketMeta.total} totalPages={Math.max(1, ticketMeta.totalPages)} onPageChange={setPage} /> : null}
       </section>
 
@@ -1589,7 +1544,6 @@ function OperationsBoard({
   const [productIndustryId, setProductIndustryId] = useState('');
   const [engineerId, setEngineerId] = useState('');
   const [queue, setQueue] = useState<QueueKey>('all');
-  const [groupBy, setGroupBy] = useState<GroupByKey>('date');
   const [query, setQuery] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
@@ -1664,87 +1618,57 @@ function OperationsBoard({
 
   const counts = useMemo(() => buildQueueCounts(dateFilteredItems), [dateFilteredItems]);
   const visibleItems = useMemo(() => filterByQueue(dateFilteredItems, queue).sort(compareBoardItemsByDateDesc), [dateFilteredItems, queue]);
-  const groupedItems = useMemo(() => groupItems(visibleItems, groupBy), [groupBy, visibleItems]);
-  const activeFilterCount = [productIndustryId, engineerId, dateFrom, dateTo, groupBy !== 'date' ? groupBy : ''].filter(Boolean).length;
+  const activeFilterCount = [productIndustryId, engineerId, dateFrom, dateTo].filter(Boolean).length;
   const selectedEngineer = engineers.find((engineer) => engineer.id === engineerId);
 
   return (
-    <PageFrame>
-      <div className="grid gap-4 min-[900px]:flex min-[900px]:items-start min-[900px]:justify-between">
-        <div className="grid gap-3">
-          {onBack ? (
-            <button className="secondary-button w-fit" onClick={onBack} type="button">
-              <ArrowLeft size={16} />
-              Chọn loại phiếu
-            </button>
-          ) : null}
-          <PageTitle eyebrow="Hồ sơ phiếu" title={title} />
+    <PageFrame className="service-ticket-workspace">
+      <div className="service-ticket-page-heading">
+        <div className="service-ticket-page-title">
+          {onBack ? <button aria-label="Quay lại chọn loại phiếu" className="service-ticket-back" onClick={onBack} type="button"><ArrowLeft size={17} /></button> : null}
+          <h1>Phiếu {title.toLocaleLowerCase('vi')}</h1>
         </div>
         <div className="operation-board-actions">
-          <CreateTicketButton kind={kind} />
           {role !== 'engineer' ? (
-            <Link className="secondary-button" to={reportHref}>
+            <Link className="service-ticket-report-link" to={reportHref}>
               <BarChart3 size={16} />
-              Xem báo cáo
+              Báo cáo
             </Link>
           ) : null}
-          <button className="secondary-button" disabled={loading} onClick={() => void boardQuery.refetch()} type="button">
+          <button aria-label="Làm mới danh sách" className="service-ticket-refresh" disabled={loading} onClick={() => void boardQuery.refetch()} title="Làm mới danh sách" type="button">
             {loading ? <Loader2 className="spin-icon" size={16} /> : <RefreshCw size={16} />}
-            Làm mới
           </button>
         </div>
       </div>
 
-      <section className="relative overflow-visible rounded-[28px] border border-[#e4e4e7] bg-[#fafafa] p-4 shadow-[0_18px_46px_rgba(24,24,27,0.07)]">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_6%_0%,rgba(14,165,233,0.07),transparent_30%),linear-gradient(135deg,rgba(255,255,255,0.72),rgba(248,250,252,0.86))]" />
-        <div className="relative grid gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex min-w-0 flex-1 flex-wrap gap-2">
-              {queues.map((item) => (
-                <button className={queueChipClass(queue === item.key)} key={item.key} onClick={() => setQueue(item.key)} type="button">
-                  <span>{item.label}</span>
-                  <strong>{counts[item.key]}</strong>
-                </button>
-              ))}
-            </div>
-            <button className={filterToggleClass(filtersOpen || activeFilterCount > 0)} onClick={() => setFiltersOpen((current) => !current)} type="button">
-              <Filter size={16} />
-              Bộ lọc
-              {activeFilterCount > 0 ? <strong>{activeFilterCount}</strong> : null}
-              <ChevronDown className={filtersOpen ? 'rotate-180 transition' : 'transition'} size={16} />
-            </button>
-          </div>
+      <section className="service-ticket-panel">
+        <div className="service-ticket-panel-toolbar">
+          <label className="service-ticket-search-field">
+            <Search size={17} />
+            <Input
+              aria-label="Tìm phiếu"
+              className="h-10 min-w-0 flex-1 border-0 bg-transparent px-0 text-sm shadow-none focus-visible:ring-0"
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Tìm mã phiếu, khách hàng, model, serial"
+              value={query}
+            />
+            {query ? <button aria-label="Xóa nội dung tìm kiếm" className="p-1 text-[#77716b] hover:text-[#242424]" onClick={() => setQuery('')} type="button"><X size={15} /></button> : null}
+          </label>
+          <label className="service-ticket-state-filter">
+            <span className="sr-only">Trạng thái phiếu</span>
+            <select onChange={(event) => setQueue(event.target.value as QueueKey)} value={queue}>
+              {queues.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}
+            </select>
+          </label>
+          <Button aria-expanded={filtersOpen} className={filterToggleClass(filtersOpen || activeFilterCount > 0)} onClick={() => setFiltersOpen((current) => !current)} type="button" variant="outline">
+            <Filter size={16} />Lọc{activeFilterCount > 0 ? <strong>{activeFilterCount}</strong> : null}<ChevronDown className={filtersOpen ? 'rotate-180 transition' : 'transition'} size={16} />
+          </Button>
+        </div>
 
-          <div className="grid gap-3 min-[980px]:grid-cols-[minmax(280px,1fr)_auto] min-[980px]:items-center">
-            <label className="grid min-w-0 gap-1.5">
-              <span className="text-xs font-bold text-[#7a6367]">Tra cứu</span>
-              <div className="flex min-h-12 items-center gap-3 rounded-[20px] border border-[#e4e4e7] bg-white px-4 text-[#667985] shadow-[0_12px_28px_rgba(24,24,27,0.06)] focus-within:border-[#18181b] focus-within:shadow-[0_0_0_4px_rgba(24,24,27,0.12)]">
-                <Search size={17} />
-                <input
-                  className="min-w-0 flex-1 border-0 bg-transparent text-sm font-semibold text-[#1f1f1f] outline-none placeholder:text-[#9b8a8d]"
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Mã phiếu, khách hàng, model, serial..."
-                  value={query}
-                />
-                {query ? (
-                  <button className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#667985] hover:bg-[#f4f4f5] hover:text-[#18181b]" onClick={() => setQuery('')} type="button" aria-label="Xóa tìm kiếm">
-                    <X size={15} />
-                  </button>
-                ) : null}
-              </div>
-            </label>
-
-            <div className="flex flex-wrap gap-2 text-xs font-bold text-[#667985]">
-              <FilterSummary label="Nhóm" value={groupOptions.find((option) => option.value === groupBy)?.label || 'Theo ngày'} />
-              {selectedEngineer ? <FilterSummary label="Kỹ sư" value={technicalUserName(selectedEngineer)} /> : null}
-              {productIndustryId ? <FilterSummary label="Ngành hàng" value="Đang lọc" /> : null}
-              {dateFrom ? <FilterSummary label="Từ ngày" value={formatDate(dateFrom)} /> : null}
-              {dateTo ? <FilterSummary label="Đến ngày" value={formatDate(dateTo)} /> : null}
-            </div>
-          </div>
+        {activeFilterCount > 0 ? <div className="flex flex-wrap gap-1.5 text-xs">{selectedEngineer ? <FilterSummary label="Kỹ sư" value={technicalUserName(selectedEngineer)} /> : null}{productIndustryId ? <FilterSummary label="Ngành hàng" value="Đang lọc" /> : null}{dateFrom ? <FilterSummary label="Từ ngày" value={formatDate(dateFrom)} /> : null}{dateTo ? <FilterSummary label="Đến ngày" value={formatDate(dateTo)} /> : null}</div> : null}
 
           {filtersOpen ? (
-            <div className="grid gap-3 rounded-[24px] border border-[#e4e4e7] bg-white/86 p-3 shadow-[0_10px_28px_rgba(24,24,27,0.06)] min-[980px]:grid-cols-[minmax(190px,1fr)_minmax(190px,1fr)_minmax(150px,0.8fr)_minmax(150px,0.8fr)_160px_auto] min-[980px]:items-end">
+            <div className="grid gap-3 border-t border-[#e9e5df] pt-3 min-[980px]:grid-cols-[minmax(190px,1fr)_minmax(190px,1fr)_minmax(150px,0.8fr)_minmax(150px,0.8fr)_auto] min-[980px]:items-end">
               <ProductIndustryFilter onChange={setProductIndustryId} value={productIndustryId} />
               <label className="operation-filter-field">
                 <span>Kỹ sư</span>
@@ -1759,25 +1683,14 @@ function OperationsBoard({
               </label>
               <DateInput className="operation-filter-field" label="Từ ngày" onChange={setDateFrom} value={dateFrom} />
               <DateInput className="operation-filter-field" label="Đến ngày" onChange={setDateTo} value={dateTo} />
-              <label className="operation-filter-field">
-                <span>Nhóm theo</span>
-                <select onChange={(event) => setGroupBy(event.target.value as GroupByKey)} value={groupBy}>
-                  {groupOptions.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
               <button
-                className="secondary-button min-h-[42px] rounded-2xl"
+                className="secondary-button min-h-[42px] rounded-md"
                 disabled={!activeFilterCount && !query}
                 onClick={() => {
                   setProductIndustryId('');
                   setEngineerId('');
                   setDateFrom('');
                   setDateTo('');
-                  setGroupBy('date');
                   setQuery('');
                 }}
                 type="button"
@@ -1787,17 +1700,14 @@ function OperationsBoard({
               </button>
             </div>
           ) : null}
-        </div>
-      </section>
+        {error ? <Notice message={error} /> : null}
 
-      {error ? <Notice message={error} /> : null}
-
-      <section className="overflow-hidden rounded-[28px] border border-[#e4e4e7] bg-white shadow-[0_18px_46px_rgba(24,24,27,0.06)]">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#f4e2e4] bg-[#fafafa] px-4 py-3">
+      <section className="service-ticket-table-section">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
           <div>
-            <h2 className="text-base font-semibold text-[#1f1f1f]">{queues.find((item) => item.key === queue)?.label}</h2>
-            <p className="mt-1 text-sm text-[#666666]">{loading ? 'Đang tải' : `${boardQuery.data?.meta?.total ?? visibleItems.length} phiếu · Trang ${boardQuery.data?.meta?.page ?? page}/${Math.max(1, boardQuery.data?.meta?.totalPages ?? 1)}`}</p>
+            <h2 className="text-sm font-semibold text-[#292725]">{queues.find((item) => item.key === queue)?.label}</h2>
           </div>
+          <span className="text-xs tabular-nums text-[#77716b]">{loading ? 'Đang tải…' : `${boardQuery.data?.meta?.total ?? visibleItems.length} phiếu`}</span>
         </div>
 
         {loading ? (
@@ -1808,104 +1718,64 @@ function OperationsBoard({
         ) : null}
 
         {!loading && visibleItems.length === 0 ? (
-          <div className="grid min-h-[260px] place-items-center gap-2 p-8 text-center text-[#666666]">
-            <ClipboardCheck size={26} />
-            <strong className="text-[#1f1f1f]">Không có phiếu phù hợp</strong>
+          <div className="grid min-h-36 place-items-center border-b border-[#e9e5df] px-4 py-8 text-center text-sm text-[#666]">
+            <span>Không có phiếu phù hợp với bộ lọc.</span>
           </div>
         ) : null}
 
-        {!loading ? (
-          <div className="grid">
-            {groupedItems.map((group) => (
-              <section className="border-b border-[#eeeeee] last:border-b-0" key={group.key}>
-                <div className="flex items-center justify-between bg-[#fafafa] px-4 py-2.5">
-                  <strong className="text-sm text-[#1f1f1f]">{group.label}</strong>
-                  <span className="rounded-full bg-white px-2.5 py-1 text-xs font-bold text-[#667985]">{group.items.length} phiếu</span>
-                </div>
-                <div className="grid gap-2 bg-[#ffffff] p-2.5">
-                  {group.items.map((item) => (
-                    <TicketCard item={item} key={`${item.kind}-${item.id}`} onView={setSelectedItem} />
-                  ))}
-                </div>
-              </section>
-            ))}
+        {!loading && visibleItems.length > 0 ? (
+          <div className="service-ticket-table-frame">
+            <table className="w-full min-w-[960px] border-collapse text-left">
+              <thead>
+                <tr className="border-b border-[#e7e5e2] bg-[#f6f6f5] text-[13px] font-semibold text-[#625f5c]">
+                  <th className="px-3 py-2.5">Phiếu</th>
+                  <th className="px-3 py-2.5">Khách hàng / thiết bị</th>
+                  <th className="px-3 py-2.5">Trạng thái</th>
+                  <th className="px-3 py-2.5">Kỹ sư</th>
+                  <th className="px-3 py-2.5">Ngày ghi nhận</th>
+                  <th className="px-3 py-2.5"><span className="sr-only">Thao tác</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleItems.map((item) => (
+                  <tr className={`border-b border-[#eeece9] transition-colors hover:bg-[#faf9f8] ${urgencyRank(item) >= 70 ? 'bg-[#fffafa]' : ''}`} key={`${item.kind}-${item.id}`}>
+                    <td className="max-w-[300px] px-4 py-4 align-middle">
+                      <button className="block max-w-full truncate text-sm font-semibold text-[#8d1825] hover:underline" onClick={() => setSelectedItem(item)} type="button">{item.code}</button>
+                      <div className="mt-1 truncate text-[13px] text-[#77716b]">{item.title}</div>
+                    </td>
+                    <td className="max-w-[420px] px-4 py-4 align-middle">
+                      <div className="truncate text-sm font-medium text-[#292725]">{customerText(item)}</div>
+                      <div className="mt-1 truncate text-[13px] text-[#77716b]">{machineText(item)}</div>
+                    </td>
+                    <td className="px-4 py-4 align-middle">
+                      <div className="flex flex-wrap gap-1.5">
+                        <Badge className="whitespace-nowrap" tone={statusTone(item.status)}>{displayLabel(item.status)}</Badge>
+                        {item.reviewStatus && item.reviewStatus !== 'NOT_REQUIRED' ? <Badge className="whitespace-nowrap" tone={reviewTone(item.reviewStatus)}>{reviewLabel(item.reviewStatus)}</Badge> : null}
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-4 text-sm text-[#403d39]">{item.engineer ? technicalUserName(item.engineer) : <span className="text-[#8d1825]">Chưa phân công</span>}</td>
+                    <td className="whitespace-nowrap px-4 py-4 text-sm tabular-nums text-[#6b6661]">{item.date ? formatDate(item.date) : '—'}</td>
+                    <td className="px-4 py-4 text-right"><Link aria-label={`Mở phiếu ${item.code}`} className="service-ticket-row-action" to={editHref(item)}><ArrowRight size={16} /></Link></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         ) : null}
       </section>
 
       {boardQuery.data?.meta ? <RegisterTablePager disabled={boardQuery.isFetching} page={boardQuery.data.meta.page} pageSize={boardQuery.data.meta.limit} total={boardQuery.data.meta.total} totalPages={Math.max(1, boardQuery.data.meta.totalPages)} onPageChange={setPage} /> : null}
-
+      </section>
       {selectedItem ? <TicketPreviewModal item={selectedItem} onClose={() => setSelectedItem(null)} /> : null}
     </PageFrame>
   );
 }
 
-function CreateTicketButton({ kind }: { kind: BoardKind }) {
-  const ticket = createTicketLink(kind);
-
-  return (
-    <Link className="primary-button" to={ticket.to}>
-      <Plus size={16} />
-      {ticket.label}
-    </Link>
-  );
-}
-
 function FilterSummary({ label, value }: { label: string; value: string }) {
   return (
-    <span className="inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full border border-[#e4e4e7] bg-white/82 px-3 text-[#667985] shadow-[0_6px_14px_rgba(24,24,27,0.04)]">
-      <span className="text-[#9b7479]">{label}</span>
-      <strong className="max-w-[220px] truncate text-[#333333]">{value}</strong>
+    <span className="inline-flex items-center gap-1.5 border-l border-[#d5d0ca] pl-2.5 text-[#6b6661]">
+      <span>{label}:</span><strong className="max-w-[220px] truncate text-[#333]">{value}</strong>
     </span>
-  );
-}
-
-function TicketCard({ item, onView }: { item: BoardItem; onView: (item: BoardItem) => void }) {
-  return (
-    <article
-      className={`${ticketCardClass(item)} cursor-pointer focus:outline-none focus-visible:shadow-[0_0_0_3px_rgba(24,24,27,0.14)]`}
-      onClick={() => onView(item)}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          onView(item);
-        }
-      }}
-      tabIndex={0}
-    >
-      <div className={kindIconClass(item.kind)}>{kindIcon(item.kind)}</div>
-      <div className="grid min-w-0 gap-1.5">
-        <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#666666]">
-          <Badge tone={item.kind === 'installation' ? 'good' : 'neutral'}>{kindLabel(item.kind)}</Badge>
-          <span>{item.code}</span>
-          {item.date ? <span>{formatDate(item.date)}</span> : null}
-          {item.productIndustry ? <span>{item.productIndustry}</span> : null}
-        </div>
-        <h3 className="text-[16px] font-semibold leading-snug text-[#1f1f1f]">{item.title}</h3>
-        <div className="flex flex-wrap gap-1.5">
-          {alertBadges(item).map((badge) => (
-            <Badge key={badge.label} tone={badge.tone}>{badge.label}</Badge>
-          ))}
-        </div>
-        <div className="flex flex-wrap gap-2 text-[13px] leading-5 text-[#666666]">
-          <span><strong className="text-[#475569]">Khách hàng:</strong> {customerText(item)}</span>
-          {item.address ? <span className="basis-full truncate"><strong className="text-[#475569]">Địa chỉ:</strong> {item.address}</span> : null}
-          <span>{machineText(item)}</span>
-          {item.warrantyEndDate ? <WarrantyBadge value={item.warrantyEndDate} /> : null}
-          {item.secondary ? <span>{item.secondary}</span> : null}
-        </div>
-      </div>
-      <div className="grid justify-items-start gap-2">
-        <Badge tone={statusTone(item.status)}>{displayLabel(item.status)}</Badge>
-        {item.reviewStatus && item.reviewStatus !== 'NOT_REQUIRED' ? <Badge tone={reviewTone(item.reviewStatus)}>{reviewLabel(item.reviewStatus)}</Badge> : null}
-        <span className="text-[13px] font-semibold text-[#333333]">{item.engineer ? technicalUserName(item.engineer) : 'Chưa phân kỹ sư'}</span>
-      </div>
-      <div className="grid gap-2" onClick={(event) => event.stopPropagation()}>
-        <Link className="primary-button justify-center rounded-2xl" to={editHref(item)}>
-          Cập nhật
-        </Link>
-      </div>
-    </article>
   );
 }
 
@@ -1919,7 +1789,7 @@ function TicketPreviewModal({ item, onClose }: { item: BoardItem; onClose: () =>
         role="dialog"
       >
         <div className="relative overflow-hidden border-b border-[#f4e2e4] bg-[#f4f4f5] p-5">
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_0%_0%,rgba(14,165,233,0.10),transparent_32%),linear-gradient(135deg,rgba(255,255,255,0.88),rgba(239,246,255,0.82))]" />
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_0%_0%,rgba(141,24,37,0.07),transparent_32%),linear-gradient(135deg,rgba(255,255,255,0.92),rgba(248,236,236,0.52))]" />
           <div className="relative flex items-start justify-between gap-4">
             <div className="grid min-w-0 gap-3">
               <div className="flex flex-wrap items-center gap-2">
@@ -2000,13 +1870,6 @@ function PreviewField({ label, value }: { label: string; value: string }) {
       <strong className="min-w-0 break-words text-sm font-bold leading-5 text-[#2b2526]">{value || '-'}</strong>
     </div>
   );
-}
-
-function ticketCardClass(item: BoardItem) {
-  const base = 'grid gap-3 rounded-[22px] border px-4 py-4 shadow-[0_8px_24px_rgba(24,24,27,0.045)] transition hover:-translate-y-px hover:shadow-[0_16px_34px_rgba(24,24,27,0.08)] min-[960px]:grid-cols-[42px_minmax(0,1fr)_220px_118px] min-[960px]:items-center';
-  if (urgencyRank(item) >= 70) return `${base} border-[#e4e4e7] bg-[#fafafa]`;
-  if (urgencyRank(item) >= 30) return `${base} border-[#efd8a8] bg-[#fffdf8]`;
-  return `${base} border-[#e4e4e7] bg-white`;
 }
 
 function ProductIndustryFilter({ onChange, value }: { onChange: (value: string) => void; value: string }) {
@@ -2117,49 +1980,6 @@ function filterByDateRange(items: BoardItem[], dateFrom: string, dateTo: string)
   });
 }
 
-function groupItems(items: BoardItem[], groupBy: GroupByKey) {
-  const groups = new Map<string, BoardItem[]>();
-  items.forEach((item) => {
-    const key = groupKey(item, groupBy);
-    groups.set(key, [...(groups.get(key) ?? []), item]);
-  });
-
-  return Array.from(groups.entries())
-    .sort(([left], [right]) => compareGroupKeys(left, right, groupBy))
-    .map(([key, groupItems]) => ({
-      key,
-      label: groupLabel(key, groupBy),
-      items: groupItems.sort(compareBoardItemsByDateDesc),
-    }));
-}
-
-function groupKey(item: BoardItem, groupBy: GroupByKey) {
-  if (groupBy === 'date') return item.date ? safeDateKey(item.date) : '__missing__';
-  if (groupBy === 'engineer') return item.engineer ? technicalUserName(item.engineer) : '__missing__';
-  if (groupBy === 'industry') return item.productIndustry || '__missing__';
-  return customerText(item) === 'Chưa có khách hàng' ? '__missing__' : customerText(item);
-}
-
-function groupLabel(key: string, groupBy: GroupByKey) {
-  if (key !== '__missing__') return groupBy === 'date' ? formatDate(key) : key;
-  if (groupBy === 'date') return 'Chưa có ngày hẹn';
-  if (groupBy === 'engineer') return 'Chưa phân kỹ sư';
-  if (groupBy === 'industry') return 'Chưa phân ngành hàng';
-  return 'Chưa có khách hàng';
-}
-
-function compareGroupKeys(left: string, right: string, groupBy: GroupByKey) {
-  if (left === '__missing__') return 1;
-  if (right === '__missing__') return -1;
-  return groupBy === 'date' ? right.localeCompare(left) : left.localeCompare(right, 'vi');
-}
-
-function safeDateKey(value: string) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '__missing__';
-  return date.toISOString().slice(0, 10);
-}
-
 function compareItemDateDesc(left: BoardItem, right: BoardItem) {
   const leftTime = left.date ? new Date(left.date).getTime() : 0;
   const rightTime = right.date ? new Date(right.date).getTime() : 0;
@@ -2254,27 +2074,12 @@ function technicalWorkHref(row: TechnicalReportRow) {
   return `/application-support?${supportParams.toString()}`;
 }
 
-function createTicketLink(kind: BoardKind) {
-  if (kind === 'installations') return { label: 'Tạo phiếu lắp đặt', to: '/installations/create?returnTo=/service-tickets' };
-  if (kind === 'maintenance') return { label: 'Tạo phiếu bảo trì', to: '/service-tickets/create?kind=maintenance&returnTo=/service-tickets' };
-  return { label: 'Tạo phiếu sửa chữa', to: '/service-tickets/create?kind=repair&returnTo=/service-tickets' };
-}
-
-function queueChipClass(active: boolean) {
-  return [
-    'inline-flex min-h-10 items-center gap-2 rounded-full border px-3.5 text-sm font-bold transition hover:-translate-y-px hover:border-[#18181b]/35 hover:bg-white',
-    active
-      ? 'border-[#18181b] bg-white text-[#18181b] shadow-[0_10px_24px_rgba(24,24,27,0.10)]'
-      : 'border-[#e4e4e7] bg-white/64 text-[#667985]',
-  ].join(' ');
-}
-
 function filterToggleClass(active: boolean) {
   return [
-    'inline-flex min-h-10 items-center gap-2 rounded-full border px-3.5 text-sm font-bold transition hover:-translate-y-px',
+    'inline-flex min-h-9 items-center gap-2 rounded-md border px-3 text-sm font-medium transition-colors',
     active
-      ? 'border-[#18181b] bg-white text-[#18181b] shadow-[0_10px_24px_rgba(24,24,27,0.10)]'
-      : 'border-[#e4e4e7] bg-white/70 text-[#667985] hover:border-[#18181b]/35 hover:bg-white',
+      ? 'border-[#d4b2b6] bg-[#fbf3f4] text-[#791923]'
+      : 'border-[#dedbd6] bg-white text-muted-foreground hover:border-[#b4545c]',
   ].join(' ');
 }
 
@@ -2378,9 +2183,9 @@ function paramsForScope(baseParams: string, scope: BoardKind, engineerId: string
   return params.toString();
 }
 
-const deviceLabelClass = 'grid min-w-0 gap-2 text-sm font-semibold text-[#334155]';
-const deviceFieldClass = 'min-h-12 rounded-2xl border border-[#cbd5e1] bg-white px-3 text-sm font-semibold text-[#172033] outline-none focus:border-[#18181b] focus:shadow-[0_0_0_4px_rgba(24,24,27,0.10)]';
-const deviceTextareaClass = 'min-h-[112px] rounded-2xl border border-[#cbd5e1] bg-white px-3 py-2.5 text-sm font-semibold leading-6 text-[#172033] outline-none focus:border-[#18181b] focus:shadow-[0_0_0_4px_rgba(24,24,27,0.10)]';
+const deviceLabelClass = workLabelClass;
+const deviceFieldClass = workFieldClass;
+const deviceTextareaClass = workTextareaClass;
 
 function DeviceInput({ label, onChange, value, wide }: { label: string; onChange: (value: string) => void; value: string; wide?: boolean }) {
   return (
@@ -2404,19 +2209,19 @@ function DeviceServiceCard({ isAdmin, loading, onDelete, onReturn, onView, ticke
   const usedParts = ticket.usedParts ?? [];
   const partsTotal = usedParts.reduce((sum, part) => sum + Number(part.totalPrice ?? Number(part.quantity || 0) * Number(part.unitPrice || 0)), 0);
   return (
-    <article className="grid gap-3 rounded-[20px] bg-[#fafafa] p-4 shadow-[inset_0_0_0_1px_rgba(24,24,27,0.06)] min-[980px]:grid-cols-[minmax(0,1fr)_220px_180px] min-[980px]:items-center">
+    <article className="service-ticket-record-card grid min-w-0 gap-3 rounded-[14px] border border-[#e5e2de] bg-white p-3.5 min-[980px]:grid-cols-[minmax(0,1fr)_220px_180px] min-[980px]:items-center">
       <div className="grid min-w-0 gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone={ticket.status === 'RETURNED' ? 'good' : 'warn'}>{deviceStatusLabel(ticket.status)}</Badge>
           <span className="text-xs font-semibold text-[#667085]">{ticket.receiveCode}</span>
           {ticket.returnCode ? <span className="text-xs font-semibold text-[#667085]">{ticket.returnCode}</span> : null}
         </div>
-        <h3 className="truncate text-lg font-semibold text-[#202124]">{[ticket.deviceName || ticket.machine?.name || ticket.machine?.modelName, ticket.modelName, ticket.serialNumber ? `S/N ${ticket.serialNumber}` : ''].filter(Boolean).join(' - ') || 'Thiết bị sửa chữa'}</h3>
-        <div className="flex flex-wrap gap-2 text-sm font-medium text-[#667085]">
+        <h3 className="truncate text-[15px] font-semibold text-[#202124]">{[ticket.deviceName || ticket.machine?.name || ticket.machine?.modelName, ticket.modelName, ticket.serialNumber ? `S/N ${ticket.serialNumber}` : ''].filter(Boolean).join(' - ') || 'Thiết bị sửa chữa'}</h3>
+        <div className="flex flex-wrap gap-2 text-[13px] font-medium text-[#667085]">
           <span>{ticket.customer ? demoCustomerLabel(ticket.customer) : ticket.usingDepartment || 'Chưa có khách hàng'}</span>
           <span>{ticket.address || ''}</span>
         </div>
-        {ticket.preliminaryCause ? <p className="line-clamp-2 text-sm leading-6 text-[#667085]">{ticket.preliminaryCause}</p> : null}
+        {ticket.preliminaryCause ? <p className="line-clamp-2 text-[13px] leading-5 text-[#667085]">{ticket.preliminaryCause}</p> : null}
         {usedParts.length ? (
           <div className="flex flex-wrap gap-2">
             {usedParts.slice(0, 3).map((part, index) => (
@@ -2428,7 +2233,7 @@ function DeviceServiceCard({ isAdmin, loading, onDelete, onReturn, onView, ticke
           </div>
         ) : null}
       </div>
-      <div className="grid gap-2 text-sm text-[#667085]">
+      <div className="grid gap-1.5 text-[13px] text-[#667085]">
         <span>Ngày nhận: <strong className="text-[#202124]">{formatDate(ticket.receivedAt)}</strong></span>
         <span>Ngày trả: <strong className="text-[#202124]">{ticket.returnedAt ? formatDate(ticket.returnedAt) : 'Chưa trả'}</strong></span>
         <span>Kỹ sư: <strong className="text-[#202124]">{ticket.engineer ? technicalUserName(ticket.engineer) : 'Chưa phân'}</strong></span>

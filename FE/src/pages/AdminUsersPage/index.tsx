@@ -9,6 +9,9 @@ import { PageFrame } from '../../components/PageFrame';
 import { PageTitle } from '../../components/PageTitle';
 import { queryKeys } from '../../lib/queryKeys';
 import { initials } from '../../utils/format';
+import { Button } from '../../components/ui/button';
+import { Card } from '../../components/ui/card';
+import { Input } from '../../components/ui/input';
 
 type UserStatus = 'ACTIVE' | 'INACTIVE';
 type ExpertiseGroup = 'IMAGING' | 'LAB_TESTING';
@@ -443,27 +446,30 @@ export function AdminUsersPage({ formMode, user }: { formMode?: 'create' | 'edit
 
   return (
     <PageFrame>
-      <section className="people-workspace">
+      <Card className="people-workspace shadow-sm">
         <div className="people-workspace-header">
           <div>
             <span className="people-eyebrow">Dữ liệu nền</span>
             <h1>Nhân sự</h1>
           </div>
           <div className="people-header-actions">
-            <button
-              className="secondary-button compact"
+            <Button
+              variant="outline"
+              size="sm"
               disabled={loading || auditLogsQuery.isFetching}
               onClick={() => void refreshCurrentSection()}
               type="button"
             >
               {loading || auditLogsQuery.isFetching ? <Loader2 className="spin-icon" size={17} /> : <RefreshCw size={17} />}
               Làm mới
-            </button>
+            </Button>
             {activeSection === 'people' ? (
-              <Link className="primary-button compact" to="/users/new">
+              <Button asChild>
+                <Link to="/users/new">
                 <UserPlus size={17} />
                 Thêm nhân sự
-              </Link>
+                </Link>
+              </Button>
             ) : null}
           </div>
         </div>
@@ -477,36 +483,37 @@ export function AdminUsersPage({ formMode, user }: { formMode?: 'create' | 'edit
         </div>
 
         <div className="people-tabbar" role="tablist" aria-label="Quản lý nhân sự">
-          <button className={activeSection === 'people' ? 'is-active' : ''} onClick={() => switchSection('people')} type="button">
+          <Button aria-current={activeSection === 'people' ? 'page' : undefined} className={activeSection === 'people' ? 'is-active' : ''} onClick={() => switchSection('people')} role="tab" type="button" variant={activeSection === 'people' ? 'default' : 'outline'}>
             <Users size={17} />
             Nhân sự
-          </button>
-          <button className={activeSection === 'roles' ? 'is-active' : ''} onClick={() => switchSection('roles')} type="button">
+          </Button>
+          <Button aria-current={activeSection === 'roles' ? 'page' : undefined} className={activeSection === 'roles' ? 'is-active' : ''} onClick={() => switchSection('roles')} role="tab" type="button" variant={activeSection === 'roles' ? 'default' : 'outline'}>
             <ShieldCheck size={17} />
             Vai trò
-          </button>
-          <button className={activeSection === 'audit' ? 'is-active' : ''} onClick={() => switchSection('audit')} type="button">
+          </Button>
+          <Button aria-current={activeSection === 'audit' ? 'page' : undefined} className={activeSection === 'audit' ? 'is-active' : ''} onClick={() => switchSection('audit')} role="tab" type="button" variant={activeSection === 'audit' ? 'default' : 'outline'}>
             <History size={17} />
             Audit log
-          </button>
+          </Button>
         </div>
-      </section>
+      </Card>
 
       {error ? <Notice message={error} /> : null}
       {success ? <div className="success-notice">{success}</div> : null}
 
       {activeSection === 'people' ? (
-        <section className="user-directory-panel">
+        <Card className="user-directory-panel p-0 shadow-none">
           <div className="user-directory-toolbar">
             <label className="user-search-field">
               <Search size={18} />
-              <input
+              <Input
+                className="h-auto min-h-0 border-0 bg-transparent p-0 shadow-none focus-visible:ring-0"
                 onChange={(event) => handleSearchChange(event.target.value)}
                 placeholder="Tìm tên, email, vai trò, khu vực"
                 value={query}
               />
             </label>
-            <span className="people-result-pill">{filteredUsers.length} nhân sự</span>
+            <span className="people-result-pill">{loading ? '—' : filteredUsers.length} nhân sự</span>
           </div>
 
           {loading ? (
@@ -523,15 +530,30 @@ export function AdminUsersPage({ formMode, user }: { formMode?: 'create' | 'edit
         ) : null}
 
           {!loading && visibleUsers.length ? (
-            <div className="user-card-list">
-              {visibleUsers.map((user) => (
-                <UserCard
-                  key={user.id}
-                  onDelete={() => setDeletingUser(user)}
-                  onToggleStatus={() => setUserStatus(user, user.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE')}
-                  user={user}
-                />
-              ))}
+            <div className="overflow-x-auto">
+              <table className="responsive-data-table user-directory-table w-full min-w-[1160px] text-left text-sm">
+                <thead>
+                  <tr>
+                    <th>Nhân sự</th>
+                    <th>Hồ sơ kỹ thuật</th>
+                    <th>Vai trò</th>
+                    <th>Khu vực</th>
+                    <th>Liên hệ</th>
+                    <th>Trạng thái</th>
+                    <th className="text-right">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleUsers.map((person) => (
+                    <UserTableRow
+                      key={person.id}
+                      onDelete={() => setDeletingUser(person)}
+                      onToggleStatus={() => setUserStatus(person, person.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE')}
+                      user={person}
+                    />
+                  ))}
+                </tbody>
+              </table>
             </div>
           ) : null}
 
@@ -553,25 +575,25 @@ export function AdminUsersPage({ formMode, user }: { formMode?: 'create' | 'edit
                   ))}
                 </select>
               </label>
-              <button
-                className="secondary-button"
+              <Button
+                variant="outline"
                 disabled={loading || page <= 1}
                 onClick={() => setPage((current) => Math.max(1, current - 1))}
                 type="button"
               >
                 Trước
-              </button>
-              <button
-                className="secondary-button"
+              </Button>
+              <Button
+                variant="outline"
                 disabled={loading || page >= totalPages}
                 onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
                 type="button"
               >
                 Sau
-              </button>
+              </Button>
             </div>
           </div>
-        </section>
+        </Card>
       ) : null}
 
       {activeSection === 'roles' ? <RolesInsidePeoplePanel roles={roles} users={users} /> : null}
@@ -702,9 +724,9 @@ function UserForm({
           Mật khẩu
           <input
             autoComplete="new-password"
-            minLength={6}
+            minLength={15}
             onChange={(event) => onChange((current) => ({ ...current, password: event.target.value }))}
-            placeholder={editingUser ? 'Để trống nếu không đổi' : 'Tối thiểu 6 ký tự'}
+            placeholder={editingUser ? 'Để trống nếu không đổi' : 'Tối thiểu 15 ký tự'}
             required={!editingUser}
             type="password"
             value={form.password}
@@ -1119,67 +1141,67 @@ function AuditInsidePeoplePanel({ error, loading, logs }: { error: string; loadi
   );
 }
 
-function UserCard({ onDelete, onToggleStatus, user }: { onDelete: () => void; onToggleStatus: () => void; user: AdminUser }) {
+function UserTableRow({ onDelete, onToggleStatus, user }: { onDelete: () => void; onToggleStatus: () => void; user: AdminUser }) {
   const profile = user.engineerProfile;
   const isTechnical = isTechnicalUser(user);
+  const specialties = expertiseGroupLabel(profile?.expertiseGroups?.length ? profile.expertiseGroups : profile?.expertiseGroup);
 
   return (
-    <article className="user-card">
-      <div className="user-card-main">
-        <UserPhoto name={user.fullName || user.email} photoUrl={profile?.photoUrl} />
-        <div className="min-w-0">
-          <div className="user-card-title-row">
-            <h2>{user.fullName || 'Chưa có tên'}</h2>
-            <span className={`user-status-pill ${user.status === 'ACTIVE' ? 'is-active' : 'is-inactive'}`}>
-              {user.status === 'ACTIVE' ? 'Đang hoạt động' : 'Tạm khóa'}
-            </span>
-          </div>
-          <p>{user.email}</p>
-          {user.username ? <p className="text-xs font-semibold text-[#667085]">Tên đăng nhập: {user.username}</p> : null}
-          <div className="user-card-chips">
-            <span className={`user-role-chip is-${roleTone(user.role?.name)}`}>{user.role?.name ?? 'Chưa gán vai trò'}</span>
-            {isTechnical ? <span className="user-role-chip is-technical">Kỹ thuật</span> : null}
-            <span>{user.region ? `${user.region.name} (${user.region.code})` : 'Chưa gán khu vực'}</span>
+    <tr className="user-directory-row">
+      <td>
+        <div className="user-directory-identity">
+          <UserPhoto name={user.fullName || user.email} photoUrl={profile?.photoUrl} />
+          <div className="min-w-0">
+            <strong title={user.fullName || 'Chưa có tên'}>{user.fullName || 'Chưa có tên'}</strong>
+            <span title={user.email}>{user.email}</span>
+            {user.username ? <small title={user.username}>@{user.username}</small> : null}
           </div>
         </div>
-      </div>
-
-      <dl className="user-card-details">
-        <div>
-          <dt>Điện thoại</dt>
-          <dd>{user.phone || '-'}</dd>
+      </td>
+      <td>
+        {isTechnical ? (
+          <div className="user-directory-profile">
+            <strong>{profile?.employeeCode || 'Chưa có mã NV'}</strong>
+            <span>{specialties}</span>
+            <small>{profile?.department || profile?.position || 'Chưa có phòng ban'}</small>
+          </div>
+        ) : <span className="user-directory-muted">—</span>}
+      </td>
+      <td>
+        <div className="user-directory-badges">
+          <span className={`user-role-chip is-${roleTone(user.role?.name)}`}>{user.role?.name ?? 'Chưa gán vai trò'}</span>
+          {isTechnical ? <span className="user-role-chip is-technical">Kỹ thuật</span> : null}
         </div>
-        <div>
-          <dt>Mã NV</dt>
-          <dd>{profile?.employeeCode || '-'}</dd>
-        </div>
-        <div>
-          <dt>Chuyên môn</dt>
-          <dd>{isTechnical ? expertiseGroupLabel(profile?.expertiseGroups?.length ? profile.expertiseGroups : profile?.expertiseGroup) : '-'}</dd>
-        </div>
-        <div>
-          <dt>Phòng ban</dt>
-          <dd>{profile?.department || profile?.position || '-'}</dd>
-        </div>
-      </dl>
-
-      <div className="user-card-actions">
-        <Link className="icon-button" to={`/users/${user.id}/edit`} title="Sửa">
+      </td>
+      <td>
+        <span className="user-directory-region">{user.region ? `${user.region.name} (${user.region.code})` : 'Chưa gán khu vực'}</span>
+      </td>
+      <td className="user-directory-contact">{user.phone || '—'}</td>
+      <td>
+        <span className={`user-status-pill ${user.status === 'ACTIVE' ? 'is-active' : 'is-inactive'}`}>
+          {user.status === 'ACTIVE' ? 'Đang hoạt động' : 'Tạm khóa'}
+        </span>
+      </td>
+      <td>
+        <div className="user-directory-actions">
+          <Link aria-label={`Sửa ${user.fullName}`} className="icon-button" to={`/users/${user.id}/edit`} title="Sửa">
           <Edit3 size={16} />
-        </Link>
-        <button
-          className={user.status === 'ACTIVE' ? 'icon-button danger' : 'icon-button'}
-          onClick={onToggleStatus}
-          title={user.status === 'ACTIVE' ? 'Vô hiệu hóa' : 'Kích hoạt'}
-          type="button"
-        >
-          {user.status === 'ACTIVE' ? <PowerOff size={16} /> : <Power size={16} />}
-        </button>
-        <button className="icon-button danger" onClick={onDelete} title="Xóa" type="button">
-          <Trash2 size={16} />
-        </button>
-      </div>
-    </article>
+          </Link>
+          <button
+            aria-label={user.status === 'ACTIVE' ? `Vô hiệu hóa ${user.fullName}` : `Kích hoạt ${user.fullName}`}
+            className={user.status === 'ACTIVE' ? 'icon-button danger' : 'icon-button'}
+            onClick={onToggleStatus}
+            title={user.status === 'ACTIVE' ? 'Vô hiệu hóa' : 'Kích hoạt'}
+            type="button"
+          >
+            {user.status === 'ACTIVE' ? <PowerOff size={16} /> : <Power size={16} />}
+          </button>
+          <button aria-label={`Xóa ${user.fullName}`} className="icon-button danger" onClick={onDelete} title="Xóa" type="button">
+            <Trash2 size={16} />
+          </button>
+        </div>
+      </td>
+    </tr>
   );
 }
 

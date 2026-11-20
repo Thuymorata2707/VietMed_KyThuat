@@ -66,6 +66,7 @@ export type MachineHistory = {
   priority?: string | null;
   reportedAt?: string | null;
   scheduledDate?: string | null;
+  nextDueDate?: string | null;
   installedAt?: string | null;
   completedAt?: string | null;
   resultNote?: string | null;
@@ -167,10 +168,11 @@ export type CustomerMachine = {
     id: string;
     code: string;
     ticketCode?: string | null;
-    status: 'PLANNED' | 'HANDED_OVER' | 'OVERDUE';
+    status: 'PLANNED' | 'HANDED_OVER' | 'OVERDUE' | 'RETURNED' | 'CANCELLED';
     plannedHandoverAt?: string | null;
     expectedReturnAt?: string | null;
     handedOverAt?: string | null;
+    returnedAt?: string | null;
   }>;
   installDate?: string | null;
   warrantyEndDate?: string | null;
@@ -185,6 +187,7 @@ export type CustomerMachine = {
 
 export type CustomerDetail = CustomerSummary & {
   machines?: CustomerMachine[];
+  maintenances?: MachineHistory[];
 };
 
 export type TimelineItem = {

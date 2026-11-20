@@ -7,6 +7,7 @@ export const displayLabels: Record<string, string> = {
   BLACKLISTED: 'Không hợp tác',
   HOSPITAL: 'Bệnh viện',
   CLINIC: 'Phòng khám',
+  HEALTH_CENTER: 'Trung tâm y tế',
   LAB: 'Phòng xét nghiệm',
   DISTRIBUTOR: 'Đại lý',
   DIRECT: 'Bán trực tiếp',

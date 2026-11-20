@@ -6,8 +6,9 @@ import { RoleName } from '../../auth/roles';
 import { DateInput } from '../../components/DateInput';
 import { Notice } from '../../components/Notice';
 import { PageFrame } from '../../components/PageFrame';
-import { PageTitle } from '../../components/PageTitle';
 import { queryKeys } from '../../lib/queryKeys';
+import { Button } from '../../components/ui/button';
+import { Card } from '../../components/ui/card';
 
 type DailyReportsPageProps = {
   currentRole: RoleName;
@@ -41,6 +42,7 @@ type SuggestedDailyReport = {
     repairs: number;
     maintenances: number;
     installations: number;
+    demos: number;
   };
 };
 
@@ -220,39 +222,44 @@ export function DailyReportsPage({ currentRole, user }: DailyReportsPageProps) {
 
   return (
     <PageFrame>
-      <PageTitle eyebrow="Kỹ sư thiết bị y tế" meta="Nháp" title="Báo cáo ngày" />
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#991b2b]">{isAdmin ? 'Rà soát báo cáo' : 'Kỹ sư thiết bị y tế'}</p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-[-0.025em] text-[#252c30]">Báo cáo ngày</h1>
+        </div>
+      </header>
 
       {error ? <Notice message={error} /> : null}
       {success ? <div className="success-notice">{success}</div> : null}
 
-      <section className="grid gap-4 rounded-lg border border-[#e5e5e5] bg-white p-4 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
+      <section className="relative grid gap-3 overflow-hidden rounded-xl border border-[#e8e3df] bg-white p-4 shadow-none before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-[#991b2b] sm:p-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <span className="text-xs font-medium text-[#18181b]">Ngày báo cáo</span>
-            <h2 className="mt-1 text-xl text-[#1f1f1f]">{formatDate(reportDate)}</h2>
-            <span className="mt-1 inline-flex w-fit items-center rounded-md bg-[#eef2f6] px-2 py-1 text-xs font-semibold text-[#475467]">{isAdmin ? selectedEngineerName(engineers, selectedEngineerId) : user.fullName || user.email}</span>
+            <span className="text-xs font-medium text-muted-foreground">Ngày báo cáo</span>
+            <h2 className="mt-1 text-xl font-semibold text-foreground">{formatDate(reportDate)}</h2>
+            <span className="mt-1 inline-flex w-fit items-center rounded-md bg-muted px-2 py-1 text-xs font-semibold text-muted-foreground">{isAdmin ? selectedEngineerName(engineers, selectedEngineerId) : user.fullName || user.email}</span>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button className="secondary-button" onClick={() => setReportDate(toDateInput(addDays(new Date(`${reportDate}T00:00:00`), -1)))} type="button">
+            <Button variant="outline" onClick={() => setReportDate(toDateInput(addDays(new Date(`${reportDate}T00:00:00`), -1)))} type="button">
               <ChevronLeft size={16} />
               Hôm trước
-            </button>
+            </Button>
             <DateInput className="min-w-[150px]" onChange={(value) => setReportDate(value || toDateInput(new Date()))} value={reportDate} />
-            <button className="secondary-button" onClick={() => setReportDate(toDateInput(new Date()))} type="button">
+            <Button variant="outline" onClick={() => setReportDate(toDateInput(new Date()))} type="button">
               Hôm nay
-            </button>
-            <button className="secondary-button" onClick={() => setReportDate(toDateInput(addDays(new Date(`${reportDate}T00:00:00`), 1)))} type="button">
+            </Button>
+            <Button variant="outline" onClick={() => setReportDate(toDateInput(addDays(new Date(`${reportDate}T00:00:00`), 1)))} type="button">
               Hôm sau
               <ChevronRight size={16} />
-            </button>
+            </Button>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-end justify-between gap-3 border-t border-[#eeeeee] pt-4">
+        <div className="flex flex-wrap items-end justify-between gap-3 border-t border-[#eeeeee] pt-3">
           {isAdmin ? (
             <label className="grid min-w-[280px] gap-1.5 text-sm font-medium text-[#333333]">
               Kỹ sư
-              <select className="min-h-10 rounded-lg border border-[#d6d6d6] bg-white px-3 text-[#1f1f1f]" onChange={(event) => setSelectedEngineerId(event.target.value)} value={selectedEngineerId}>
+              <select className="min-h-10 rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/30" onChange={(event) => setSelectedEngineerId(event.target.value)} value={selectedEngineerId}>
                 {engineers.map((engineer) => (
                   <option key={engineer.id} value={engineer.id}>{engineer.fullName || engineer.email}</option>
                 ))}
@@ -261,32 +268,32 @@ export function DailyReportsPage({ currentRole, user }: DailyReportsPageProps) {
           ) : null}
 
           <div className="ml-auto flex flex-wrap gap-2 max-[760px]:ml-0">
-            <span className="inline-flex min-h-10 items-center rounded-lg border border-[#e5e5e5] bg-[#fafafa] px-3 text-sm font-medium text-[#333333]">{statusLabels[reportStatus]}</span>
+            <span className="inline-flex min-h-9 items-center rounded-md border border-border bg-muted/50 px-3 text-sm font-medium text-foreground">{statusLabels[reportStatus]}</span>
             {!isAdmin ? (
               <>
-                <button className="secondary-button" disabled={saving} onClick={useMedicalEngineerTemplate} type="button">
+                <Button variant="outline" disabled={saving} onClick={useMedicalEngineerTemplate} type="button">
                   <ClipboardCheck size={16} />
                   Mẫu kỹ sư y tế
-                </button>
-                <button className="secondary-button" disabled={saving || !suggested} onClick={useSuggested} type="button">
+                </Button>
+                <Button variant="outline" disabled={saving || !suggested} onClick={useSuggested} type="button">
                   <Sparkles size={16} />
                   Lấy gợi ý
-                </button>
-                <button className="primary-button" disabled={saving || !canEdit} onClick={saveReport} type="button">
+                </Button>
+                <Button disabled={saving || !canEdit} onClick={saveReport} type="button" variant="outline">
                   {saving ? <Loader2 className="spin-icon" size={16} /> : <Save size={16} />}
                   Lưu nháp & cập nhật tuần
-                </button>
-                <button className="primary-button" disabled={saving || !canSubmit} onClick={submitReport} type="button">
+                </Button>
+                <Button disabled={saving || !canSubmit} onClick={submitReport} type="button">
                   {saving ? <Loader2 className="spin-icon" size={16} /> : <Send size={16} />}
                   Chốt báo cáo
-                </button>
+                </Button>
               </>
             ) : null}
           </div>
         </div>
       </section>
 
-      <section className="grid gap-4 rounded-lg border border-[#e5e5e5] bg-[#ffffff] p-4 shadow-[0_1px_2px_rgba(24,24,27,0.04)] md:grid-cols-[minmax(0,1fr)_260px]">
+      <section className="grid gap-4 rounded-xl border border-[#e8e3df] bg-white p-4 shadow-none sm:p-5">
         <div>
           <div className="flex items-center gap-2">
             <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-[#f4f4f5] text-[#18181b]">
@@ -298,26 +305,27 @@ export function DailyReportsPage({ currentRole, user }: DailyReportsPageProps) {
             </div>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-2 text-sm">
+        <div className="grid grid-cols-2 gap-2.5 text-sm sm:grid-cols-3 xl:grid-cols-5">
           <DailyMetric label="Lịch" value={suggested?.counts.dailyNotes ?? 0} />
           <DailyMetric label="Sửa chữa" value={suggested?.counts.repairs ?? 0} />
           <DailyMetric label="Bảo trì" value={suggested?.counts.maintenances ?? 0} />
           <DailyMetric label="Lắp đặt" value={suggested?.counts.installations ?? 0} />
+          <DailyMetric label="Demo / dùng thử" value={suggested?.counts.demos ?? 0} />
         </div>
       </section>
 
-      <section className="grid gap-4 rounded-lg border border-[#e5e5e5] bg-white p-4 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
-        <label className="grid gap-2 text-sm font-medium text-[#333333]">
+      <section className="grid gap-4 rounded-xl border border-[#e8e3df] bg-white p-4 shadow-none sm:p-5 md:grid-cols-2">
+        <label className="grid gap-2 text-sm font-medium text-[#333333] md:col-span-2">
           Công việc kỹ thuật đã thực hiện
-          <textarea className="min-h-44 rounded-lg border border-[#d6d6d6] px-3 py-2.5 text-[#1f1f1f] outline-none focus:border-[#18181b]" disabled={!canEdit} onChange={(event) => setSummary(event.target.value)} value={summary} />
+          <textarea className="min-h-36 rounded-md border border-[#ded9d5] bg-white px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus-visible:border-[#bb5964] focus-visible:ring-2 focus-visible:ring-[#991b2b]/15 disabled:bg-[#f7f5f3]" disabled={!canEdit} onChange={(event) => setSummary(event.target.value)} value={summary} />
         </label>
         <label className="grid gap-2 text-sm font-medium text-[#333333]">
           Tồn đọng, rủi ro, lịch hẹn lại
-          <textarea className="min-h-28 rounded-lg border border-[#d6d6d6] px-3 py-2.5 text-[#1f1f1f] outline-none focus:border-[#18181b]" disabled={!canEdit} onChange={(event) => setPending(event.target.value)} value={pending} />
+          <textarea className="min-h-28 rounded-md border border-[#ded9d5] bg-white px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus-visible:border-[#bb5964] focus-visible:ring-2 focus-visible:ring-[#991b2b]/15 disabled:bg-[#f7f5f3]" disabled={!canEdit} onChange={(event) => setPending(event.target.value)} value={pending} />
         </label>
         <label className="grid gap-2 text-sm font-medium text-[#333333]">
           Vật tư, đề xuất hỗ trợ, bài học kinh nghiệm
-          <textarea className="min-h-24 rounded-lg border border-[#d6d6d6] px-3 py-2.5 text-[#1f1f1f] outline-none focus:border-[#18181b]" disabled={!canEdit} onChange={(event) => setProposal(event.target.value)} value={proposal} />
+          <textarea className="min-h-28 rounded-md border border-[#ded9d5] bg-white px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus-visible:border-[#bb5964] focus-visible:ring-2 focus-visible:ring-[#991b2b]/15 disabled:bg-[#f7f5f3]" disabled={!canEdit} onChange={(event) => setProposal(event.target.value)} value={proposal} />
         </label>
       </section>
     </PageFrame>
@@ -326,10 +334,10 @@ export function DailyReportsPage({ currentRole, user }: DailyReportsPageProps) {
 
 function DailyMetric({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-lg border border-[#e5e5e5] bg-[#fafafa] p-3 text-center">
-      <strong className="block text-lg text-[#18181b]">{value}</strong>
-      <span className="text-xs font-semibold text-[#666666]">{label}</span>
-    </div>
+    <Card className="grid min-h-[76px] grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-[#eee5e1] bg-[#fffaf8] px-3.5 py-3 text-left shadow-none">
+      <span className="min-w-0 text-[13px] font-medium leading-5 text-[#59514e]">{label}</span>
+      <strong className="text-2xl font-semibold tabular-nums text-[#8f1d2c]">{value}</strong>
+    </Card>
   );
 }
 

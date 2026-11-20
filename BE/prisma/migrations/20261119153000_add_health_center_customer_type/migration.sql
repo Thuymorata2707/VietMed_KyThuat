@@ -1,0 +1,11 @@
+ALTER TABLE `Customer`
+  MODIFY COLUMN `customerType` ENUM(
+    'HOSPITAL',
+    'CLINIC',
+    'HEALTH_CENTER',
+    'LAB',
+    'DISTRIBUTOR',
+    'UNIVERSITY',
+    'COMPANY',
+    'OTHER'
+  ) NOT NULL DEFAULT 'HOSPITAL';

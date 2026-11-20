@@ -2,16 +2,18 @@ import { sequenceCode } from '../common/sequence-code';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { CustomerSalesChannel, CustomerStatus, CustomerType, DemoLoanStatus, Prisma } from '@prisma/client';
+import { CustomerSalesChannel, CustomerStatus, CustomerType, Prisma } from '@prisma/client';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
-import { customerAccessWhere } from '../auth/access-scope';
+import { customerAccessWhere, isAdmin, isManager } from '../auth/access-scope';
 import { assertPermission, PERMISSIONS } from '../auth/permissions';
 import { pickChangedFields } from '../common/audit-changes';
 import { PaginatedResult } from '../common/paginated-result.type';
 import { RequestUser } from '../common/request-user.type';
+import { normalizeCustomerName, normalizePhone } from '../common/normalize-phone';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateCustomerDto } from './dto/create-customer.dto';
 import { ListCustomersQueryDto } from './dto/list-customers-query.dto';
@@ -26,7 +28,18 @@ export class CustomersService {
 
   async create(dto: CreateCustomerDto, actor?: RequestUser) {
     assertPermission(actor, PERMISSIONS.CUSTOMER_CREATE);
+    if (!dto.name?.trim()) {
+      throw new BadRequestException('Customer name is required');
+    }
     this.validateCreateCustomer(dto);
+    this.assertCanManageCustomerRegion(dto.regionId, actor);
+    await this.assertCustomerProvinceAllowed(
+      dto.provinceId,
+      dto.province,
+      actor,
+    );
+    this.validateOptionalPhone(dto.phone, 'Số điện thoại khách hàng');
+    this.validateOptionalPhone(dto.contactPhone, 'Số điện thoại liên hệ');
     const customerType = dto.customerType ?? CustomerType.HOSPITAL;
     const dealerId = dto.dealerId?.trim() || null;
     if (customerType === CustomerType.DISTRIBUTOR && (dealerId || dto.salesChannel)) {
@@ -59,6 +72,7 @@ export class CustomersService {
       email: dto.contactEmail,
     });
     const primaryContact = contacts.find((contact) => contact.isPrimary);
+    await this.ensureCustomerIdentityIsAvailable(dto.name, dto.phone);
 
     return this.prisma.$transaction(async (tx) => {
       const customerCode =
@@ -76,10 +90,10 @@ export class CustomersService {
           taxCode: dto.taxCode?.trim() || null,
           email: this.normalizeOptionalEmail(dto.email),
           website: dto.website?.trim() || null,
-          phone: dto.phone?.trim() || null,
+          phone: normalizePhone(dto.phone),
           contactPerson: primaryContact?.name ?? dto.contactPerson?.trim() ?? null,
           contactPosition: primaryContact?.position ?? dto.contactPosition?.trim() ?? null,
-          contactPhone: primaryContact?.phone ?? dto.contactPhone?.trim() ?? null,
+          contactPhone: primaryContact?.phone ?? normalizePhone(dto.contactPhone),
           contactEmail: primaryContact?.email ?? this.normalizeOptionalEmail(dto.contactEmail),
           contacts: contacts.length ? { create: contacts } : undefined,
           province: province?.name || dto.province?.trim() || null,
@@ -88,6 +102,7 @@ export class CustomersService {
           locality: dto.locality?.trim() || null,
           ward: dto.ward?.trim() || null,
           address: dto.address?.trim() || null,
+          legacyAddress: dto.legacyAddress?.trim() || null,
           fullAddress: this.buildFullAddress(dto, province?.name),
           note: dto.note?.trim() || null,
           // Keep quick-created customers visible to the creating branch's
@@ -148,6 +163,33 @@ export class CustomersService {
     return this.toPaginatedResult(data, page, limit, total);
   }
 
+  async getSummary(query: ListCustomersQueryDto, user?: RequestUser) {
+    assertPermission(user, PERMISSIONS.CUSTOMER_READ);
+    const where = this.withAccessScope(this.buildFindAllWhere(query), user);
+    const [total, active, assigned, withMachines] = await Promise.all([
+      this.prisma.customer.count({ where }),
+      this.prisma.customer.count({ where: { AND: [where, { status: 'ACTIVE' }] } }),
+      this.prisma.customer.count({
+        where: {
+          AND: [
+            where,
+            {
+              OR: [
+                { primaryEngineerId: { not: null } },
+                { engineers: { some: {} } },
+              ],
+            },
+          ],
+        },
+      }),
+      this.prisma.customer.count({
+        where: { AND: [where, { machines: { some: {} } }] },
+      }),
+    ]);
+
+    return { total, active, assigned, withMachines };
+  }
+
   async findOne(id: string, user?: RequestUser) {
     assertPermission(user, PERMISSIONS.CUSTOMER_READ);
     const customer = await this.prisma.customer.findFirst({
@@ -175,11 +217,6 @@ export class CustomersService {
           },
           include: {
             demoLoans: {
-              where: {
-                status: {
-                  in: [DemoLoanStatus.PLANNED, DemoLoanStatus.HANDED_OVER, DemoLoanStatus.OVERDUE],
-                },
-              },
               orderBy: { plannedHandoverAt: 'desc' },
               select: {
                 id: true,
@@ -189,6 +226,7 @@ export class CustomersService {
                 plannedHandoverAt: true,
                 expectedReturnAt: true,
                 handedOverAt: true,
+                returnedAt: true,
               },
             },
             primaryEngineer: { select: this.userSummarySelect() },
@@ -378,9 +416,19 @@ export class CustomersService {
   async update(id: string, dto: UpdateCustomerDto, actor?: RequestUser) {
     assertPermission(actor, PERMISSIONS.CUSTOMER_UPDATE);
     const current = await this.findOne(id, actor);
+    if (dto.name !== undefined && !dto.name.trim()) {
+      throw new BadRequestException('Customer name is required');
+    }
+    if (dto.phone !== undefined) {
+      this.validateOptionalPhone(dto.phone, 'Số điện thoại khách hàng');
+    }
+    if (dto.contactPhone !== undefined) {
+      this.validateOptionalPhone(dto.contactPhone, 'Số điện thoại liên hệ');
+    }
 
-    if (dto.regionId) {
-      await this.ensureRegionExists(dto.regionId);
+    if (dto.regionId !== undefined) {
+      this.assertCanManageCustomerRegion(dto.regionId, actor);
+      if (dto.regionId) await this.ensureRegionExists(dto.regionId);
     }
 
     if (dto.customerCode) {
@@ -390,6 +438,13 @@ export class CustomersService {
     const province = dto.provinceId === undefined
       ? undefined
       : await this.ensureProvinceExists(dto.provinceId);
+    if (dto.provinceId !== undefined || dto.province !== undefined) {
+      await this.assertCustomerProvinceAllowed(
+        dto.provinceId,
+        dto.province,
+        actor,
+      );
+    }
 
     const nextCustomerType = dto.customerType ?? current.customerType;
     const nextSalesChannel = nextCustomerType === CustomerType.DISTRIBUTOR
@@ -426,6 +481,11 @@ export class CustomersService {
       ? undefined
       : this.normalizeContacts(dto.contacts);
     const primaryContact = contacts?.find((contact) => contact.isPrimary);
+    await this.ensureCustomerIdentityIsAvailable(
+      dto.name ?? current.name,
+      dto.phone === undefined ? current.phone : dto.phone,
+      id,
+    );
 
     return this.prisma.$transaction(async (tx) => {
       const updated = await tx.customer.update({
@@ -461,8 +521,7 @@ export class CustomersService {
               : this.normalizeOptionalEmail(dto.email),
           website:
             dto.website === undefined ? undefined : dto.website?.trim() || null,
-          phone:
-            dto.phone === undefined ? undefined : dto.phone?.trim() || null,
+          phone: dto.phone === undefined ? undefined : normalizePhone(dto.phone),
           contactPerson: contacts !== undefined
             ? primaryContact?.name ?? null
             : dto.contactPerson === undefined ? undefined : dto.contactPerson?.trim() || null,
@@ -471,7 +530,7 @@ export class CustomersService {
             : dto.contactPosition === undefined ? undefined : dto.contactPosition?.trim() || null,
           contactPhone: contacts !== undefined
             ? primaryContact?.phone ?? null
-            : dto.contactPhone === undefined ? undefined : dto.contactPhone?.trim() || null,
+            : dto.contactPhone === undefined ? undefined : normalizePhone(dto.contactPhone),
           contactEmail: contacts !== undefined
             ? primaryContact?.email ?? null
             : dto.contactEmail === undefined ? undefined : this.normalizeOptionalEmail(dto.contactEmail),
@@ -495,6 +554,10 @@ export class CustomersService {
           ward: dto.ward === undefined ? undefined : dto.ward?.trim() || null,
           address:
             dto.address === undefined ? undefined : dto.address?.trim() || null,
+          legacyAddress:
+            dto.legacyAddress === undefined
+              ? undefined
+              : dto.legacyAddress?.trim() || null,
           fullAddress:
             dto.fullAddress === undefined
               ? undefined
@@ -541,6 +604,7 @@ export class CustomersService {
             'locality',
             'ward',
             'address',
+            'legacyAddress',
             'fullAddress',
             'note',
             'regionId',
@@ -557,8 +621,8 @@ export class CustomersService {
 
   async remove(id: string, actor?: RequestUser) {
     assertPermission(actor, PERMISSIONS.CUSTOMER_DELETE);
-    const customer = await this.prisma.customer.findUnique({
-      where: { id },
+    const customer = await this.prisma.customer.findFirst({
+      where: this.withAccessScope({ id }, actor),
       include: {
         _count: {
           select: {
@@ -632,6 +696,52 @@ export class CustomersService {
     return {
       AND: [where, customerAccessWhere(user)],
     };
+  }
+
+  private assertCanManageCustomerRegion(
+    targetRegionId: string | null | undefined,
+    actor?: RequestUser,
+  ) {
+    if (!actor || (!isAdmin(actor) && !isManager(actor))) return;
+    if (
+      !actor.regionId ||
+      (targetRegionId !== undefined && targetRegionId !== actor.regionId)
+    ) {
+      throw new ForbiddenException(
+        'Chỉ được phép quản lý khách hàng trong khu vực được phân quyền.',
+      );
+    }
+    if (targetRegionId === null) {
+      throw new ForbiddenException(
+        'Không được bỏ gán khu vực của khách hàng.',
+      );
+    }
+  }
+
+  private async assertCustomerProvinceAllowed(
+    provinceId: string | null | undefined,
+    provinceName: string | null | undefined,
+    actor?: RequestUser,
+  ) {
+    if (!actor || (!isAdmin(actor) && !isManager(actor))) return;
+    const branchCode = actor.regionCode?.toUpperCase();
+    if (branchCode !== 'HN' && branchCode !== 'HCM') return;
+    if (!provinceId?.trim() && !provinceName?.trim()) return;
+
+    const province = provinceId?.trim()
+      ? await this.prisma.province.findUnique({
+          where: { id: provinceId.trim() },
+          select: { branch: { select: { code: true } } },
+        })
+      : await this.prisma.province.findFirst({
+          where: { name: provinceName!.trim() },
+          select: { branch: { select: { code: true } } },
+        });
+    if (province?.branch?.code !== branchCode) {
+      throw new ForbiddenException(
+        'Tài khoản chỉ được tạo hoặc sửa khách hàng thuộc chi nhánh được phân quyền.',
+      );
+    }
   }
 
   private async ensureRegionExists(regionId: string) {
@@ -715,6 +825,37 @@ export class CustomersService {
     }
   }
 
+  private async ensureCustomerIdentityIsAvailable(
+    name: string,
+    phone: string | null | undefined,
+    currentCustomerId?: string,
+  ) {
+    const normalizedPhone = normalizePhone(phone);
+    if (!normalizedPhone) return;
+
+    const candidates = await this.prisma.customer.findMany({
+      // Legacy rows may store +84 prefixes or punctuation, and names may differ
+      // only by accents. Fetch a narrow phone-suffix candidate set, then compare
+      // both fields with the same normalizers used by the import checker.
+      where: {
+        phone: { contains: normalizedPhone.slice(-7) },
+      },
+      select: { id: true, name: true, phone: true },
+    });
+    const normalizedName = normalizeCustomerName(name);
+    const duplicate = candidates.find(
+      (customer) =>
+        customer.id !== currentCustomerId &&
+        normalizeCustomerName(customer.name) === normalizedName &&
+        normalizePhone(customer.phone) === normalizedPhone,
+    );
+    if (duplicate) {
+      throw new ConflictException(
+        'Khách hàng đã tồn tại với cùng tên và số điện thoại.',
+      );
+    }
+  }
+
   private async generateCustomerCode(
     tx: Prisma.TransactionClient,
     dto: CreateCustomerDto,
@@ -735,6 +876,7 @@ export class CustomersService {
   private customerTypePrefix(type?: CustomerType) {
     if (type === CustomerType.HOSPITAL) return 'BV';
     if (type === CustomerType.CLINIC) return 'PK';
+    if (type === CustomerType.HEALTH_CENTER) return 'TTYT';
     if (type === CustomerType.LAB) return 'XN';
     if (type === CustomerType.DISTRIBUTOR) return 'NPP';
     if (type === CustomerType.UNIVERSITY) return 'DH';
@@ -758,6 +900,12 @@ export class CustomersService {
 
   private normalizeOptionalEmail(email?: string | null): string | null {
     return email?.trim().toLowerCase() || null;
+  }
+
+  private validateOptionalPhone(value: string | null | undefined, label: string) {
+    if (value?.trim() && !normalizePhone(value)) {
+      throw new BadRequestException(`${label} phải chứa ít nhất một chữ số.`);
+    }
   }
 
   private buildFindAllWhere(
@@ -892,13 +1040,25 @@ export class CustomersService {
       ? [{ ...fallback, name: fallback.name?.trim() || 'Liên hệ chính', isPrimary: true }]
       : []);
     const normalized = source
-      .map((contact) => ({
-        name: contact.name.trim(),
-        position: contact.position?.trim() || null,
-        phone: contact.phone?.trim() || null,
-        email: this.normalizeOptionalEmail(contact.email),
-        isPrimary: Boolean(contact.isPrimary),
-      }))
+      .map((contact) => {
+        const name = contact.name.trim();
+        const position = contact.position?.trim() || null;
+        const phoneText = contact.phone?.trim() || '';
+        const email = this.normalizeOptionalEmail(contact.email);
+        if (!name && (position || phoneText || email)) {
+          throw new BadRequestException(
+            'Hãy nhập họ tên cho người liên hệ có thông tin hoặc xóa dòng đó.',
+          );
+        }
+        this.validateOptionalPhone(contact.phone, 'Số điện thoại liên hệ');
+        return {
+          name,
+          position,
+          phone: normalizePhone(contact.phone),
+          email,
+          isPrimary: Boolean(contact.isPrimary),
+        };
+      })
       .filter((contact) => contact.name);
     if (!normalized.length) return normalized;
     const primaryIndex = Math.max(0, normalized.findIndex((contact) => contact.isPrimary));

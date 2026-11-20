@@ -9,6 +9,9 @@ import { DeleteTicketDialog } from '../../components/DeleteTicketDialog';
 import { PageFrame } from '../../components/PageFrame';
 import { PageTitle } from '../../components/PageTitle';
 import { queryKeys } from '../../lib/queryKeys';
+import { Button } from '../../components/ui/button';
+import { Card } from '../../components/ui/card';
+import { Input } from '../../components/ui/input';
 import {
   workEyebrowClass,
   workPanelClass,
@@ -335,9 +338,9 @@ export function ApplicationSupportPage({ currentRole, user }: ApplicationSupport
 
       {canManageCases ? (
       <section className="grid min-w-0 gap-5">
-        <div className="flex flex-wrap items-start justify-between gap-3 rounded-[24px] border border-[#e4e4e7] bg-white p-4 shadow-[0_12px_30px_rgba(15,23,42,0.05)] sm:p-6">
+        <Card className="flex flex-wrap items-start justify-between gap-3 p-4 shadow-sm sm:p-5">
           <div className="flex items-start gap-3">
-            <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#eefaf3] text-[#177245]">
+            <span className="inline-flex h-10 w-10 items-center justify-center rounded-md bg-primary/10 text-primary">
               <Headphones size={19} />
             </span>
             <div>
@@ -345,12 +348,12 @@ export function ApplicationSupportPage({ currentRole, user }: ApplicationSupport
             </div>
           </div>
           {editingId ? (
-            <button className="secondary-button" onClick={cancelEdit} type="button">
+            <Button variant="outline" onClick={cancelEdit} type="button">
               <X size={16} />
               Hủy sửa
-            </button>
+            </Button>
           ) : null}
-        </div>
+        </Card>
 
         <div className={panelClass}>
           <div className={sectionHeaderClass}>
@@ -487,7 +490,7 @@ export function ApplicationSupportPage({ currentRole, user }: ApplicationSupport
           </div>
 
           {['REAGENT_SETUP', 'QC_CALIBRATION', 'LIS_HIS'].includes(form.workType) ? (
-            <div className="mb-5 grid min-w-0 gap-5 rounded-2xl border border-[#dbe6f3] bg-[#fbfdff] p-4 md:grid-cols-2 lg:grid-cols-4">
+            <div className="mb-5 grid min-w-0 gap-5 rounded-xl border border-border bg-muted/30 p-4 md:grid-cols-2 lg:grid-cols-4">
               <div className="md:col-span-2 lg:col-span-4">
                 <span className={eyebrowClass}>Thông tin xét nghiệm</span>
                 <h3 className="mt-1 text-sm font-semibold text-[#1f1f1f]">Hóa chất, QC/Calib và LIS/HIS</h3>
@@ -550,20 +553,20 @@ export function ApplicationSupportPage({ currentRole, user }: ApplicationSupport
                 Nên đưa vào tri thức
               </label>
             </div>
-            <button className="primary-button" disabled={saveMutation.isPending} onClick={saveCase} type="button">
+            <Button disabled={saveMutation.isPending} onClick={saveCase} type="button">
               {saveMutation.isPending ? <Loader2 className="spin-icon" size={16} /> : editingId ? <Save size={16} /> : <Plus size={16} />}
               {editingId ? 'Lưu thay đổi' : 'Ghi nhận'}
-            </button>
+            </Button>
           </div>
         </div>
       </section>
       ) : null}
 
-      <section className="overflow-hidden rounded-[24px] border border-[#e4e4e7] bg-white shadow-[0_12px_30px_rgba(15,23,42,0.05)]">
-        <div className="grid gap-3 border-b border-[#eeeeee] bg-[#fafafa] p-4 lg:grid-cols-[minmax(260px,1fr)_180px_190px_220px_auto]">
-          <label className="flex h-11 min-w-0 items-center gap-2 rounded-xl border border-[#d4d4d8] bg-white px-3 text-[#666666]">
+      <Card className="overflow-hidden">
+        <div className="grid gap-3 border-b border-border bg-muted/30 p-4 lg:grid-cols-[minmax(260px,1fr)_180px_190px_220px_auto]">
+          <label className="flex h-10 min-w-0 items-center gap-2 rounded-md border border-input bg-background px-3 text-muted-foreground">
             <Search size={16} />
-            <input className="min-w-0 flex-1 border-0 bg-transparent text-[#1f1f1f] outline-none" onChange={(event) => setSearch(event.target.value)} placeholder="Tìm khách hàng, số ĐT, lỗi, cách xử lý" value={search} />
+            <Input className="h-auto min-w-0 flex-1 border-0 bg-transparent p-0 shadow-none focus-visible:ring-0" onChange={(event) => setSearch(event.target.value)} placeholder="Tìm khách hàng, số ĐT, lỗi, cách xử lý" value={search} />
           </label>
           <select className={inputClass} onChange={(event) => setWorkType(event.target.value as SupportWorkType | '')} value={workType}>
             <option value="">Tất cả loại việc</option>
@@ -577,10 +580,10 @@ export function ApplicationSupportPage({ currentRole, user }: ApplicationSupport
             <option value="">Tất cả nhóm lỗi</option>
             {Object.entries(issueLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
-          <button className="secondary-button" disabled={loading} onClick={() => void casesQuery.refetch()} type="button">
+          <Button variant="outline" disabled={loading} onClick={() => void casesQuery.refetch()} type="button">
             {loading ? <Loader2 className="spin-icon" size={16} /> : <RefreshCw size={16} />}
             Làm mới
-          </button>
+          </Button>
         </div>
 
         <div className="grid">
@@ -614,25 +617,25 @@ export function ApplicationSupportPage({ currentRole, user }: ApplicationSupport
               </div>
               {canManageCases || isAdmin ? (
               <div className="flex flex-wrap items-start gap-2 xl:justify-end">
-                <button className="secondary-button" onClick={() => setSelectedCase(item)} type="button">Chi tiết</button>
+                <Button variant="outline" onClick={() => setSelectedCase(item)} type="button">Chi tiết</Button>
                 {canManageCases ? (
-                  <button className="secondary-button" onClick={() => editCase(item)} type="button">
+                  <Button variant="outline" onClick={() => editCase(item)} type="button">
                     <Edit3 size={15} />
                     Sửa
-                  </button>
+                  </Button>
                 ) : null}
                 {isAdmin ? (
-                  <button className="secondary-button danger" disabled={deleteMutation.isPending} onClick={() => setDeleteTarget(item)} type="button">
+                  <Button variant="destructive" disabled={deleteMutation.isPending} onClick={() => setDeleteTarget(item)} type="button">
                     <Trash2 size={15} />
                     Xóa phiếu
-                  </button>
+                  </Button>
                 ) : null}
               </div>
-              ) : <button className="secondary-button w-fit" onClick={() => setSelectedCase(item)} type="button">Chi tiết</button>}
+              ) : <Button className="w-fit" variant="outline" onClick={() => setSelectedCase(item)} type="button">Chi tiết</Button>}
             </article>
           )) : null}
         </div>
-      </section>
+      </Card>
       {selectedCase ? (
         <ApplicationSupportDetailModal
           canEdit={canManageCases}
@@ -678,13 +681,13 @@ function ApplicationSupportDetailModal({
 }) {
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-[#182033]/45 p-4 backdrop-blur-sm" onClick={onClose} role="presentation">
-      <section aria-labelledby="application-case-detail-title" aria-modal="true" className="grid max-h-[90vh] w-full max-w-4xl gap-5 overflow-y-auto rounded-2xl border border-[#e7e2dc] bg-white p-5 shadow-[0_24px_72px_rgba(24,24,27,0.2)] sm:p-6" onClick={(event) => event.stopPropagation()} role="dialog">
+      <section aria-labelledby="application-case-detail-title" aria-modal="true" className="grid max-h-[90vh] w-full max-w-4xl gap-5 overflow-y-auto rounded-xl border border-border bg-card p-5 shadow-xl sm:p-6" onClick={(event) => event.stopPropagation()} role="dialog">
         <header className="flex flex-wrap items-start justify-between gap-3 border-b border-[#eee9e4] pb-4">
           <div>
             <span className="text-sm font-medium text-[#737b80]">{workTypeLabels[item.workType]} · {statusLabels[item.status]}</span>
             <h2 className="mt-1 text-xl font-semibold tracking-[-0.02em] text-[#252c30]" id="application-case-detail-title">{item.title}</h2>
           </div>
-          <button aria-label="Đóng chi tiết" className="secondary-button compact" onClick={onClose} type="button">Đóng</button>
+          <Button aria-label="Đóng chi tiết" onClick={onClose} size="sm" type="button" variant="outline">Đóng</Button>
         </header>
         <div className="grid gap-5 md:grid-cols-2">
           <section className="grid content-start gap-3">
@@ -718,7 +721,7 @@ function ApplicationSupportDetailModal({
             <SupportDetailRow label="Ghi chú" value={item.note} />
           </section>
         </div>
-        {canEdit ? <div className="flex justify-end border-t border-[#eee9e4] pt-4"><button className="primary-button" onClick={onEdit} type="button"><Edit3 size={16} />Sửa ca hỗ trợ</button></div> : null}
+        {canEdit ? <div className="flex justify-end border-t border-border pt-4"><Button onClick={onEdit} type="button"><Edit3 size={16} />Sửa ca hỗ trợ</Button></div> : null}
       </section>
     </div>
   );
@@ -827,7 +830,7 @@ function formatDate(value?: string | null) {
 }
 
 const labelClass = 'grid min-w-0 gap-1.5 text-sm font-semibold leading-snug text-[#333333]';
-const inputClass = 'box-border min-h-11 w-full min-w-0 rounded-xl border border-[#d4d4d8] bg-white px-3 text-sm font-medium text-[#1f1f1f] outline-none focus:border-[#18181b] focus:shadow-[0_0_0_3px_rgba(24,24,27,0.12)]';
+const inputClass = 'box-border h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm font-medium text-foreground outline-none transition focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:ring-offset-1';
 const panelClass = workPanelClass;
 const sectionHeaderClass = workSectionHeaderClass;
 const stepBadgeClass = workStepBadgeClass;

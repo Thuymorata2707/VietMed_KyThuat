@@ -1,5 +1,5 @@
 import { Boxes, ClipboardCheck, History, Loader2, PackageCheck, RotateCcw, Search, ShoppingCart, Split, Wrench, X } from 'lucide-react';
-import { FormEvent, ReactNode, useEffect, useMemo, useState } from 'react';
+import { FormEvent, ReactNode, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { apiFetch, apiFetchAllPages } from '../../api';
 import { Notice } from '../../components/Notice';
@@ -8,6 +8,9 @@ import { EquipmentAreaNav } from '../../components/EquipmentAreaNav';
 import { RoleName } from '../../auth/roles';
 import { displayLabel } from '../../utils/displayLabels';
 import { formatValue } from '../../utils/format';
+import { Button } from '../../components/ui/button';
+import { Card } from '../../components/ui/card';
+import { Input } from '../../components/ui/input';
 
 type InventoryTab = 'stock' | 'installed' | 'history';
 type InventoryStatus = 'IN_STOCK' | 'ACCESSORY_SPLIT' | 'INSTALLED' | 'RESERVED' | 'RETURNED' | 'SOLD';
@@ -59,6 +62,17 @@ type MovementAction = {
   requiresCustomer?: boolean;
 };
 
+type PaginatedData<T> = {
+  data: T[];
+  meta: { page: number; limit: number; total: number; totalPages: number };
+};
+
+type InventorySummary = {
+  total: number;
+  byInventoryStatus: Partial<Record<InventoryStatus, number>>;
+  returnedRepairing: number;
+};
+
 const stockStatuses: InventoryStatus[] = ['IN_STOCK', 'RESERVED', 'RETURNED', 'ACCESSORY_SPLIT'];
 
 export function InventoryMovementsPage({ currentRole }: { currentRole: RoleName }) {
@@ -68,7 +82,22 @@ export function InventoryMovementsPage({ currentRole }: { currentRole: RoleName 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(() => normalizeStatusFilter(searchParams.get('status')));
   const [machines, setMachines] = useState<Machine[]>([]);
   const [movements, setMovements] = useState<InventoryMovement[]>([]);
+  const [machineTotal, setMachineTotal] = useState(0);
+  const [movementTotal, setMovementTotal] = useState(0);
+  const [machineTotalPages, setMachineTotalPages] = useState(1);
+  const [movementTotalPages, setMovementTotalPages] = useState(1);
+  const [machinePage, setMachinePage] = useState(1);
+  const [movementPage, setMovementPage] = useState(1);
+  const [machineSummary, setMachineSummary] = useState({
+    byInventoryStatus: {} as Partial<Record<InventoryStatus, number>>,
+    returnedRepairing: 0,
+    total: 0,
+  });
+  const [inventoryMetaLoaded, setInventoryMetaLoaded] = useState(false);
+  const [splitAccessoryMachineIds, setSplitAccessoryMachineIds] = useState<Set<string>>(() => new Set());
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const [customersLoaded, setCustomersLoaded] = useState(false);
+  const [debouncedQuery, setDebouncedQuery] = useState(query.trim());
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -79,8 +108,13 @@ export function InventoryMovementsPage({ currentRole }: { currentRole: RoleName 
   const [movementNote, setMovementNote] = useState('');
 
   useEffect(() => {
-    loadData();
-  }, []);
+    const timer = window.setTimeout(() => setDebouncedQuery(query.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+
+  useEffect(() => {
+    void loadData();
+  }, [tab, debouncedQuery, statusFilter, machinePage, movementPage]);
 
   useEffect(() => {
     if (!selectedMachine) return;
@@ -93,72 +127,63 @@ export function InventoryMovementsPage({ currentRole }: { currentRole: RoleName 
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [selectedMachine]);
 
-  const normalizedQuery = query.trim().toLowerCase();
-  const filteredMachines = useMemo(() => {
-    return machines.filter((machine) => {
-      if (tab === 'stock' && !stockStatuses.includes(machine.inventoryStatus)) return false;
-      if (tab === 'installed' && machine.inventoryStatus !== 'INSTALLED') return false;
-      if (statusFilter !== 'ALL' && machine.inventoryStatus !== statusFilter) return false;
-      if (!normalizedQuery) return true;
-      return machineSearchText(machine).includes(normalizedQuery);
-    }).sort(compareInventoryMachines);
-  }, [machines, normalizedQuery, statusFilter, tab]);
-
-  const filteredMovements = useMemo(() => {
-    return movements.filter((movement) => {
-      if (!normalizedQuery) return true;
-      return [
-        movement.code,
-        movement.type,
-        movement.fromStatus,
-        movement.toStatus,
-        movement.machine?.machineCode,
-        movement.machine?.serialNumber,
-        movement.machine?.modelName,
-        movement.customer?.name,
-        movement.createdBy?.fullName,
-        movement.note,
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase()
-        .includes(normalizedQuery);
-    });
-  }, [movements, normalizedQuery]);
-
-  const stats = useMemo(
-    () => ({
-      available: machines.filter((machine) => machine.inventoryStatus === 'IN_STOCK').length,
-      installed: machines.filter((machine) => machine.inventoryStatus === 'INSTALLED').length,
-      accessorySplit: machines.filter((machine) => machine.inventoryStatus === 'ACCESSORY_SPLIT').length,
-      history: movements.length,
-      reserved: machines.filter((machine) => machine.inventoryStatus === 'RESERVED').length,
-      returned: machines.filter((machine) => machine.inventoryStatus === 'RETURNED').length,
-      returnedRepairing: machines.filter((machine) => machine.inventoryStatus === 'RETURNED' && machine.status === 'REPAIRING').length,
-    }),
-    [machines, movements],
-  );
+  const filteredMachines = machines;
+  const filteredMovements = movements;
+  const stats = {
+    available: machineSummary.byInventoryStatus.IN_STOCK ?? 0,
+    installed: machineSummary.byInventoryStatus.INSTALLED ?? 0,
+    accessorySplit: machineSummary.byInventoryStatus.ACCESSORY_SPLIT ?? 0,
+    history: movementTotal,
+    reserved: machineSummary.byInventoryStatus.RESERVED ?? 0,
+    returned: machineSummary.byInventoryStatus.RETURNED ?? 0,
+    returnedRepairing: machineSummary.returnedRepairing,
+  };
   const inventorySearch = buildInventorySearch(tab, query);
   const returnToInventory = encodeURIComponent(`/inventory-movements${inventorySearch}`);
-  const splitAccessoryMachineIds = useMemo(
-    () => new Set(movements.filter((movement) => movement.type === 'SPLIT_ACCESSORY' && movement.machine?.id).map((movement) => movement.machine!.id)),
-    [movements],
-  );
-
-  async function loadData() {
+  async function loadData(refreshInventoryMeta = false) {
     setLoading(true);
     setError('');
 
     try {
-      const [machines, movementsResult, customers] = await Promise.all([
-        apiFetchAllPages<Machine>('/machines'),
-        apiFetchAllPages<InventoryMovement>('/inventory-movements'),
-        apiFetchAllPages<Customer>('/customers'),
+      const machineParams = new URLSearchParams({ page: String(machinePage), limit: '10' });
+      const movementParams = new URLSearchParams({ page: String(movementPage), limit: '10' });
+      if (debouncedQuery) {
+        machineParams.set('search', debouncedQuery);
+        movementParams.set('search', debouncedQuery);
+      }
+      if (tab === 'installed') {
+        machineParams.set('inventoryStatus', 'INSTALLED');
+      } else if (tab === 'stock') {
+        if (statusFilter !== 'ALL') machineParams.set('inventoryStatus', statusFilter);
+        else machineParams.set('inventoryStatuses', stockStatuses.join(','));
+      }
+      const [machinesResult, movementsResult, inventoryMeta] = await Promise.all([
+        tab === 'history' ? Promise.resolve(null) : apiFetch<PaginatedData<Machine>>(`/machines?${machineParams}`),
+        tab === 'history' ? apiFetch<PaginatedData<InventoryMovement>>(`/inventory-movements?${movementParams}`) : Promise.resolve(null),
+        inventoryMetaLoaded && !refreshInventoryMeta
+          ? Promise.resolve(null)
+          : Promise.all([
+              apiFetch<InventorySummary>('/machines/inventory-summary'),
+              apiFetch<string[]>('/inventory-movements/split-accessory-machine-ids'),
+            ]),
       ]);
 
-      setMachines(machines);
-      setMovements(movementsResult);
-      setCustomers(customers);
+      if (machinesResult) {
+        setMachines(machinesResult.data);
+        setMachineTotal(machinesResult.meta.total);
+        setMachineTotalPages(Math.max(1, machinesResult.meta.totalPages));
+      }
+      if (movementsResult) {
+        setMovements(movementsResult.data);
+        setMovementTotal(movementsResult.meta.total);
+        setMovementTotalPages(Math.max(1, movementsResult.meta.totalPages));
+      }
+      if (inventoryMeta) {
+        const [summary, splitIds] = inventoryMeta;
+        setMachineSummary(summary);
+        setSplitAccessoryMachineIds(new Set(splitIds));
+        setInventoryMetaLoaded(true);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không tải được dữ liệu kho máy.');
     } finally {
@@ -167,6 +192,14 @@ export function InventoryMovementsPage({ currentRole }: { currentRole: RoleName 
   }
 
   function openMovement(machine: Machine, action: MovementAction) {
+    if (action.requiresCustomer && !customersLoaded) {
+      void apiFetchAllPages<Customer>('/customers').then((rows) => {
+        setCustomers(rows);
+        setCustomersLoaded(true);
+      }).catch((err) => {
+        setError(err instanceof Error ? err.message : 'Không tải được danh sách khách hàng.');
+      });
+    }
     setActiveMove({ action, machine });
     setMovementCustomerId(machine.customer?.id ?? '');
     setMovementNote(action.note);
@@ -179,6 +212,8 @@ export function InventoryMovementsPage({ currentRole }: { currentRole: RoleName 
     setQuery(nextQuery);
     const normalizedStatus = nextTab === 'history' || nextTab === 'installed' ? 'ALL' : nextStatus;
     setStatusFilter(normalizedStatus);
+    setMachinePage(1);
+    setMovementPage(1);
 
     const nextParams = new URLSearchParams();
     if (nextTab !== 'stock') nextParams.set('tab', nextTab);
@@ -209,7 +244,8 @@ export function InventoryMovementsPage({ currentRole }: { currentRole: RoleName 
 
       setSuccess('Đã ghi nhận phiếu kho và cập nhật trạng thái máy.');
       setActiveMove(null);
-      await loadData();
+      setInventoryMetaLoaded(false);
+      await loadData(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không tạo được phiếu kho.');
     } finally {
@@ -223,68 +259,78 @@ export function InventoryMovementsPage({ currentRole }: { currentRole: RoleName 
       {error ? <Notice message={error} /> : null}
       {success ? <div className="success-notice">{success}</div> : null}
 
-      <section className="overflow-hidden rounded-[24px] border border-[#e4e4e7] bg-white font-sans shadow-[0_16px_36px_rgba(24,24,27,0.06)]">
-        <div className="grid gap-4 border-b border-[#eeeeee] bg-[#fbfbfc] p-4 min-[1280px]:grid-cols-[minmax(220px,0.58fr)_minmax(0,1.42fr)_auto] min-[1280px]:items-center">
-          <div className="min-w-0">
-            <span className="text-xs font-black text-[#667085]">Kho kỹ thuật</span>
-            <h1 className="mt-1 truncate text-2xl font-black tracking-[-0.03em] text-[#18181b]">Kho máy</h1>
+      <section className="grid gap-4 font-sans">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-2xl font-bold tracking-[-0.03em] text-[#30383c]">Kho máy</h1>
+            <span className="rounded-full bg-[#f2f0ed] px-3 py-1 text-sm font-semibold text-[#68645f]">
+              {loading ? 'Đang tải…' : `${tab === 'history' ? movementTotal : machineTotal} ${tab === 'history' ? 'phiếu' : 'máy'}`}
+            </span>
           </div>
-          <div className="grid gap-2 sm:grid-cols-4">
-            <InventoryMetric icon={<Boxes size={16} />} label="Sẵn sàng" tone="neutral" value={stats.available} />
-            <InventoryMetric icon={<ClipboardCheck size={16} />} label="Đã giữ" tone="warn" value={stats.reserved} />
-            <InventoryMetric icon={<RotateCcw size={16} />} label="Trả về" tone="danger" value={stats.returned} />
-            <InventoryMetric icon={<PackageCheck size={16} />} label="Đã lắp" tone="good" value={stats.installed} />
-          </div>
-          <button className="secondary-button bg-white min-[1120px]:justify-self-end" disabled={loading} onClick={loadData} type="button">
+          <Button variant="outline" disabled={loading} onClick={() => { setInventoryMetaLoaded(false); void loadData(true); }} type="button">
             {loading ? <Loader2 className="spin-icon" size={17} /> : <History size={17} />}
             {loading ? 'Đang tải' : 'Làm mới'}
-          </button>
+          </Button>
         </div>
 
-        <div className="grid gap-3 p-3 min-[1180px]:grid-cols-[minmax(0,1fr)_auto] min-[1180px]:items-center">
+        <div className="grid gap-3 rounded-xl border border-[#e4e1dc] bg-white p-3 shadow-sm sm:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <nav aria-label="Khu vực kho máy" className="flex flex-wrap items-center gap-1">
+              <TabButton active={tab === 'stock'} icon={<Boxes size={16} />} label="Tồn kho" onClick={() => updateInventoryState('stock', query, 'ALL')} />
+              <TabButton active={tab === 'installed'} icon={<PackageCheck size={16} />} label="Đã lắp" onClick={() => updateInventoryState('installed', query, 'ALL')} />
+              <TabButton active={tab === 'history'} icon={<History size={16} />} label="Lịch sử" onClick={() => updateInventoryState('history', query, 'ALL')} />
+            </nav>
+          </div>
           {tab === 'stock' ? (
             <StockFilterRail
               activeStatus={statusFilter}
+              loading={loading}
               stats={stats}
               onChange={(nextStatus) => updateInventoryState('stock', query, nextStatus)}
             />
-          ) : (
-            <span className="text-sm font-bold text-[#667085]">{tab === 'installed' ? 'Máy đã lắp đặt tại khách hàng' : 'Lịch sử điều chuyển kho'}</span>
-          )}
-          <div className="flex flex-wrap gap-2 min-[1180px]:justify-end">
-            <TabButton active={tab === 'stock'} icon={<Boxes size={16} />} label="Tồn kho" onClick={() => updateInventoryState('stock', query, 'ALL')} />
-            <TabButton active={tab === 'installed'} icon={<PackageCheck size={16} />} label="Đã lắp" onClick={() => updateInventoryState('installed', query, 'ALL')} />
-            <TabButton active={tab === 'history'} icon={<History size={16} />} label="Lịch sử" onClick={() => updateInventoryState('history', query, 'ALL')} />
-          </div>
+          ) : null}
         </div>
       </section>
 
-      <InventoryResultToolbar
-        count={tab === 'history' ? filteredMovements.length : filteredMachines.length}
-        query={query}
-        searchPlaceholder={tab === 'history' ? 'Tìm phiếu, máy, khách hàng' : 'Tìm mã máy, serial, model'}
-        subtitle={tab === 'history' ? 'Lịch sử kho' : tab === 'installed' ? 'Máy đã lắp' : 'Danh sách kho'}
-        title={tab === 'history' ? 'Lịch sử điều chuyển' : tab === 'installed' ? 'Máy đang ở khách hàng' : statusFilter === 'ALL' ? 'Tất cả máy trong kho' : displayLabel(statusFilter)}
-        onQueryChange={(nextQuery) => updateInventoryState(tab, nextQuery, statusFilter)}
-      />
+      <section className="overflow-hidden rounded-xl border border-[#e4e1dc] bg-white shadow-sm">
+        <InventoryResultToolbar
+          count={tab === 'history' ? movementTotal : machineTotal}
+          loading={loading}
+          query={query}
+          searchPlaceholder={tab === 'history' ? 'Tìm phiếu, máy, khách hàng' : 'Tìm mã máy, serial, model'}
+          subtitle={tab === 'history' ? 'Lịch sử kho' : tab === 'installed' ? 'Máy đã lắp' : 'Danh sách kho'}
+          title={tab === 'history' ? 'Lịch sử điều chuyển' : tab === 'installed' ? 'Máy đang ở khách hàng' : statusFilter === 'ALL' ? 'Tất cả máy trong kho' : displayLabel(statusFilter)}
+          onQueryChange={(nextQuery) => updateInventoryState(tab, nextQuery, statusFilter)}
+        />
 
-      {tab === 'history' ? (
-        <HistoryTable loading={loading} movements={filteredMovements} resetKey={`history-${query}`} />
-      ) : (
-        <section className="grid gap-3">
+        {tab === 'history' ? (
+          <HistoryTable
+            loading={loading}
+            movements={filteredMovements}
+            page={movementPage}
+            pageSize={10}
+            total={movementTotal}
+            totalPages={movementTotalPages}
+            onPageChange={setMovementPage}
+          />
+        ) : (
           <MachineTable
             loading={loading}
             machines={filteredMachines}
             mode={tab}
-            resetKey={`${tab}-${statusFilter}-${query}`}
+            page={machinePage}
+            pageSize={10}
+            total={machineTotal}
+            totalPages={machineTotalPages}
+            onPageChange={setMachinePage}
             canManageInventory={currentRole === 'admin'}
             returnTo={returnToInventory}
             splitAccessoryMachineIds={splitAccessoryMachineIds}
             onMove={openMovement}
             onView={setSelectedMachine}
           />
-        </section>
-      )}
+        )}
+      </section>
 
       {selectedMachine ? (
         <MachinePreviewModal machine={selectedMachine} onClose={() => setSelectedMachine(null)} returnTo={returnToInventory} />
@@ -302,7 +348,7 @@ export function InventoryMovementsPage({ currentRole }: { currentRole: RoleName 
             {activeMove.action.requiresCustomer ? (
               <label className="grid gap-2 text-sm font-semibold text-[#333333]">
                 Khách hàng
-                <select className={fieldClass} onChange={(event) => setMovementCustomerId(event.target.value)} required value={movementCustomerId}>
+                <select className={fieldClass} disabled={!customersLoaded} onChange={(event) => setMovementCustomerId(event.target.value)} required value={movementCustomerId}>
                   <option value="">Chọn khách hàng</option>
                   {customers.map((customer) => (
                     <option key={customer.id} value={customer.id}>
@@ -310,10 +356,9 @@ export function InventoryMovementsPage({ currentRole }: { currentRole: RoleName 
                     </option>
                   ))}
                 </select>
+                {!customersLoaded ? <span className="text-xs font-medium text-[#667085]">Đang tải danh sách khách hàng…</span> : null}
               </label>
             ) : null}
-
-            <MovementChecklist action={activeMove.action} />
 
             <label className="grid gap-2 text-sm font-semibold text-[#333333]">
               Ghi chú
@@ -370,21 +415,22 @@ function InventoryMetric({
   icon: ReactNode;
   label: string;
   tone: 'good' | 'warn' | 'danger' | 'neutral';
-  value: number;
+  value: number | string;
 }) {
   return (
-    <div className="grid min-h-[74px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[16px] border border-[#e8ecef] bg-white px-3 py-2.5">
+    <Card className="grid min-h-[72px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5 shadow-none">
       <span className="min-w-0">
         <span className="block truncate text-xs font-bold text-[#667085]">{label}</span>
         <strong className="mt-1 block text-2xl leading-none tracking-[-0.04em] text-[#18181b]">{value}</strong>
       </span>
       <span className={`inline-flex h-9 w-9 items-center justify-center rounded-[13px] ${summaryIconTone[tone]}`}>{icon}</span>
-    </div>
+    </Card>
   );
 }
 
 function InventoryResultToolbar({
   count,
+  loading,
   onQueryChange,
   query,
   searchPlaceholder,
@@ -392,6 +438,7 @@ function InventoryResultToolbar({
   title,
 }: {
   count: number;
+  loading: boolean;
   onQueryChange: (value: string) => void;
   query: string;
   searchPlaceholder: string;
@@ -399,33 +446,41 @@ function InventoryResultToolbar({
   title: string;
 }) {
   return (
-    <section className="grid gap-3 rounded-[20px] border border-[#e4e4e7] bg-white p-3 shadow-[0_10px_24px_rgba(24,24,27,0.04)] min-[1180px]:grid-cols-[minmax(220px,0.58fr)_minmax(300px,0.9fr)_auto] min-[1180px]:items-center">
-      <div className="min-w-0">
-        <span className="text-xs font-black text-[#667085]">{subtitle}</span>
-        <h2 className="mt-1 truncate text-xl font-black tracking-[-0.02em] text-[#18181b]">{title}</h2>
+      <div className="grid gap-4 border-b border-[#e9e5df] bg-white p-4 sm:grid-cols-[minmax(220px,0.72fr)_minmax(320px,1fr)] sm:items-center sm:px-5 sm:py-4">
+        <div className="min-w-0">
+          <span className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#8b8178]">{subtitle}</span>
+          <h2 className="mt-1 truncate text-lg font-semibold tracking-[-0.02em] text-[#30383c]">{title}</h2>
+        </div>
+        <div className="flex h-12 min-w-0 items-center gap-3 rounded-lg border border-[#d9d3cb] bg-white px-3.5 transition focus-within:border-[#9b1724] focus-within:ring-4 focus-within:ring-[#9b1724]/10">
+          <Search aria-hidden="true" className="shrink-0 text-[#817970]" size={19} />
+          <Input
+            aria-label={searchPlaceholder}
+            className="h-full min-w-0 flex-1 border-0 bg-transparent px-0 font-sans text-sm shadow-none placeholder:text-[#8c8985] focus-visible:ring-0"
+            onChange={(event) => onQueryChange(event.target.value)}
+            placeholder={searchPlaceholder}
+            value={query}
+          />
+          {query ? (
+            <button aria-label="Xóa nội dung tìm kiếm" className="rounded p-1 text-[#817970] hover:bg-[#eeeae4] hover:text-[#252525]" onClick={() => onQueryChange('')} type="button">
+              <X aria-hidden="true" size={16} />
+            </button>
+          ) : null}
+          <span aria-live="polite" className="shrink-0 border-l border-[#ded8d0] pl-3 text-xs font-semibold text-[#706a64]">
+            {loading ? 'Đang tải' : `${count} kết quả`}
+          </span>
+        </div>
       </div>
-      <label className="flex min-h-11 min-w-0 items-center gap-2.5 rounded-[16px] border border-[#e4e4e7] bg-[#fbfbfc] px-3 text-[#666666] transition focus-within:border-[#18181b] focus-within:bg-white focus-within:shadow-[0_0_0_3px_rgba(24,24,27,0.10)]">
-        <Search size={18} />
-        <input
-          className="min-w-0 flex-1 border-0 bg-transparent font-sans text-[#1f1f1f] outline-none"
-          onChange={(event) => onQueryChange(event.target.value)}
-          placeholder={searchPlaceholder}
-          value={query}
-        />
-      </label>
-      <span className="rounded-[14px] border border-[#e8ecef] bg-[#fbfbfc] px-3 py-2 text-sm font-bold text-[#3f3f46] min-[980px]:justify-self-end">
-        {count} kết quả
-      </span>
-    </section>
   );
 }
 
 function StockFilterRail({
   activeStatus,
+  loading,
   onChange,
   stats,
 }: {
   activeStatus: StatusFilter;
+  loading: boolean;
   onChange: (status: StatusFilter) => void;
   stats: {
     accessorySplit: number;
@@ -434,12 +489,12 @@ function StockFilterRail({
     returned: number;
   };
 }) {
-  const items: Array<{ count: number; label: string; value: StatusFilter }> = [
-    { count: stats.available + stats.reserved + stats.returned + stats.accessorySplit, label: 'Tất cả', value: 'ALL' },
-    { count: stats.available, label: 'Sẵn sàng', value: 'IN_STOCK' },
-    { count: stats.reserved, label: 'Đã giữ', value: 'RESERVED' },
-    { count: stats.returned, label: 'Thu hồi', value: 'RETURNED' },
-    { count: stats.accessorySplit, label: 'Tách phụ kiện', value: 'ACCESSORY_SPLIT' },
+  const items: Array<{ count: number | string; label: string; value: StatusFilter }> = [
+    { count: loading ? '—' : stats.available + stats.reserved + stats.returned + stats.accessorySplit, label: 'Tất cả', value: 'ALL' },
+    { count: loading ? '—' : stats.available, label: 'Sẵn sàng', value: 'IN_STOCK' },
+    { count: loading ? '—' : stats.reserved, label: 'Đã giữ', value: 'RESERVED' },
+    { count: loading ? '—' : stats.returned, label: 'Thu hồi', value: 'RETURNED' },
+    { count: loading ? '—' : stats.accessorySplit, label: 'Tách phụ kiện', value: 'ACCESSORY_SPLIT' },
   ];
 
   return (
@@ -449,20 +504,18 @@ function StockFilterRail({
         const active = activeStatus === item.value;
 
         return (
-          <button
-            className={[
-              'inline-flex min-h-8 items-center gap-2 rounded-[999px] border px-3 text-sm font-bold transition',
-              active
-                ? 'border-[#18181b] bg-[#18181b] text-white shadow-[0_8px_18px_rgba(24,24,27,0.14)]'
-                : 'border-[#e4e4e7] bg-white text-[#3f3f46] hover:border-[#18181b]/40 hover:bg-[#fafafa]',
-            ].join(' ')}
+          <Button
+            aria-pressed={active}
+            className={active ? 'border-primary bg-primary text-primary-foreground hover:bg-primary/90' : ''}
             key={item.value}
             onClick={() => onChange(item.value)}
+            size="sm"
             type="button"
+            variant={active ? 'default' : 'outline'}
           >
             <span>{item.label}</span>
             <strong className={active ? 'text-white' : 'text-[#18181b]'}>{item.count}</strong>
-          </button>
+          </Button>
         );
       })}
     </div>
@@ -471,18 +524,16 @@ function StockFilterRail({
 
 function TabButton({ active, icon, label, onClick }: { active: boolean; icon: ReactNode; label: string; onClick: () => void }) {
   return (
-    <button
-      className={`inline-flex min-h-9 items-center justify-center gap-2 rounded-[999px] border px-3 text-sm font-bold transition ${
-        active
-          ? 'border-[#18181b] bg-[#18181b] text-white shadow-[0_8px_18px_rgba(24,24,27,0.14)]'
-          : 'border-[#e4e4e7] bg-white text-[#3f3f46] hover:border-[#18181b]/40 hover:bg-[#fafafa]'
-      }`}
+    <Button
+      aria-pressed={active}
+      className={active ? 'border-primary bg-primary text-primary-foreground hover:bg-primary/90' : ''}
       onClick={onClick}
       type="button"
+      variant={active ? 'default' : 'outline'}
     >
       {icon}
       {label}
-    </button>
+    </Button>
   );
 }
 
@@ -490,7 +541,11 @@ function MachineTable({
   loading,
   machines,
   mode,
-  resetKey,
+  page,
+  pageSize,
+  total,
+  totalPages,
+  onPageChange,
   canManageInventory,
   returnTo,
   splitAccessoryMachineIds,
@@ -500,23 +555,35 @@ function MachineTable({
   loading: boolean;
   machines: Machine[];
   mode: 'stock' | 'installed';
-  resetKey: string;
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+  onPageChange: (page: number) => void;
   canManageInventory: boolean;
   returnTo: string;
   splitAccessoryMachineIds: Set<string>;
   onMove: (machine: Machine, action: MovementAction) => void;
   onView: (machine: Machine) => void;
 }) {
-  const pagination = usePagedRows(machines, resetKey);
+  const pagination = { page, pageSize, total, totalPages, onPageChange };
 
   return (
     <>
-      <div className="responsive-table-wrap overflow-x-auto rounded-t-[22px] border border-[#e4e4e7] bg-white font-sans shadow-[0_14px_34px_rgba(24,24,27,0.05)]">
-        <table className="responsive-data-table w-full min-w-[1040px] border-collapse">
+      <div className="responsive-table-wrap overflow-x-auto font-sans">
+        <table className="inventory-table-heading responsive-data-table w-full min-w-[1120px] !table-fixed border-collapse">
+          <colgroup>
+            <col className="w-[18%]" />
+            <col className="w-[18%]" />
+            <col className="w-[17%]" />
+            <col className="w-[11%]" />
+            <col className="w-[15%]" />
+            <col className="w-[21%]" />
+          </colgroup>
           <thead>
             <tr>
               {['Máy', 'Serial / Model', 'Khách hàng', 'Trạng thái', mode === 'installed' ? 'Bảo hành / Kỹ sư' : 'Phụ kiện', 'Thao tác'].map((header) => (
-                <th className="border-b border-[#eeeeee] bg-[#fafafa] px-4 py-3 text-left text-xs font-medium text-[#666666]" key={header}>
+                <th className="border-b border-[#e9e5df] bg-white px-4 py-3.5 text-left text-[11px] font-bold uppercase tracking-[0.08em] text-[#766f68]" key={header}>
                   {header}
                 </th>
               ))}
@@ -524,9 +591,9 @@ function MachineTable({
           </thead>
           <tbody>
             {loading ? <LoadingRows columns={6} /> : null}
-            {!loading && pagination.rows.map((machine) => (
+            {!loading && machines.map((machine) => (
               <tr
-                className="cursor-pointer even:bg-[#fcfdff] hover:bg-[#fafafa] focus:bg-[#fafafa] focus:outline-none focus-visible:shadow-[inset_3px_0_0_#18181b]"
+                className="group cursor-pointer transition-colors hover:bg-[#fbf8f4] focus:bg-[#fbf8f4] focus:outline-none focus-visible:shadow-[inset_3px_0_0_#9b1724]"
                 key={machine.id}
                 onClick={() => onView(machine)}
                 onKeyDown={(event) => {
@@ -538,15 +605,15 @@ function MachineTable({
                 tabIndex={0}
               >
                 <td className={cellClass}>
-                  <strong className="block text-[#1f1f1f]">{machine.machineCode || 'Chưa có mã máy'}</strong>
-                  <span className="mt-1 block text-xs text-[#666666]">{machine.name || machine.modelName || 'Thiết bị'}</span>
+                  <strong className="block text-sm font-semibold tracking-[-0.01em] text-[#242321]">{machine.machineCode || 'Chưa có mã máy'}</strong>
+                  <span className="mt-1 block max-w-[280px] text-xs leading-5 text-[#77716b]">{machine.name || machine.modelName || 'Thiết bị'}</span>
                 </td>
                 <td className={cellClass}>
                   <MachineSerialLink machine={machine} />
-                  <span className="mt-1 block text-xs text-[#666666]">{machine.machineModel?.code || machine.modelName || machine.machineModel?.name || '-'}</span>
+                  <span className="mt-1 block text-xs text-[#77716b]">{machine.machineModel?.code || machine.modelName || machine.machineModel?.name || '-'}</span>
                 </td>
                 <td className={cellClass}>
-                  <span className="block max-w-[220px] truncate">{machine.customer?.name || '-'}</span>
+                  <span className="block max-w-[220px] truncate" title={machine.customer?.name || undefined}>{machine.customer?.name || '-'}</span>
                   {machine.customer?.province ? <span className="mt-1 block text-xs text-[#666666]">{machine.customer.province}</span> : null}
                 </td>
                 <td className={cellClass}>
@@ -556,28 +623,28 @@ function MachineTable({
                 <td className={cellClass}>
                   {mode === 'installed' ? (
                     <>
-                      <span className="block">{machine.warrantyEndDate ? formatValue(machine.warrantyEndDate) : 'Chưa có hạn BH'}</span>
+                      <span className="block whitespace-nowrap">{machine.warrantyEndDate ? formatValue(machine.warrantyEndDate) : 'Chưa có hạn BH'}</span>
                       <span className="text-xs text-[#666666]">{machine.primaryEngineer?.fullName || machine.primaryEngineer?.email || 'Chưa có kỹ sư'}</span>
                     </>
                   ) : (
                     `${machine.accessories?.length ?? 0} phụ kiện`
                   )}
                 </td>
-                <td className={`${cellClass} min-w-[260px]`}>
-                  <div className="flex flex-wrap gap-2" onClick={(event) => event.stopPropagation()}>
+                <td className={`${cellClass} min-w-[310px]`}>
+                  <div className="grid max-w-[440px] grid-cols-2 gap-1.5" onClick={(event) => event.stopPropagation()}>
                     {mode === 'installed' ? (
                       <>
                         {canManageInventory ? (
-                          <button className="secondary-button" onClick={() => onMove(machine, movementActions.return)} type="button">
+                          <button className="secondary-button min-h-8 w-full gap-1 px-2 text-xs" onClick={() => onMove(machine, movementActions.return)} type="button">
                             <RotateCcw size={15} />
                             Thu hồi
                           </button>
                         ) : null}
-                        <Link className="secondary-button" to={`/service-tickets/create?kind=repair&machineId=${machine.id}&returnTo=${returnTo}`}>
+                        <Link className="secondary-button min-h-8 w-full gap-1 px-2 text-xs" to={`/service-tickets/create?kind=repair&machineId=${machine.id}&returnTo=${returnTo}`}>
                           <Wrench size={15} />
                           Sửa chữa
                         </Link>
-                        <Link className="secondary-button" to={`/service-tickets/create?kind=maintenance&machineId=${machine.id}&returnTo=${returnTo}`}>
+                        <Link className="secondary-button min-h-8 w-full gap-1 px-2 text-xs" to={`/service-tickets/create?kind=maintenance&machineId=${machine.id}&returnTo=${returnTo}`}>
                           <ClipboardCheck size={15} />
                           Bảo trì
                         </Link>
@@ -585,25 +652,25 @@ function MachineTable({
                     ) : (
                       <>
                         {canManageInventory && machine.inventoryStatus === 'IN_STOCK' ? (
-                          <button className="secondary-button" onClick={() => onMove(machine, movementActions.reserve)} type="button">
+                          <button className="secondary-button min-h-8 w-full gap-1 px-2 text-xs" onClick={() => onMove(machine, movementActions.reserve)} type="button">
                             <ClipboardCheck size={15} />
                             Giữ máy
                           </button>
                         ) : null}
                         {canInstallFromInventory(machine) ? (
-                          <Link className="primary-button" to={`/installations/create?machineId=${machine.id}&returnTo=${returnTo}`}>
+                          <Link className="primary-button min-h-8 w-full gap-1 px-2 text-xs" to={`/installations/create?machineId=${machine.id}&returnTo=${returnTo}`}>
                             <PackageCheck size={15} />
                             Lắp đặt
                           </Link>
                         ) : null}
                         {machine.inventoryStatus === 'RETURNED' ? (
                           <>
-                            <Link className="secondary-button" to={`/service-tickets/create?kind=repair&machineId=${machine.id}&returnTo=${returnTo}`}>
+                            <Link className="secondary-button min-h-8 w-full gap-1 px-2 text-xs" to={`/service-tickets/create?kind=repair&machineId=${machine.id}&returnTo=${returnTo}`}>
                               <Wrench size={15} />
                               Sửa/kiểm tra
                             </Link>
                             {canManageInventory ? (
-                              <button className="primary-button" onClick={() => onMove(machine, movementActions.returnToCustomer)} type="button">
+                              <button className="primary-button min-h-8 w-full gap-1 px-2 text-xs" onClick={() => onMove(machine, movementActions.returnToCustomer)} type="button">
                                 <PackageCheck size={15} />
                                 Trả khách
                               </button>
@@ -611,19 +678,19 @@ function MachineTable({
                           </>
                         ) : null}
                         {canManageInventory && (machine.inventoryStatus === 'RETURNED' || machine.inventoryStatus === 'ACCESSORY_SPLIT') ? (
-                          <button className="primary-button" onClick={() => onMove(machine, movementActions.import)} type="button">
+                          <button className="primary-button min-h-8 w-full gap-1 px-2 text-xs" onClick={() => onMove(machine, movementActions.import)} type="button">
                             <PackageCheck size={15} />
                             Nhập lại kho
                           </button>
                         ) : null}
                         {canManageInventory && (machine.inventoryStatus === 'IN_STOCK' || (machine.inventoryStatus === 'RETURNED' && machine.status !== 'REPAIRING')) ? (
-                          <button className="secondary-button" onClick={() => onMove(machine, movementActions.splitAccessory)} type="button">
+                          <button className="secondary-button min-h-8 w-full gap-1 px-2 text-xs" onClick={() => onMove(machine, movementActions.splitAccessory)} type="button">
                             <Split size={15} />
                             Tách phụ kiện
                           </button>
                         ) : null}
                         {canManageInventory && (machine.inventoryStatus === 'IN_STOCK' || machine.inventoryStatus === 'RESERVED') && !splitAccessoryMachineIds.has(machine.id) ? (
-                          <Link className="secondary-button" to={`/installations/create?machineId=${machine.id}&returnTo=${returnTo}`}>
+                          <Link className="secondary-button min-h-8 w-full gap-1 px-2 text-xs" to={`/installations/create?machineId=${machine.id}&returnTo=${returnTo}`}>
                             <ShoppingCart size={15} />
                             Bán máy
                           </Link>
@@ -722,9 +789,6 @@ function MachinePreviewModal({ machine, onClose, returnTo }: { machine: Machine;
                 </div>
               </section>
 
-              <section className="rounded-[18px] border border-[#e4e4e7] bg-[#f4f4f5] p-4">
-                <h3 className="font-semibold text-[#182033]">Gợi ý thao tác</h3>
-              </section>
             </aside>
           </div>
         </div>
@@ -764,9 +828,10 @@ function MachineSerialLink({ machine }: { machine: Machine }) {
 
   return (
     <Link
-      className="block w-fit font-semibold text-[#18181b] underline decoration-[#cbd5e1] underline-offset-4 transition hover:text-[#0f5ea8] hover:decoration-[#0f5ea8]"
+      className="block min-w-0 max-w-full truncate font-semibold text-foreground underline decoration-border underline-offset-4 transition hover:text-[#8d1825] hover:decoration-[#8d1825]"
       onClick={(event) => event.stopPropagation()}
       to={`/technical-machines/${machine.id}`}
+      title={machine.serialNumber}
     >
       {machine.serialNumber}
     </Link>
@@ -782,17 +847,33 @@ function PreviewField({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-function HistoryTable({ loading, movements, resetKey }: { loading: boolean; movements: InventoryMovement[]; resetKey: string }) {
-  const pagination = usePagedRows(movements, resetKey);
+function HistoryTable({
+  loading,
+  movements,
+  page,
+  pageSize,
+  total,
+  totalPages,
+  onPageChange,
+}: {
+  loading: boolean;
+  movements: InventoryMovement[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+  onPageChange: (page: number) => void;
+}) {
+  const pagination = { page, pageSize, total, totalPages, onPageChange };
 
   return (
     <>
-      <div className="responsive-table-wrap overflow-x-auto rounded-t-[22px] border border-[#e4e4e7] bg-white font-sans shadow-[0_14px_34px_rgba(24,24,27,0.05)]">
-        <table className="responsive-data-table w-full min-w-[980px] border-collapse">
+      <div className="responsive-table-wrap overflow-x-auto font-sans">
+        <table className="inventory-table-heading responsive-data-table w-full min-w-[980px] border-collapse">
           <thead>
             <tr>
               {['Mã phiếu', 'Loại', 'Máy', 'Chuyển trạng thái', 'Khách hàng', 'Người tạo', 'Ngày'].map((header) => (
-                <th className="border-b border-[#eeeeee] bg-[#fafafa] px-4 py-3 text-left text-xs font-medium text-[#666666]" key={header}>
+                <th className="border-b border-[#e9e5df] bg-white px-4 py-3.5 text-left text-[11px] font-bold uppercase tracking-[0.08em] text-[#766f68]" key={header}>
                   {header}
                 </th>
               ))}
@@ -800,8 +881,8 @@ function HistoryTable({ loading, movements, resetKey }: { loading: boolean; move
           </thead>
           <tbody>
             {loading ? <LoadingRows columns={7} /> : null}
-            {!loading && pagination.rows.map((movement) => (
-              <tr className="even:bg-[#fcfdff] hover:bg-[#fafafa]" key={movement.id}>
+            {!loading && movements.map((movement) => (
+              <tr className="transition-colors hover:bg-[#fbf8f4]" key={movement.id}>
                 <td className={cellClass}>{movement.code || '-'}</td>
                 <td className={cellClass}>{displayLabel(movement.type)}</td>
                 <td className={cellClass}>{movement.machine ? machineLabel(movement.machine) : '-'}</td>
@@ -822,31 +903,6 @@ function HistoryTable({ loading, movements, resetKey }: { loading: boolean; move
       <InventoryTablePager {...pagination} disabled={loading} label="phiếu" />
     </>
   );
-}
-
-function usePagedRows<T>(items: T[], resetKey: string) {
-  const [page, setPage] = useState(1);
-  const pageSize = 10;
-  const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
-  const currentPage = Math.min(page, totalPages);
-  const rows = items.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-
-  useEffect(() => {
-    setPage(1);
-  }, [items.length, resetKey]);
-
-  useEffect(() => {
-    setPage((current) => Math.min(current, totalPages));
-  }, [totalPages]);
-
-  return {
-    page: currentPage,
-    pageSize,
-    rows,
-    total: items.length,
-    totalPages,
-    onPageChange: setPage,
-  };
 }
 
 function InventoryTablePager({
@@ -870,16 +926,16 @@ function InventoryTablePager({
   const last = Math.min(total, page * pageSize);
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-b-[22px] border-x border-b border-[#e4e4e7] bg-[#fafafa] px-4 py-3 text-sm font-medium text-[#666666]">
-      <span>{total ? `${first}-${last}/${total} ${label}` : `0 ${label}`}</span>
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#ece9e4] bg-[#fcfbf9] px-4 py-3 text-sm font-medium text-[#666666]">
+      <span>{disabled ? 'Đang tải…' : total ? `${first}-${last}/${total} ${label}` : `0 ${label}`}</span>
       <div className="flex items-center gap-2">
-        <button className="secondary-button compact" disabled={disabled || page <= 1} onClick={() => onPageChange(Math.max(1, page - 1))} type="button">
+        <Button size="sm" variant="outline" disabled={disabled || page <= 1} onClick={() => onPageChange(Math.max(1, page - 1))} type="button">
           Trước
-        </button>
+        </Button>
         <span>Trang {page}/{totalPages}</span>
-        <button className="secondary-button compact" disabled={disabled || page >= totalPages} onClick={() => onPageChange(Math.min(totalPages, page + 1))} type="button">
+        <Button size="sm" variant="outline" disabled={disabled || page >= totalPages} onClick={() => onPageChange(Math.min(totalPages, page + 1))} type="button">
           Sau
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -887,46 +943,7 @@ function InventoryTablePager({
 
 function StatusBadge({ value }: { value: InventoryStatus }) {
   const tone = value === 'INSTALLED' ? 'good' : value === 'RESERVED' ? 'warn' : value === 'SOLD' ? 'danger' : 'neutral';
-  return <span className={`inline-flex min-h-7 items-center rounded-full border px-2.5 text-xs font-medium ${statusToneClass[tone]}`}>{displayLabel(value)}</span>;
-}
-
-function MovementChecklist({ action }: { action: MovementAction }) {
-  const items =
-    action.type === 'RETURN'
-      ? [
-          'Ghi rõ lý do thu hồi và tình trạng máy khi nhận',
-          'Đối chiếu serial máy và phụ kiện đi kèm',
-          'Chụp ảnh tình trạng máy/phụ kiện trước khi nhập kho',
-          'Nếu cần sửa, tạo phiếu sửa chữa ngay sau khi thu hồi',
-        ]
-      : action.label.includes('Trả khách')
-        ? [
-            'Xác nhận máy đã kiểm tra/sửa xong trước khi trả khách',
-            'Đối chiếu đủ phụ kiện lúc trả lại',
-            'Ghi nhận người nhận bàn giao và thời điểm trả',
-            'Chụp ảnh/biên bản bàn giao lại nếu có',
-          ]
-        : action.type === 'IMPORT'
-          ? [
-              'Kiểm tra lại tình trạng máy trước khi nhập kho sẵn sàng',
-              'Cập nhật phụ kiện còn thiếu nếu có',
-              'Ghi chú rõ nguồn nhập lại kho',
-            ]
-          : [];
-
-  if (!items.length) return null;
-
-  return (
-    <div className="grid gap-2 rounded-lg border border-[#dbe5ef] bg-[#fafafa] p-3">
-      <strong className="text-sm text-[#1f1f1f]">Checklist nghiệp vụ kho</strong>
-      {items.map((item) => (
-        <label className="flex items-start gap-2 text-sm leading-5 text-[#333333]" key={item}>
-          <input className="mt-1" type="checkbox" />
-          <span>{item}</span>
-        </label>
-      ))}
-    </div>
-  );
+  return <span className={`inline-flex min-h-7 items-center whitespace-nowrap rounded-full border px-2.5 text-xs font-medium ${statusToneClass[tone]}`}>{displayLabel(value)}</span>;
 }
 
 function LoadingRows({ columns }: { columns: number }) {
@@ -956,27 +973,6 @@ function EmptyRow({ columns }: { columns: number }) {
       </td>
     </tr>
   );
-}
-
-function machineSearchText(machine: Machine) {
-  return [machine.machineCode, machine.serialNumber, machine.modelName, machine.name, machine.customer?.name, machine.inventoryStatus]
-    .filter(Boolean)
-    .join(' ')
-    .toLowerCase();
-}
-
-function compareInventoryMachines(a: Machine, b: Machine) {
-  const priority = (machine: Machine) => {
-    if (machine.inventoryStatus === 'RETURNED' && machine.status === 'REPAIRING') return 0;
-    if (machine.inventoryStatus === 'RETURNED') return 1;
-    if (machine.inventoryStatus === 'RESERVED') return 2;
-    if (machine.inventoryStatus === 'IN_STOCK') return 3;
-    if (machine.inventoryStatus === 'ACCESSORY_SPLIT') return 4;
-    return 5;
-  };
-  const byPriority = priority(a) - priority(b);
-  if (byPriority !== 0) return byPriority;
-  return machineLabel(a).localeCompare(machineLabel(b));
 }
 
 function canInstallFromInventory(machine: Machine) {
@@ -1019,12 +1015,12 @@ const movementActions = {
 } satisfies Record<string, MovementAction>;
 
 const cellClass = 'border-b border-[#eeeeee] px-4 py-3.5 text-left align-middle text-[#202939]';
-const fieldClass = 'min-h-11 w-full rounded-lg border border-[#d6d6d6] bg-white px-3 font-sans text-[#1f1f1f] outline-none focus:border-[#18181b] focus:shadow-[0_0_0_3px_rgba(24,24,27,0.12)]';
+const fieldClass = 'h-10 w-full rounded-md border border-input bg-background px-3 font-sans text-foreground outline-none transition focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:ring-offset-1';
 const statusToneClass = {
   good: 'border-[#b9e8ca] bg-[#eefaf3] text-[#177245]',
   warn: 'border-[#efd8a8] bg-[#fff8ed] text-[#9b5a17]',
   danger: 'border-[#fecdd3] bg-[#fff1f3] text-[#b5121b]',
-  neutral: 'border-[#e5e5e5] bg-[#f4f7fb] text-[#333333]',
+  neutral: 'border-[#e5e5e5] bg-[#f4f4f5] text-[#333333]',
 };
 
 const summaryIconTone = {

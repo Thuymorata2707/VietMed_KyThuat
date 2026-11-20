@@ -133,8 +133,8 @@ type DemoLoanOptions = {
 type SelectedDemoMachine = { machineId: string; machineUse: DemoLoanForm['machineUse'] };
 
 const panelClass = 'grid min-w-0 gap-5 rounded-[24px] bg-white p-5 shadow-[inset_0_0_0_1px_rgba(24,24,27,0.07),0_12px_30px_rgba(24,24,27,0.05)]';
-const fieldClass = 'h-12 w-full min-w-0 rounded-2xl border border-[#cbd5e1] bg-white px-3 text-sm font-semibold text-[#172033] outline-none transition focus:border-[#2563eb] focus:shadow-[0_0_0_4px_rgba(37,99,235,0.12)] disabled:bg-[#f8fafc] disabled:text-[#94a3b8]';
-const textAreaClass = 'min-h-[104px] w-full min-w-0 rounded-2xl border border-[#cbd5e1] bg-white px-3 py-2.5 text-sm font-semibold leading-6 text-[#172033] outline-none transition focus:border-[#2563eb] focus:shadow-[0_0_0_4px_rgba(37,99,235,0.12)]';
+const fieldClass = 'h-12 w-full min-w-0 rounded-xl border border-input bg-white px-3 text-sm font-medium text-foreground outline-none transition focus:border-[#8d1825] focus:shadow-[0_0_0_3px_rgba(141,24,37,0.12)] disabled:bg-muted disabled:text-muted-foreground';
+const textAreaClass = 'min-h-[104px] w-full min-w-0 rounded-xl border border-input bg-white px-3 py-2.5 text-sm font-medium leading-6 text-foreground outline-none transition focus:border-[#8d1825] focus:shadow-[0_0_0_3px_rgba(141,24,37,0.12)]';
 const labelClass = 'grid min-w-0 gap-2 text-sm font-semibold text-[#334155]';
 
 export function DemoLoanCreatePage({ user }: { user: ApiUser }) {
@@ -696,9 +696,9 @@ function QuickCustomerPanel({
   provinces: ProvinceOption[];
 }) {
   return (
-    <div className={`grid gap-3 rounded-[22px] border border-[#dbeafe] bg-[#f8fbff] p-4 md:col-span-2 ${className || ''}`}>
+    <div className={`grid gap-3 rounded-xl border border-[#e7c8ca] bg-[#fdf8f8] p-4 md:col-span-2 ${className || ''}`}>
       <div>
-        <span className="text-xs font-bold uppercase text-[#2563eb]">Tạo tại phiếu</span>
+        <span className="text-xs font-semibold uppercase text-[#8d1825]">Tạo tại phiếu</span>
         <h3 className="mt-1 text-base font-semibold text-[#172033]">Khách hàng chưa có hồ sơ</h3>
       </div>
       <div className="grid gap-3 md:grid-cols-2">
@@ -711,6 +711,7 @@ function QuickCustomerPanel({
           <select className={fieldClass} onChange={(event) => onChange({ customerType: event.target.value })} value={form.customerType}>
             <option value="HOSPITAL">Bệnh viện</option>
             <option value="CLINIC">Phòng khám</option>
+            <option value="HEALTH_CENTER">Trung tâm y tế</option>
             <option value="LAB">Phòng xét nghiệm</option>
             <option value="DISTRIBUTOR">Nhà phân phối</option>
             <option value="COMPANY">Công ty</option>
@@ -777,9 +778,9 @@ function QuickMachinePanel({
   onSubmit: () => void;
 }) {
   return (
-    <div className={`grid gap-3 rounded-[22px] border border-[#dbeafe] bg-[#f8fbff] p-4 md:col-span-2 ${className || ''}`}>
+    <div className={`grid gap-3 rounded-xl border border-[#e7c8ca] bg-[#fdf8f8] p-4 md:col-span-2 ${className || ''}`}>
       <div>
-        <span className="text-xs font-bold uppercase text-[#2563eb]">Tạo tại phiếu</span>
+        <span className="text-xs font-semibold uppercase text-[#8d1825]">Tạo tại phiếu</span>
         <h3 className="mt-1 text-base font-semibold text-[#172033]">Máy chưa có hồ sơ</h3>
       </div>
       <div className="grid gap-3 md:grid-cols-3">

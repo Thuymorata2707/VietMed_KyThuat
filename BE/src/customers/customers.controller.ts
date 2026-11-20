@@ -39,6 +39,14 @@ export class CustomersController {
     return this.customersService.findAll(query, user);
   }
 
+  @Get('summary')
+  getSummary(
+    @Query() query: ListCustomersQueryDto,
+    @CurrentUser() user: RequestUser,
+  ) {
+    return this.customersService.getSummary(query, user);
+  }
+
   @Get('types')
   getTypes() {
     return this.customersService.getTypes();

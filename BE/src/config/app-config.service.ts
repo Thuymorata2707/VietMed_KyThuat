@@ -75,6 +75,36 @@ export class AppConfigService {
     if (this.isProduction() && !process.env.CORS_ORIGINS?.trim()) {
       throw new Error('CORS_ORIGINS is required in production');
     }
+
+    if (this.isProduction()) {
+      if (this.enableSwagger) {
+        throw new Error('ENABLE_SWAGGER must be false in production');
+      }
+
+      if (!this.authCookieSecure) {
+        throw new Error('AUTH_COOKIE_SECURE must be true in production');
+      }
+
+      for (const origin of this.corsOrigins) {
+        let parsedOrigin: URL;
+        try {
+          parsedOrigin = new URL(origin);
+        } catch {
+          throw new Error('CORS_ORIGINS must contain valid origins in production');
+        }
+
+        if (
+          parsedOrigin.protocol !== 'https:' ||
+          parsedOrigin.origin !== origin ||
+          parsedOrigin.username ||
+          parsedOrigin.password
+        ) {
+          throw new Error(
+            'CORS_ORIGINS must contain exact HTTPS origins in production',
+          );
+        }
+      }
+    }
   }
 
   isProduction(): boolean {

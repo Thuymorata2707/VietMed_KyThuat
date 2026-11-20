@@ -7,6 +7,8 @@ import { getRoleName, homePathForRole } from '../../auth/roles';
 import { Brand } from '../../components/Brand';
 import { queryClient } from '../../lib/queryClient';
 import { queryKeys } from '../../lib/queryKeys';
+import { Button } from '../../components/ui/button';
+import { Input } from '../../components/ui/input';
 
 type LoginPageProps = {
   onLogin: (user: ApiUser) => void;
@@ -44,30 +46,27 @@ export function LoginPage({ onLogin }: LoginPageProps) {
   }
 
   return (
-    <main className="grid min-h-screen place-items-center overflow-hidden bg-[#fafafa] px-6 py-7 max-sm:px-4 max-sm:py-4">
-      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_14%_18%,rgba(14,165,233,0.07),transparent_34%),radial-gradient(circle_at_88%_14%,rgba(191,219,254,0.62),transparent_31%),linear-gradient(135deg,#fafafa,#fafafa_58%,#f4f4f5)]" />
-      <section className="relative grid min-h-[calc(100vh-56px)] w-full max-w-[1360px] grid-cols-[minmax(390px,0.9fr)_minmax(0,1.1fr)] overflow-hidden rounded-[28px] border border-[#e4e4e7] bg-white/90 shadow-[0_30px_90px_rgba(24,24,27,0.13)] backdrop-blur-xl max-[980px]:min-h-[calc(100vh-32px)] max-[980px]:grid-cols-1">
-        <div className="relative grid content-between gap-8 bg-white/92 px-12 py-10 max-[980px]:px-8 max-[620px]:px-5 max-[620px]:py-6">
+    <main className="grid min-h-screen place-items-center bg-muted/40 px-6 py-7 max-sm:px-4 max-sm:py-4">
+      <section className="grid min-h-[min(820px,calc(100vh-56px))] w-full max-w-[1180px] grid-cols-[minmax(390px,0.9fr)_minmax(0,1.1fr)] overflow-hidden rounded-xl border border-border bg-card shadow-lg max-[980px]:min-h-[calc(100vh-32px)] max-[980px]:grid-cols-1">
+        <div className="grid content-between gap-8 bg-card px-12 py-10 max-[980px]:px-8 max-[620px]:px-5 max-[620px]:py-6">
           <div className="flex items-center justify-between gap-4">
             <Brand size="large" />
-            <span className="inline-flex min-h-8 items-center rounded-xl border border-[#b9e8ca] bg-[#eefaf3] px-2.5 text-[12px] font-bold text-[#177245]">
-              Online
-            </span>
+            <span className="text-xs font-medium text-muted-foreground">Cổng nội bộ</span>
           </div>
 
           <div className="grid max-w-[480px] content-center gap-7 self-center justify-self-center py-10 max-[980px]:w-full max-[980px]:max-w-[560px] max-[620px]:py-6">
             <div className="grid gap-3">
-              <span className="text-[12px] font-extrabold uppercase tracking-[0.16em] text-[#18181b]">VietMed Kỹ Thuật</span>
-              <h1 className="max-w-[420px] text-[42px] font-extrabold leading-[1.04] text-[#1f1f1f] max-sm:text-[32px]">
+              <span className="text-xs font-semibold uppercase tracking-[0.12em] text-primary">VietMed Kỹ Thuật</span>
+              <h1 className="max-w-[420px] text-4xl font-semibold leading-tight tracking-tight text-foreground max-sm:text-[32px]">
                 Đăng nhập hệ thống kỹ thuật
               </h1>
             </div>
 
-            <form autoComplete="on" className="grid gap-4 rounded-[24px] border border-[#e4e4e7] bg-[#ffffff] p-4 shadow-[0_8px_24px_rgba(24,24,27,0.05)]" onSubmit={handleSubmit}>
-              <label className="grid gap-2 text-[13px] font-bold text-[#333333]">
+            <form autoComplete="on" className="grid gap-4 rounded-lg border border-border bg-card p-5" onSubmit={handleSubmit}>
+              <label className="grid gap-2 text-sm font-medium text-foreground">
                 Email hoặc tên đăng nhập
-                <input
-                  className="min-h-[52px] rounded-2xl border border-[#ded8d8] bg-[#ffffff] px-4 text-sm font-semibold text-[#1f1f1f] outline-none transition placeholder:text-[#98a3b4] hover:border-[#e4e4e7] focus:border-[#18181b] focus:bg-white focus:shadow-[0_0_0_4px_rgba(24,24,27,0.12)]"
+                <Input
+                  className="h-11 font-normal"
                   autoComplete="username"
                   name="username"
                   onChange={(event) => setIdentifier(event.target.value)}
@@ -76,10 +75,10 @@ export function LoginPage({ onLogin }: LoginPageProps) {
                   value={identifier}
                 />
               </label>
-              <label className="grid gap-2 text-[13px] font-bold text-[#333333]">
+              <label className="grid gap-2 text-sm font-medium text-foreground">
                 Mật khẩu
-                <input
-                  className="min-h-[52px] rounded-2xl border border-[#ded8d8] bg-[#ffffff] px-4 text-sm font-semibold text-[#1f1f1f] outline-none transition placeholder:text-[#98a3b4] hover:border-[#e4e4e7] focus:border-[#18181b] focus:bg-white focus:shadow-[0_0_0_4px_rgba(24,24,27,0.12)]"
+                <Input
+                  className="h-11 font-normal"
                   autoComplete="current-password"
                   name="password"
                   onChange={(event) => setPassword(event.target.value)}
@@ -89,10 +88,10 @@ export function LoginPage({ onLogin }: LoginPageProps) {
                 />
               </label>
               <div>
-                <label className="inline-flex w-fit cursor-pointer items-center gap-2 text-[13px] font-semibold text-[#333333]">
+                <label className="inline-flex w-fit cursor-pointer items-center gap-2 text-sm font-medium text-foreground">
                   <input
                     checked={rememberIdentifier}
-                    className="h-4 w-4 accent-[#971b2b]"
+                    className="h-4 w-4 accent-[#8d1825]"
                     onChange={(event) => {
                       const checked = event.target.checked;
                       setRememberIdentifier(checked);
@@ -104,18 +103,18 @@ export function LoginPage({ onLogin }: LoginPageProps) {
                 </label>
               </div>
               {error ? (
-                <p className="rounded-2xl border border-[#fecdd3] bg-[#fff1f3] px-3.5 py-3 text-[14px] font-bold leading-5 text-[#b5121b]">
+                <p className="rounded-md border border-destructive/20 bg-destructive/5 px-3.5 py-3 text-sm font-medium leading-5 text-destructive">
                   {error}
                 </p>
               ) : null}
-              <button
-                className="inline-flex min-h-[54px] items-center justify-center gap-2 rounded-2xl bg-[linear-gradient(180deg,#18181b,#18181b)] px-[18px] font-bold text-white shadow-[0_18px_34px_rgba(24,24,27,0.24),inset_0_1px_0_rgba(255,255,255,0.22)] transition hover:-translate-y-px hover:bg-[#09090b] disabled:hover:translate-y-0"
+              <Button
+                className="h-11 w-full"
                 disabled={loginMutation.isPending}
                 type="submit"
               >
                 {loginMutation.isPending ? 'Đang đăng nhập' : 'Đăng nhập'}
                 <ChevronRight size={18} />
-              </button>
+              </Button>
             </form>
 
             <div className="grid gap-2 border-t border-[#e4e4e7] pt-5 text-[13px] leading-5 text-[#666666]">
@@ -126,21 +125,18 @@ export function LoginPage({ onLogin }: LoginPageProps) {
             </div>
           </div>
 
-          <span className="text-[12px] font-semibold text-[#8a8a8a]">VietMed Ky Thuat · Internal workspace</span>
+          <span className="text-xs font-medium text-muted-foreground">VietMed Kỹ Thuật · Hệ thống nội bộ</span>
         </div>
 
-        <aside className="relative overflow-hidden bg-[#f4f4f5] p-8 text-[#1f1f1f] max-[980px]:min-h-[420px] max-[620px]:p-5">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_16%,rgba(37,99,235,0.11),transparent_28%),radial-gradient(circle_at_82%_78%,rgba(228,228,231,0.50),transparent_36%),linear-gradient(135deg,#fafafa,#f4f4f5_48%,#fafafa)]" />
-          <div className="absolute inset-0 opacity-55 [background-image:linear-gradient(rgba(24,24,27,0.055)_1px,transparent_1px),linear-gradient(90deg,rgba(24,24,27,0.045)_1px,transparent_1px)] [background-size:34px_34px]" />
-          <div className="absolute inset-x-0 top-0 h-px bg-[#e4e4e7]" />
-          <div className="absolute inset-y-0 left-0 w-px bg-[#e4e4e7]" />
+        <aside className="relative overflow-hidden border-l border-border bg-muted/30 p-8 text-foreground max-[980px]:min-h-[360px] max-[620px]:p-5 max-[980px]:border-l-0 max-[980px]:border-t">
+          <div className="absolute inset-0 opacity-35 [background-image:linear-gradient(hsl(var(--border))_1px,transparent_1px),linear-gradient(90deg,hsl(var(--border))_1px,transparent_1px)] [background-size:36px_36px]" />
 
           <div className="relative grid h-full content-center gap-8">
             <div className="max-w-[620px]">
-              <span className="inline-flex rounded-xl border border-[#e4e4e7] bg-white/75 px-3 py-2 text-[12px] font-bold text-[#18181b] backdrop-blur">
+              <span className="inline-flex rounded-md border border-border bg-card px-3 py-2 text-xs font-semibold text-primary">
                 Không gian vận hành kỹ thuật
               </span>
-              <h2 className="mt-5 max-w-[560px] text-[46px] font-extrabold leading-[1.03] text-[#1f1f1f] max-[980px]:text-[36px] max-sm:text-[30px]">
+              <h2 className="mt-5 max-w-[560px] text-4xl font-semibold leading-tight tracking-tight text-foreground max-[980px]:text-3xl max-sm:text-[28px]">
                 Theo dõi thiết bị và công việc kỹ thuật.
               </h2>
             </div>
@@ -159,11 +155,11 @@ export function LoginPage({ onLogin }: LoginPageProps) {
 
 function LoginFeature({ icon, label }: { icon: ReactNode; label: string }) {
   return (
-    <div className="flex min-h-[76px] items-center gap-3 rounded-2xl border border-[#e4e4e7] bg-white/78 px-4 text-[#333333] shadow-[0_14px_34px_rgba(24,24,27,0.08)] backdrop-blur-md">
-      <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f4f4f5] text-[#18181b]">
+    <div className="flex min-h-[72px] items-center gap-3 rounded-lg border border-border bg-card px-4 text-foreground shadow-sm">
+      <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
         {icon}
       </span>
-      <span className="text-[13px] font-bold">{label}</span>
+      <span className="text-sm font-medium">{label}</span>
     </div>
   );
 }

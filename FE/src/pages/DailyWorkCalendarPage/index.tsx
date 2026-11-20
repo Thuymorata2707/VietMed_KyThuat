@@ -6,6 +6,8 @@ import { RoleName } from '../../auth/roles';
 import { Notice } from '../../components/Notice';
 import { DateInput } from '../../components/DateInput';
 import { PageFrame } from '../../components/PageFrame';
+import { Button } from '../../components/ui/button';
+import { Card } from '../../components/ui/card';
 import { queryKeys } from '../../lib/queryKeys';
 
 type DailyWorkCalendarPageProps = {
@@ -53,20 +55,21 @@ type DailyWorkPayload = {
 };
 
 const colorOptions = [
-  { label: 'Đỏ', value: '#18181b' },
+  { label: 'Đỏ VietMed', value: '#991b2b' },
   { label: 'Xanh lá', value: '#177245' },
   { label: 'Xanh dương', value: '#2563eb' },
-  { label: 'Vàng', value: '#9b5a17' },
+  { label: 'Cam', value: '#b45309' },
 ];
 
 const scheduleTypeOptions = [
-  { label: 'Văn phòng', type: 'WORK', title: 'Làm việc tại văn phòng', color: '#2563eb' },
-  { label: 'Công tác', type: 'BUSINESS_TRIP', title: 'Công tác', color: '#18181b' },
-  { label: 'Nghỉ phép', type: 'LEAVE', title: 'Nghỉ phép', color: '#9b5a17' },
+  { label: 'Văn phòng', type: 'WORK', title: 'Làm việc tại văn phòng', color: '#991b2b' },
+  { label: 'Công tác', type: 'BUSINESS_TRIP', title: 'Công tác', color: '#475569' },
+  { label: 'Nghỉ phép', type: 'LEAVE', title: 'Nghỉ phép', color: '#b45309' },
   { label: 'Nghỉ không phép', type: 'UNPAID_LEAVE', title: 'Nghỉ không phép', color: '#b5121b' },
-  { label: 'Sửa chữa', type: 'REPAIR', title: 'Sửa chữa', color: '#18181b' },
+  { label: 'Sửa chữa', type: 'REPAIR', title: 'Sửa chữa', color: '#991b2b' },
   { label: 'Lắp đặt', type: 'INSTALLATION', title: 'Lắp đặt', color: '#177245' },
-  { label: 'Bảo trì', type: 'MAINTENANCE', title: 'Bảo trì/Bảo dưỡng', color: '#9b5a17' },
+  { label: 'Bảo trì', type: 'MAINTENANCE', title: 'Bảo trì/Bảo dưỡng', color: '#2563eb' },
+  { label: 'Demo / dùng thử', type: 'OTHER', title: 'Demo / dùng thử', color: '#9a4261' },
 ] satisfies Array<{
   label: string;
   type: DailyWorkType;
@@ -101,6 +104,7 @@ export function DailyWorkCalendarPage({ currentRole, user }: DailyWorkCalendarPa
   const [selectedEngineerId, setSelectedEngineerId] = useState(currentRole === 'admin' ? '' : user.id);
   const [selectedDayDate, setSelectedDayDate] = useState('');
   const [editingNote, setEditingNote] = useState<DailyWorkNote | null>(null);
+  const [isFormOpen, setIsFormOpen] = useState(false);
   const [form, setForm] = useState<NoteForm>(() => emptyForm(toDateInput(new Date())));
   const [formError, setFormError] = useState('');
   const [success, setSuccess] = useState('');
@@ -159,6 +163,7 @@ export function DailyWorkCalendarPage({ currentRole, user }: DailyWorkCalendarPa
     onSuccess: async (_result, variables) => {
       setSuccess(variables.noteId ? 'Đã cập nhật ghi chú công việc.' : isAdmin ? 'Đã thêm việc cho kỹ sư.' : 'Đã thêm ghi chú công việc.');
       setEditingNote(null);
+      setIsFormOpen(false);
       setForm(emptyForm(variables.payload.workDate));
       setSelectedDayDate('');
       await invalidateDailyWorkData(queryClient);
@@ -207,7 +212,7 @@ export function DailyWorkCalendarPage({ currentRole, user }: DailyWorkCalendarPa
           apiFetch('/daily-work-notes', {
             method: 'POST',
             body: JSON.stringify({
-              color: '#2563eb',
+              color: '#991b2b',
               endTime: null,
               note: null,
               startTime: null,
@@ -244,6 +249,7 @@ export function DailyWorkCalendarPage({ currentRole, user }: DailyWorkCalendarPa
     if (!canCreate) return;
     const dateKey = toDateInput(date);
     setEditingNote(null);
+    setIsFormOpen(true);
     setForm(emptyForm(dateKey));
     setSelectedDayDate(dateKey);
     setFormError('');
@@ -271,6 +277,7 @@ export function DailyWorkCalendarPage({ currentRole, user }: DailyWorkCalendarPa
       return;
     }
     setEditingNote(note);
+    setIsFormOpen(true);
     setForm({
       title: note.title,
       note: note.note || '',
@@ -286,7 +293,11 @@ export function DailyWorkCalendarPage({ currentRole, user }: DailyWorkCalendarPa
   }
 
   function openDay(date: Date) {
-    openCreate(date);
+    const dateKey = toDateInput(date);
+    setSelectedDayDate(dateKey);
+    setIsFormOpen(false);
+    setEditingNote(null);
+    setForm((current) => ({ ...current, workDate: dateKey }));
   }
 
   async function createOfficeMonth() {
@@ -359,18 +370,18 @@ export function DailyWorkCalendarPage({ currentRole, user }: DailyWorkCalendarPa
   const leaveSummary = useMemo(() => buildLeaveSummary(viewDate, notes, yearNotes), [notes, viewDate, yearNotes]);
 
   return (
-    <PageFrame>
+    <PageFrame className="pt-0 [&>div]:min-w-0">
       {error ? <Notice message={error} /> : null}
       {success ? <div className="success-notice">{success}</div> : null}
 
-      <section className="grid gap-3 rounded-[18px] border border-[#e5e5e5] bg-white p-4 shadow-[0_8px_22px_rgba(24,24,27,0.05)]">
-        <div className="grid gap-3 min-[1180px]:grid-cols-[minmax(260px,0.75fr)_minmax(0,1.25fr)_auto] min-[1180px]:items-center">
+      <Card className="relative grid gap-3 overflow-hidden rounded-lg border-[#eadbd8] bg-[#fffaf8] p-3 shadow-none before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-[#991b2b] sm:p-4">
+        <div className="grid gap-3 min-[1180px]:grid-cols-[minmax(220px,0.8fr)_minmax(0,1fr)_minmax(240px,auto)] min-[1180px]:items-center">
           <div className="min-w-0">
             <span className="inline-flex items-center gap-2 text-xs font-extrabold text-[#64748b]">
               <CalendarDays size={15} />
               Lịch kỹ sư
             </span>
-            <h2 className="mt-1 truncate text-2xl font-extrabold leading-tight text-[#18181b]">
+            <h2 className="mt-1 truncate text-2xl font-semibold leading-tight tracking-[-0.03em] text-[#252c30]">
               {isAdmin ? selectedEngineer?.fullName || 'Theo dõi kỹ sư' : 'Lịch làm việc của tôi'}
             </h2>
           </div>
@@ -381,7 +392,7 @@ export function DailyWorkCalendarPage({ currentRole, user }: DailyWorkCalendarPa
             <label className="grid min-w-0 gap-1.5 text-sm font-bold text-[#333333] min-[1180px]:min-w-[300px]">
               Chọn nhân sự
               <select
-                className="min-h-11 rounded-[14px] border border-[#ded8d8] bg-[#fafafa] px-3 text-sm font-semibold text-[#1f1f1f] outline-none focus:border-[#18181b] focus:bg-white focus:shadow-[0_0_0_4px_rgba(24,24,27,0.12)]"
+                className="form-input h-11 rounded-lg"
                 onChange={(event) => {
                   setSelectedEngineerId(event.target.value);
                   setSelectedDayDate('');
@@ -398,30 +409,30 @@ export function DailyWorkCalendarPage({ currentRole, user }: DailyWorkCalendarPa
           ) : null}
         </div>
 
-      </section>
+      </Card>
 
       <div className="grid gap-4 min-[1180px]:grid-cols-[minmax(0,1fr)_410px] min-[1180px]:items-start">
-        <section className="min-w-0 overflow-hidden rounded-[18px] border border-[#e5e5e5] bg-white shadow-[0_10px_26px_rgba(24,24,27,0.05)]">
+        <Card className="min-w-0 overflow-hidden rounded-lg p-0 shadow-none">
           <div className="flex min-w-0 items-center justify-between gap-4 border-b border-[#eeeeee] p-4 max-[1180px]:grid max-[1180px]:items-stretch">
             <div className="min-w-0">
               <strong className="block text-xl capitalize text-[#1f1f1f]">{monthLabel(viewDate)}</strong>
             </div>
             <div className="flex min-w-0 flex-wrap gap-2">
-              <button className="secondary-button compact" disabled={saving || !canCreate} onClick={() => void createOfficeMonth()} type="button">
+              {isAdmin ? <Button className="secondary-button compact" disabled={saving || !canCreate} onClick={() => void createOfficeMonth()} type="button" variant="outline">
                 {bulkOfficeMutation.isPending ? <Loader2 className="spin-icon" size={16} /> : <Plus size={16} />}
                 Tạo văn phòng tháng
-              </button>
-              <button className="secondary-button" onClick={() => setViewDate(addMonths(viewDate, -1))} type="button">
+              </Button> : null}
+              <Button className="secondary-button" onClick={() => setViewDate(addMonths(viewDate, -1))} type="button" variant="outline">
                 <ChevronLeft size={17} />
                 Tháng trước
-              </button>
-              <button className="secondary-button" onClick={() => setViewDate(startOfMonth(new Date()))} type="button">
+              </Button>
+              <Button className="secondary-button" onClick={() => setViewDate(startOfMonth(new Date()))} type="button" variant="outline">
                 Hôm nay
-              </button>
-              <button className="secondary-button" onClick={() => setViewDate(addMonths(viewDate, 1))} type="button">
+              </Button>
+              <Button className="secondary-button" onClick={() => setViewDate(addMonths(viewDate, 1))} type="button" variant="outline">
                 Tháng sau
                 <ChevronRight size={17} />
-              </button>
+              </Button>
             </div>
           </div>
 
@@ -432,20 +443,23 @@ export function DailyWorkCalendarPage({ currentRole, user }: DailyWorkCalendarPa
             onSelectDay={openDay}
             selectedDate={selectedDayDate || form.workDate}
           />
-        </section>
+        </Card>
 
         <DailyWorkSidePanel
           canCreate={canCreate}
           canEditExisting={canEditExisting}
           editingNote={editingNote}
+            isFormOpen={isFormOpen}
           form={form}
           notes={notesByDate[selectedDayDate || form.workDate] || []}
           onCancelEdit={() => {
             setEditingNote(null);
+            setIsFormOpen(false);
             setForm(emptyForm(form.workDate));
             setFormError('');
           }}
           onChange={setForm}
+          onCreate={() => openCreate(new Date(`${selectedDayDate || toDateInput(new Date())}T00:00:00`))}
           onDelete={() => void removeNote()}
           onDeleteNote={(note) => void removeNote(note)}
           onEdit={openEdit}
@@ -473,7 +487,7 @@ function emptyForm(workDate: string): NoteForm {
     workDate,
     startTime: '',
     endTime: '',
-    color: '#2563eb',
+    color: '#991b2b',
     type: 'WORK',
   };
 }
@@ -482,6 +496,11 @@ function shouldReplacePresetTitle(title: string) {
   const normalized = title.trim();
   if (!normalized) return true;
   return scheduleTypeOptions.some((option) => option.title === normalized) || Object.values(workTypeLabels).includes(normalized);
+}
+
+function getWorkTypeLabel(note: DailyWorkNote) {
+  if (note.type === 'OTHER' && note.title.trim().toLocaleLowerCase('vi') === 'demo / dùng thử') return 'Demo / dùng thử';
+  return workTypeLabels[note.type || 'WORK'];
 }
 
 function MonthWorkBoard({
@@ -498,8 +517,8 @@ function MonthWorkBoard({
   selectedDate: string;
 }) {
   return (
-    <div className="overflow-x-auto">
-      <div className="min-w-[760px]">
+    <div className="min-w-0">
+      <div className="min-w-0">
         <div className="grid grid-cols-7">
           {weekdayLabels.map((label) => (
             <span className="border-b border-[#eeeeee] bg-[#fafafa] p-[11px] text-center text-xs font-bold text-[#667085]" key={label}>{label}</span>
@@ -518,17 +537,17 @@ function MonthWorkBoard({
             return (
               <button
                 className={[
-                  'grid min-h-[92px] content-start gap-2 border-0 border-b border-r border-[#eeeeee] bg-white p-2.5 text-left transition hover:bg-[#fafafa]',
+                  'grid min-h-[64px] content-start gap-1 border-0 border-b border-r border-[#eee7e3] bg-white p-1 text-left transition hover:bg-[#fffaf8] sm:min-h-[88px] sm:gap-2 sm:p-2.5',
                   day.date.getDay() === 6 ? 'border-r-0' : '',
                   day.inMonth ? '' : 'bg-[#fbfbfb] text-[#a1a8b3]',
-                  selected ? 'shadow-[inset_0_0_0_2px_#18181b]' : '',
+                  selected ? 'shadow-[inset_0_0_0_2px_#991b2b] bg-[#fff7f6]' : '',
                 ].filter(Boolean).join(' ')}
                 key={dateKey}
                 onClick={() => onSelectDay(day.date)}
                 type="button"
               >
                 <span className="flex items-center justify-between gap-2">
-                  <strong className={today ? 'grid h-7 w-7 place-items-center rounded-full bg-[#18181b] text-sm text-white' : 'text-sm text-[#18181b]'}>
+                  <strong className={today ? 'grid h-7 w-7 place-items-center rounded-lg bg-[#8d1825] text-sm text-white' : 'text-sm text-[#18181b]'}>
                     {day.date.getDate()}
                   </strong>
                   {activeNotes.length ? <em className="not-italic rounded-full bg-[#f4f4f5] px-2 py-0.5 text-[11px] font-bold text-[#667085]">{activeNotes.length}</em> : null}
@@ -536,19 +555,12 @@ function MonthWorkBoard({
 
                 {primaryNote ? (
                   <span className="grid gap-1">
-                    <span className="flex items-center gap-1.5">
-                      {activeNotes.slice(0, 4).map((note) => (
-                        <span className="h-2 w-2 rounded-full" key={note.id} style={{ backgroundColor: note.color || colorOptions[0].value }} />
-                      ))}
-                    </span>
-                    <span
-                      className="truncate text-xs font-bold text-[#333333]"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        onEdit(primaryNote);
-                      }}
-                    >
-                      {workTypeLabels[primaryNote.type || 'WORK']}
+                    <span className="hidden min-w-0 gap-1 sm:grid">
+                      {activeNotes.slice(0, 2).map((note) => {
+                        const color = note.color || colorOptions[0].value;
+                        return <span className="max-w-full truncate rounded px-1.5 py-0.5 text-[10px] font-medium" key={note.id} style={{ backgroundColor: `${color}14`, color }}>{getWorkTypeLabel(note)}</span>;
+                      })}
+                      {activeNotes.length > 2 ? <span className="text-[10px] font-medium text-[#667085]">+{activeNotes.length - 2} lịch</span> : null}
                     </span>
                   </span>
                 ) : (
@@ -567,10 +579,12 @@ function DailyWorkSidePanel({
   canCreate,
   canEditExisting,
   editingNote,
+  isFormOpen,
   form,
   notes,
   onCancelEdit,
   onChange,
+  onCreate,
   onDelete,
   onDeleteNote,
   onEdit,
@@ -585,10 +599,12 @@ function DailyWorkSidePanel({
   canCreate: boolean;
   canEditExisting: boolean;
   editingNote: DailyWorkNote | null;
+  isFormOpen: boolean;
   form: NoteForm;
   notes: DailyWorkNote[];
   onCancelEdit: () => void;
   onChange: Dispatch<SetStateAction<NoteForm>>;
+  onCreate: () => void;
   onDelete: () => void;
   onDeleteNote: (note: DailyWorkNote) => void;
   onEdit: (note: DailyWorkNote) => void;
@@ -603,15 +619,15 @@ function DailyWorkSidePanel({
   const isEditing = Boolean(editingNote);
 
   return (
-    <aside className="order-first grid gap-3 rounded-[18px] border border-[#e5e5e5] bg-white p-4 shadow-[0_10px_26px_rgba(24,24,27,0.05)] min-[1180px]:sticky min-[1180px]:top-4 min-[1180px]:order-last">
+    <Card className="order-last grid gap-3 rounded-lg p-4 shadow-none min-[1180px]:sticky min-[1180px]:top-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <span className="text-xs font-extrabold text-[#64748b]">Ngày đang chọn</span>
-          <h2 className="mt-1 text-xl font-extrabold text-[#18181b]">{formatDateTitle(selectedDate)}</h2>
+          <span className="text-xs font-semibold text-[#667085]">LỊCH TRONG NGÀY</span>
+          <h2 className="mt-1 text-lg font-semibold text-[#252c30]">{formatDateTitle(selectedDate)}</h2>
         </div>
-        {isEditing ? (
+        {isFormOpen ? (
           <button className="secondary-button compact" onClick={onCancelEdit} type="button">
-            Hủy sửa
+            Hủy
           </button>
         ) : null}
       </div>
@@ -630,7 +646,7 @@ function DailyWorkSidePanel({
                     </span>
                   </span>
                   <span className="text-xs font-semibold text-[#667085]">
-                    {workTypeLabels[note.type || 'WORK']} · {[note.startTime, note.endTime].filter(Boolean).join(' - ') || 'Cả ngày'}
+                    {getWorkTypeLabel(note)} · {[note.startTime, note.endTime].filter(Boolean).join(' - ') || 'Cả ngày'}
                   </span>
                 </button>
                 {canEditExisting ? (
@@ -659,12 +675,19 @@ function DailyWorkSidePanel({
         )}
       </div>
 
+      {!isFormOpen ? (
+        <button className="primary-button justify-center" disabled={!canCreate || saving} onClick={onCreate} type="button">
+          <Plus size={16} /> Thêm lịch trong ngày
+        </button>
+      ) : null}
+
+      {isFormOpen ? <>
       <div className="grid grid-cols-2 gap-2">
         {scheduleTypeOptions.map((option) => (
           <button
             className={[
-              'inline-flex min-h-10 items-center gap-2 rounded-[12px] border px-3 text-sm font-semibold transition',
-              form.type === option.type ? 'border-[#18181b] bg-[#18181b] text-white' : 'border-[#e5e5e5] bg-[#fafafa] text-[#333333] hover:border-[#b8cbe1] hover:bg-white',
+              'inline-flex min-h-10 items-center gap-2 rounded-lg border px-3 text-sm font-medium transition',
+              form.type === option.type ? 'border-[#991b2b] bg-[#991b2b] text-white' : 'border-[#e7dfdb] bg-white text-[#333333] hover:border-[#c98a91] hover:bg-[#fffaf8]',
             ].join(' ')}
             key={option.label}
             onClick={() => onPreset(option)}
@@ -676,7 +699,7 @@ function DailyWorkSidePanel({
         ))}
       </div>
 
-      <form className="grid gap-3 [&_input]:min-h-[42px] [&_input]:rounded-lg [&_input]:border [&_input]:border-[#d6d6d6] [&_input]:px-3 [&_input]:text-[#1f1f1f] [&_input]:outline-none [&_input:focus]:border-[#18181b] [&_input:focus]:shadow-[0_0_0_3px_rgba(24,24,27,0.12)] [&_label]:grid [&_label]:gap-2 [&_label]:text-sm [&_label]:font-bold [&_label]:text-[#333333] [&_select]:min-h-[42px] [&_select]:rounded-lg [&_select]:border [&_select]:border-[#d6d6d6] [&_select]:px-3 [&_select]:text-[#1f1f1f] [&_select]:outline-none [&_select:focus]:border-[#18181b] [&_select:focus]:shadow-[0_0_0_3px_rgba(24,24,27,0.12)] [&_textarea]:min-h-[92px] [&_textarea]:resize-y [&_textarea]:rounded-lg [&_textarea]:border [&_textarea]:border-[#d6d6d6] [&_textarea]:px-3 [&_textarea]:py-2.5 [&_textarea]:text-[#1f1f1f] [&_textarea]:outline-none [&_textarea:focus]:border-[#18181b] [&_textarea:focus]:shadow-[0_0_0_3px_rgba(24,24,27,0.12)]" onSubmit={onSubmit}>
+      <form className="grid gap-3 [&_input]:min-h-[42px] [&_input]:rounded-lg [&_input]:border [&_input]:border-[#d6d6d6] [&_input]:px-3 [&_input]:text-[#1f1f1f] [&_input]:outline-none [&_input:focus]:border-[#991b2b] [&_input:focus]:shadow-[0_0_0_3px_rgba(153,27,43,0.12)] [&_label]:grid [&_label]:gap-2 [&_label]:text-sm [&_label]:font-semibold [&_label]:text-[#333333] [&_select]:min-h-[42px] [&_select]:rounded-lg [&_select]:border [&_select]:border-[#d6d6d6] [&_select]:px-3 [&_select]:text-[#1f1f1f] [&_select]:outline-none [&_select:focus]:border-[#991b2b] [&_select:focus]:shadow-[0_0_0_3px_rgba(153,27,43,0.12)] [&_textarea]:min-h-[92px] [&_textarea]:resize-y [&_textarea]:rounded-lg [&_textarea]:border [&_textarea]:border-[#d6d6d6] [&_textarea]:px-3 [&_textarea]:py-2.5 [&_textarea]:text-[#1f1f1f] [&_textarea]:outline-none [&_textarea:focus]:border-[#991b2b] [&_textarea:focus]:shadow-[0_0_0_3px_rgba(153,27,43,0.12)]" onSubmit={onSubmit}>
         <DateInput
           label="Ngày"
           onChange={(value) => {
@@ -721,7 +744,8 @@ function DailyWorkSidePanel({
           ) : null}
         </div>
       </form>
-    </aside>
+      </> : null}
+    </Card>
   );
 }
 
@@ -742,15 +766,15 @@ function LeaveCompactSummary({ leaveSummary }: { leaveSummary: ReturnType<typeof
   ];
 
   return (
-    <div className="grid gap-2 rounded-[14px] bg-[#fafafa] p-2 sm:grid-cols-3">
+    <div className="grid grid-cols-3 gap-2 border-y border-[#eeeeee] py-2">
       {items.map((item) => (
-        <div className="grid min-w-0 gap-1 rounded-[12px] bg-white px-3 py-2 shadow-[inset_0_0_0_1px_rgba(24,24,27,0.06)]" key={item.label}>
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-[#64748b]">
+        <div className="grid min-w-0 gap-1 px-2 py-1" key={item.label}>
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#667085]">
             <Umbrella size={13} />
             {item.label}
           </span>
           <span className="flex items-end justify-between gap-2">
-            <strong className="text-xl leading-none text-[#18181b]">{item.value}</strong>
+            <strong className="text-base font-semibold leading-none tabular-nums text-[#252c30]">{item.value}</strong>
           </span>
         </div>
       ))}

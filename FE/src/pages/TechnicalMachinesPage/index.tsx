@@ -1,5 +1,5 @@
 import { AlertTriangle, ArrowDownAZ, ArrowLeft, ArrowUpAZ, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ClipboardCheck, Edit3, Eye, Loader2, PackageSearch, Plus, RotateCcw, Save, Search, ShieldCheck, Trash2, X } from 'lucide-react';
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, ReactNode, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { apiFetch, apiFetchAllPages } from '../../api';
 import { Notice } from '../../components/Notice';
@@ -12,6 +12,9 @@ import { RoleName } from '../../auth/roles';
 import { endoscopyAccessoryOptions, isEndoscopyMachineModel } from '../../config/endoscopyAccessories';
 import { ultrasoundProbeOptions } from '../../config/ultrasoundProbes';
 import { displayLabel } from '../../utils/displayLabels';
+import { Button } from '../../components/ui/button';
+import { Card } from '../../components/ui/card';
+import { Input } from '../../components/ui/input';
 
 type DashboardCustomer = {
   id: string;
@@ -885,17 +888,24 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
     return (
       <PageFrame>
         <EquipmentAreaNav active="machines" />
-        <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="grid gap-3 min-[720px]:grid-cols-[minmax(0,1fr)_auto] min-[720px]:items-end">
           <PageTitle
             eyebrow="Hồ sơ máy"
-            meta={recordMachine ? [recordMachine.machineCode, recordMachine.serialNumber, recordMachine.modelName].filter(Boolean).join(' · ') : undefined}
             title={isMachineEditRoute ? 'Chỉnh sửa máy' : 'Thông tin máy'}
           />
-            <Link className="secondary-button" to={isMachineEditRoute ? `/technical-machines/${machineId}` : '/technical-machines'}>
-              <ArrowLeft size={17} />
+          <Link className="secondary-button" to={isMachineEditRoute ? `/technical-machines/${machineId}` : '/technical-machines'}>
+            <ArrowLeft size={17} />
             Quay lại
           </Link>
         </div>
+
+        {recordMachine && !isMachineEditRoute ? (
+          <dl aria-label="Mã định danh máy" className="grid gap-x-5 gap-y-2 rounded-md border border-[#e5e5e5] bg-white px-4 py-3 sm:grid-cols-3">
+            <div className="min-w-0"><dt className="text-xs font-medium text-[#667085]">Mã máy</dt><dd className="mt-1 truncate font-semibold text-[#202124]" title={recordMachine.machineCode || ''}>{recordMachine.machineCode || '—'}</dd></div>
+            <div className="min-w-0"><dt className="text-xs font-medium text-[#667085]">S/N</dt><dd className="mt-1 truncate font-semibold text-[#202124]" title={recordMachine.serialNumber || ''}>{recordMachine.serialNumber || '—'}</dd></div>
+            <div className="min-w-0"><dt className="text-xs font-medium text-[#667085]">Model</dt><dd className="mt-1 truncate font-semibold text-[#202124]" title={recordMachine.modelName || ''}>{recordMachine.modelName || '—'}</dd></div>
+          </dl>
+        ) : null}
 
         {error ? <Notice message={error} /> : null}
         {success ? <div className="success-notice">{success}</div> : null}
@@ -944,13 +954,13 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
   return (
     <PageFrame>
       <EquipmentAreaNav active="machines" />
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="grid gap-3 min-[720px]:grid-cols-[minmax(0,1fr)_auto] min-[720px]:items-end">
         <PageTitle
           eyebrow="Phòng kỹ thuật"
           title="Danh sách máy quản lý"
         />
-          <button className="secondary-button" onClick={() => navigate('/')} type="button">
-            <ArrowLeft size={17} />
+        <button className="secondary-button" onClick={() => navigate('/')} type="button">
+          <ArrowLeft size={17} />
           Quay lại
         </button>
       </div>
@@ -970,27 +980,27 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
             }}
           />
           <div className="grid content-start gap-3 sm:grid-cols-2 xl:grid-cols-2">
-            <MachineSummaryCard label="Tổng kết quả" value={machineStatusSummary.total} />
-            <MachineSummaryCard label="Đã lắp" tone="green" value={machineStatusSummary.installed} />
-            <MachineSummaryCard label="Trong kho" tone="blue" value={machineStatusSummary.inStock} />
-            <MachineSummaryCard label="Thu hồi" tone="amber" value={machineStatusSummary.returned} />
+            <MachineSummaryCard label="Máy theo bộ lọc" value={loading ? '—' : machineStatusSummary.total} />
+            <MachineSummaryCard label="Đã lắp" tone="green" value={loading ? '—' : machineStatusSummary.installed} />
+            <MachineSummaryCard label="Trong kho" tone="blue" value={loading ? '—' : machineStatusSummary.inStock} />
+            <MachineSummaryCard label="Thu hồi" tone="amber" value={loading ? '—' : machineStatusSummary.returned} />
           </div>
         </div>
 
-        <div className="machine-filter-panel grid gap-3 rounded-lg border border-[#d8e0ea] bg-white p-3 shadow-[0_10px_28px_rgba(24,24,27,0.05)]">
+        <Card className="machine-filter-panel grid gap-3 p-3">
           {(currentRole === 'admin' || currentRole === 'engineer') ? (
             <div className="flex justify-end">
-              <button aria-label="Nhập lô máy" className="primary-button !min-h-9 !gap-1.5 !px-3 !text-sm" onClick={openBulkCreate} title="Nhập lô máy" type="button">
+              <Button aria-label="Nhập lô máy" className="ml-auto" onClick={openBulkCreate} title="Nhập lô máy" type="button">
                 <Plus size={17} />
                 Nhập lô máy
-              </button>
+              </Button>
             </div>
           ) : null}
           <div className="machine-filter-grid grid gap-3">
             <label className="grid min-w-0 gap-1.5 text-xs font-semibold text-[#666666]">
               Ngành hàng
               <select
-                className="h-11 min-w-0 rounded-lg border border-[#d6d6d6] bg-white px-3 text-sm font-medium text-[#1f1f1f] outline-none focus:border-[#18181b] focus:shadow-[0_0_0_3px_rgba(24,24,27,0.12)]"
+                className="h-10 min-w-0 rounded-md border border-input bg-background px-3 text-sm font-medium text-foreground outline-none transition focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:ring-offset-1"
                 onChange={(event) => {
                   setSelectedBusinessLineKey(event.target.value);
                   setPage(1);
@@ -1007,9 +1017,9 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
             </label>
             <label className="machine-search-field relative grid min-w-0 gap-1.5 text-xs font-semibold text-[#666666]">
               Tìm kiếm
-              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#8a8a8a]" size={17} />
-              <input
-                className="h-11 w-full min-w-0 rounded-lg border border-[#d6d6d6] bg-[#fafafa] pl-9 pr-3 text-sm font-medium text-[#1f1f1f] outline-none focus:border-[#18181b] focus:bg-white focus:shadow-[0_0_0_3px_rgba(24,24,27,0.12)]"
+              <Search className="pointer-events-none absolute left-3 top-[2.55rem] -translate-y-1/2 text-muted-foreground" size={17} />
+              <Input
+                className="h-10 w-full min-w-0 pl-9"
                 onChange={(event) => setSearchInput(event.target.value)}
                 placeholder="Tìm S/N, model, khách hàng, đầu dò..."
                 value={searchInput}
@@ -1018,7 +1028,7 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
             <label className="grid min-w-0 gap-1.5 text-xs font-semibold text-[#666666]">
               Trạng thái
               <select
-                className="h-11 min-w-0 rounded-lg border border-[#d6d6d6] bg-white px-3 text-sm text-[#1f1f1f] outline-none focus:border-[#18181b] focus:shadow-[0_0_0_3px_rgba(24,24,27,0.12)]"
+                className="h-10 min-w-0 rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none transition focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:ring-offset-1"
                 onChange={(event) => {
                   setInstallState(event.target.value);
                   setPage(1);
@@ -1033,7 +1043,7 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
             <label className="grid min-w-0 gap-1.5 text-xs font-semibold text-[#666666]">
               Cần chú ý
               <select
-                className="h-11 min-w-0 rounded-lg border border-[#d6d6d6] bg-white px-3 text-sm text-[#1f1f1f] outline-none focus:border-[#18181b] focus:shadow-[0_0_0_3px_rgba(24,24,27,0.12)]"
+                className="h-10 min-w-0 rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none transition focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:ring-offset-1"
                 onChange={(event) => {
                   setAttention(event.target.value);
                   setPage(1);
@@ -1050,7 +1060,7 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
             <label className="grid min-w-0 gap-1.5 text-xs font-semibold text-[#666666]">
               Hiển thị
               <select
-                className="h-11 min-w-0 rounded-lg border border-[#d6d6d6] bg-white px-3 text-sm text-[#1f1f1f] outline-none focus:border-[#18181b] focus:shadow-[0_0_0_3px_rgba(24,24,27,0.12)]"
+                className="h-10 min-w-0 rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none transition focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:ring-offset-1"
                 onChange={(event) => {
                   setLimit(Number(event.target.value));
                   setPage(1);
@@ -1063,10 +1073,10 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
                 <option value={100}>100 mục/trang</option>
               </select>
             </label>
-            <button className="machine-filter-reset secondary-button justify-center" onClick={resetFilters} type="button">
+            <Button className="machine-filter-reset justify-center" variant="outline" onClick={resetFilters} type="button">
               <RotateCcw size={17} />
               Đặt lại
-            </button>
+            </Button>
           </div>
           {selectedProductIndustryId ? (
             <div className="flex flex-wrap gap-2">
@@ -1075,9 +1085,9 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
               </span>
             </div>
           ) : null}
-        </div>
+        </Card>
 
-        <section className="machine-list-panel overflow-hidden rounded-lg border border-[#d8e0ea] bg-white shadow-[0_12px_34px_rgba(24,24,27,0.06)]">
+        <Card className="machine-list-panel overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eeeeee] bg-[#fafafa] px-4 py-3">
             <div>
               <h2 className="text-base font-semibold text-[#1f1f1f]">Danh sách máy</h2>
@@ -1085,14 +1095,11 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
                 <span className="inline-flex items-center rounded-md bg-[#eef2f6] px-2 py-1 text-xs font-semibold text-[#475467]">
                   {selectedBusinessLine?.name ?? 'Tất cả ngành hàng'}
                 </span>
-                <span className="inline-flex items-center rounded-md bg-[#eef2f6] px-2 py-1 text-xs font-semibold tabular-nums text-[#475467]">
-                  {technicalMachines?.filteredTotal ?? 0} kết quả
-                </span>
               </div>
             </div>
             <span className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-[#dbe5ef] bg-white px-2.5 text-sm font-medium text-[#18181b]">
               {loading ? <Loader2 className="spin-icon" size={17} /> : <PackageSearch size={17} />}
-                {loading ? '-' : `Tổng: ${technicalMachines?.total ?? 0} máy`}
+                {loading ? 'Đang tải' : `Trong phạm vi quản lý: ${technicalMachines?.total ?? 0} máy`}
             </span>
           </div>
 
@@ -1104,7 +1111,7 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
                   <th aria-sort={modelSortDirection === 'asc' ? 'ascending' : modelSortDirection === 'desc' ? 'descending' : 'none'}>
                     <button
                       aria-label={`Sắp xếp model ${modelSortDirection === 'asc' ? 'Z đến A' : 'A đến Z'}`}
-                      className="inline-flex items-center gap-1.5 font-semibold hover:text-[#2563eb]"
+                      className="inline-flex items-center gap-1.5 font-semibold hover:text-[#8d1825]"
                       onClick={() => setModelSortDirection((current) => current === 'asc' ? 'desc' : 'asc')}
                       title="Bấm để sắp xếp model A–Z hoặc Z–A"
                       type="button"
@@ -1189,7 +1196,7 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
               <ChevronRight size={16} />
             </button>
           </div>
-        </section>
+        </Card>
       </section>
 
       {editingMachine && !machineId ? (
@@ -1400,10 +1407,10 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
 
       {bulkOpen ? (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/40 p-5" role="presentation">
-          <form className="grid max-h-[calc(100vh-40px)] w-full max-w-[900px] gap-4 overflow-y-auto rounded-2xl border border-[#dbeafe] bg-white p-5 shadow-[0_24px_70px_rgba(24,24,27,0.22)]" onSubmit={handleBulkCreateMachines}>
+          <form className="grid max-h-[calc(100vh-40px)] w-full max-w-[900px] gap-4 overflow-y-auto rounded-2xl border border-[#e7c8ca] bg-white p-5 shadow-[0_24px_70px_rgba(24,24,27,0.18)]" onSubmit={handleBulkCreateMachines}>
             <div className="flex items-start justify-between gap-3 border-b border-[#eeeeee] pb-3">
               <div>
-                <span className="text-[12px] font-extrabold uppercase tracking-[0.12em] text-[#2563eb]">Nhập lô máy</span>
+                <span className="text-[12px] font-bold uppercase tracking-[0.12em] text-[#8d1825]">Nhập lô máy</span>
                 <h2 className="mt-1 text-2xl font-semibold tracking-[-0.03em] text-[#18181b]">Tạo nhiều hồ sơ máy cùng lúc</h2>
               </div>
               <button className="icon-button" onClick={() => setBulkOpen(false)} title="Đóng" type="button">
@@ -1460,7 +1467,7 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
               </label>
             </div>
 
-            <div className="rounded-xl border border-[#dbeafe] bg-[#eff6ff] px-3 py-2 text-sm font-medium text-[#1d4ed8]">
+            <div className="rounded-xl border border-[#e7c8ca] bg-[#f8ecec] px-3 py-2 text-sm font-medium text-[#791923]">
               Số máy sẽ tạo: {parseBulkMachineRows(bulkForm.serialRows).length}
             </div>
 
@@ -1493,7 +1500,7 @@ function MachineDetailPanel({
   onVerify: (machine: DashboardMachine) => void;
   verifying: boolean;
 }) {
-  const [activeSection, setActiveSection] = useState<'overview' | 'accessories' | 'parts' | 'app' | 'customer' | 'history'>('overview');
+  const [activeSection, setActiveSection] = useState<'overview' | 'components' | 'history'>('overview');
 
   if (!machine) {
     return (
@@ -1503,29 +1510,20 @@ function MachineDetailPanel({
     );
   }
 
-  const latestInstallation = machine.installation ?? machine.installations?.[0] ?? null;
   const latestInstallationCustomer = machine.installations?.[0]?.customer ?? null;
   const customer = machine.customer ?? latestInstallationCustomer;
   const installAddress = machine.installation?.receiverInstallAddress || customer?.fullAddress || customer?.address || '';
   const accessories = machine.accessories ?? [];
-  const repairs = machine.repairs ?? [];
-  const maintenances = machine.maintenances ?? [];
-  const installations = machine.installations ?? [];
-  const movements = machine.inventoryMovements ?? [];
-  const appCases = machine.applicationSupportCases ?? [];
   const warrantyCards = machine.warrantyCards ?? [];
   const partHistory = buildMachinePartHistory(machine);
-  const warrantyEndDate = machine.warrantyEndDate ?? warrantyCards[0]?.endDate ?? latestInstallation?.warrantyCard?.endDate;
+  const warrantyEndDate = machine.warrantyEndDate ?? warrantyCards[0]?.endDate ?? machine.installation?.warrantyCard?.endDate;
   const lifecycleEvents = buildMachineLifecycleEvents(machine);
   const businessSignals = buildMachineBusinessSignals(machine, warrantyEndDate);
   const profileGaps = buildMachineProfileGaps(machine);
   const completedGaps = profileGaps.filter((gap) => gap.done).length;
   const detailTabs = [
     { id: 'overview', label: 'Tổng quan', value: completedGaps },
-    { id: 'accessories', label: 'Phụ kiện', value: accessories.length },
-    { id: 'parts', label: 'Linh kiện', value: partHistory.length },
-    { id: 'app', label: 'App', value: appCases.length },
-    { id: 'customer', label: 'Khách hàng', value: customer ? 1 : 0 },
+    { id: 'components', label: 'Phụ kiện & linh kiện', value: accessories.length + partHistory.length },
     { id: 'history', label: 'Lịch sử', value: lifecycleEvents.length },
   ] as const;
 
@@ -1555,25 +1553,18 @@ function MachineDetailPanel({
               ) : null}
               <button className="secondary-button" onClick={() => onEdit(machine)} type="button">
                 <Edit3 size={16} />
-                Edit
+                Sửa hồ sơ
               </button>
               </>
             ) : null}
           </div>
         </div>
-        <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-          <ProfileStat label="Sửa chữa" value={repairs.length} />
-          <ProfileStat label="Bảo trì" value={maintenances.length} />
-          <ProfileStat label="Luân chuyển kho" value={movements.length} />
-          <ProfileStat label="Linh kiện thay" value={partHistory.length} />
-          <ProfileStat label="Ca app" value={appCases.length} />
-        </div>
-
-        <div className="mb-5 grid gap-2 rounded-[18px] border border-[#e4e4e7] bg-[#fafafa] p-2 md:grid-cols-6">
+        <div className="mb-5 grid gap-2 rounded-lg border border-[#e4e4e7] bg-[#fafafa] p-1.5 md:grid-cols-3">
           {detailTabs.map((tab) => (
             <button
-              className={`flex min-h-11 items-center justify-between rounded-[14px] px-3 text-left text-sm font-semibold transition ${
-                activeSection === tab.id ? 'bg-[#18181b] text-white shadow-[0_12px_30px_rgba(24,24,27,0.18)]' : 'bg-white text-[#555555] hover:bg-[#f4f4f5]'
+              aria-pressed={activeSection === tab.id}
+              className={`flex min-h-11 items-center justify-between rounded-md px-3 text-left text-sm font-semibold transition ${
+                activeSection === tab.id ? 'bg-[#18181b] text-white shadow-sm' : 'bg-transparent text-[#555555] hover:bg-white'
               }`}
               key={tab.id}
               onClick={() => setActiveSection(tab.id)}
@@ -1589,26 +1580,33 @@ function MachineDetailPanel({
           <>
             <MachineBusinessSignalPanel signals={businessSignals} />
 
-            <div className="grid min-w-0 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-              <InfoItem label="Model" value={machine.modelName} />
-              <InfoItem label="Mã máy" value={machine.machineCode} />
-              <InfoItem label="Tên máy" value={machine.name || machine.modelName} />
-              <InfoItem label="Hãng" value={machine.manufacturer} />
-              <InfoItem label="Loại thiết bị" value={displayProductCategory(machine.productCategory)} />
-              <InfoItem label="Phân loại demo" value={machine.demoCategory ? demoCategoryLabel(machine.demoCategory) : 'Máy thông thường'} />
-              {machine.demoPreparationStatus && machine.demoPreparationStatus !== 'NOT_REQUIRED' ? <InfoItem label="Xử lý sau demo" value={displayLabel(machine.demoPreparationStatus)} /> : null}
-              <InfoItem label="Số phiếu demo" value={String(machine.demoLoans?.length ?? 0)} />
-              <InfoItem label="Ngày lắp" value={formatDashboardDate(machine.installDate)} />
-              <InfoItem label="Hết bảo hành" value={formatDashboardDate(warrantyEndDate)} />
-              <InfoItem label="Kỹ sư phụ trách" value={machine.primaryEngineer?.fullName || machine.installedBy?.fullName} />
-              <InfoItem label="Kỹ sư cùng quản lý" value={machine.engineerAssignments?.map(({ engineer }) => engineer.fullName || engineer.email).filter(Boolean).join(', ')} />
+            <div className="grid min-w-0 gap-3 xl:grid-cols-2">
+              <MachineInfoGroup title="Thiết bị">
+                <MachineInfoRow label="Model" value={machine.modelName} />
+                <MachineInfoRow label="Mã máy" value={machine.machineCode} />
+                <MachineInfoRow label="Tên máy" value={machine.name || machine.modelName} />
+                <MachineInfoRow label="Hãng · loại" value={[machine.manufacturer, displayProductCategory(machine.productCategory)].filter(Boolean).join(' · ')} />
+                <MachineInfoRow label="Ngày lắp · hết bảo hành" value={[formatDashboardDate(machine.installDate), formatDashboardDate(warrantyEndDate)].filter(Boolean).join(' · ')} />
+                {machine.demoCategory ? <MachineInfoRow label="Phân loại demo" value={demoCategoryLabel(machine.demoCategory)} /> : null}
+                {machine.demoPreparationStatus && machine.demoPreparationStatus !== 'NOT_REQUIRED' ? <MachineInfoRow label="Xử lý sau demo" value={displayLabel(machine.demoPreparationStatus)} /> : null}
+              </MachineInfoGroup>
+              <MachineInfoGroup title="Khách hàng & phụ trách">
+                <MachineInfoRow label="Khách hàng" value={customer?.name || customer?.hospitalName} />
+                <MachineInfoRow label="Mã khách hàng" value={customer?.customerCode} />
+                <MachineInfoRow label="Người liên hệ · điện thoại" value={[machine.installation?.receiverRepresentative || customer?.contactPerson, machine.installation?.receiverPhone || customer?.contactPhone || customer?.phone].filter(Boolean).join(' · ')} />
+                <MachineInfoRow label="Địa chỉ lắp đặt" value={installAddress} />
+                <MachineInfoRow label="Kỹ sư phụ trách" value={machine.primaryEngineer?.fullName || machine.installedBy?.fullName} />
+                {machine.engineerAssignments?.length ? <MachineInfoRow label="Kỹ sư cùng quản lý" value={machine.engineerAssignments.map(({ engineer }) => engineer.fullName || engineer.email).filter(Boolean).join(', ')} /> : null}
+              </MachineInfoGroup>
             </div>
-
-            <MachineProfileCompletenessCard completed={completedGaps} gaps={profileGaps} total={profileGaps.length} />
+            <details className="mt-3 rounded-md border border-[#e5e5e5] px-3 py-2">
+              <summary className="cursor-pointer text-sm font-semibold text-[#344054]">Độ đầy đủ hồ sơ · {completedGaps}/{profileGaps.length}</summary>
+              <div className="mt-2 grid gap-1.5 sm:grid-cols-2">{profileGaps.map((gap) => <span className={`text-sm ${gap.done ? 'text-[#52606d]' : 'font-semibold text-[#9b5a17]'}`} key={gap.id}>{gap.done ? '✓' : '!' } {gap.label}</span>)}</div>
+            </details>
           </>
         ) : null}
 
-        {activeSection === 'accessories' ? (
+        {activeSection === 'components' ? (
           <div className="border-t border-[#eeeeee] pt-5">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -1640,7 +1638,7 @@ function MachineDetailPanel({
           </div>
         ) : null}
 
-        {activeSection === 'parts' ? (
+        {activeSection === 'components' ? (
           <div className="border-t border-[#eeeeee] pt-5">
             <div className="mb-3">
               <h3 className="text-xl font-medium text-[#1f1f1f]">Lịch sử linh kiện thay thế</h3>
@@ -1678,225 +1676,34 @@ function MachineDetailPanel({
         ) : null}
       </div>
 
-      {activeSection === 'app' ? (
-      <div className="min-w-0 rounded-lg border border-[#e5e5e5] bg-white p-6 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
-        <div className="mb-5 flex min-w-0 items-start justify-between gap-3">
-          <h2 className="text-2xl font-medium leading-tight text-[#1f1f1f]">Lịch sử ứng dụng xét nghiệm</h2>
-          <span className="rounded-full bg-[#fafafa] px-3 py-1 text-sm font-semibold text-[#666666]">{appCases.length} ca</span>
-        </div>
-        {appCases.length ? (
-          <div className="grid gap-2">
-            {appCases.map((item) => (
-              <article className="grid gap-3 rounded-[18px] border border-[#eeeeee] bg-[#fafafa] p-4 min-[980px]:grid-cols-[minmax(0,1fr)_190px_220px]" key={item.id}>
-                <div className="min-w-0">
-                  <div className="mb-2 flex flex-wrap items-center gap-2">
-                    <span className="rounded-lg bg-white px-2.5 py-1 text-xs font-bold text-[#3e8375] shadow-[inset_0_0_0_1px_rgba(62,131,117,0.18)]">{appWorkTypeLabel(item.workType)}</span>
-                    {item.issueCategory ? <span className="text-xs font-semibold text-[#667085]">{displayLabel(item.issueCategory)}</span> : null}
-                  </div>
-                  <strong className="block truncate text-base font-semibold text-[#202124]">{item.title}</strong>
-                  {item.issueDescription ? <span className="mt-1 block text-sm text-[#667085]">{item.issueDescription}</span> : null}
-                  {item.resolution ? <span className="mt-2 block rounded-xl bg-white px-3 py-2 text-sm text-[#333333]">{item.resolution}</span> : null}
-                </div>
-                <div className="grid content-start gap-1 text-sm text-[#667085]">
-                  <span>Ngày: <strong className="text-[#202124]">{formatDashboardDate(item.supportedAt)}</strong></span>
-                  <span>Trạng thái: <strong className="text-[#202124]">{displayLabel(item.status)}</strong></span>
-                  <span>Kênh: <strong className="text-[#202124]">{item.channel ? displayLabel(item.channel) : '-'}</strong></span>
-                </div>
-                <div className="grid content-start gap-1 text-sm text-[#667085]">
-                  <span>Kỹ sư: <strong className="text-[#202124]">{item.engineer?.fullName || item.engineer?.email || '-'}</strong></span>
-                  <span>Khách: <strong className="text-[#202124]">{item.customer?.name || item.customer?.hospitalName || customer?.name || customer?.hospitalName || '-'}</strong></span>
-                  {machineAppSummary(item) ? <span><strong className="text-[#202124]">{machineAppSummary(item)}</strong></span> : null}
-                </div>
-              </article>
-            ))}
-          </div>
-        ) : (
-          <EmptyState text="Chưa có lịch sử app cho máy này." />
-        )}
-      </div>
-      ) : null}
-
-      {activeSection === 'customer' ? (
-      <div className="min-w-0 rounded-lg border border-[#e5e5e5] bg-white p-6 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
-        <div className="mb-5 flex min-w-0 items-start justify-between gap-3">
-          <h2 className="text-2xl font-medium leading-tight text-[#1f1f1f]">Khách hàng đã lắp máy</h2>
-          {latestInstallation?.code ? <span className="rounded-full bg-[#fafafa] px-3 py-1 text-sm font-semibold text-[#666666]">{latestInstallation.code}</span> : null}
-        </div>
-        {customer ? (
-          <div className="grid min-w-0 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-            <InfoItem label="Khách hàng" value={customer.name || customer.hospitalName} />
-            <InfoItem label="Mã khách hàng" value={customer.customerCode} />
-            <InfoItem label="Người liên hệ" value={machine.installation?.receiverRepresentative || customer.contactPerson} />
-            <InfoItem label="Điện thoại" value={machine.installation?.receiverPhone || customer.contactPhone || customer.phone} />
-            <InfoItem label="Tỉnh/TP" value={customer.province} />
-            <InfoItem label="Địa chỉ lắp đặt" value={installAddress} />
-          </div>
-        ) : (
-          <EmptyState text="Máy chưa có thông tin lắp đặt." />
-        )}
-      </div>
-      ) : null}
-
       {activeSection === 'history' ? (
-      <>
       <MachineLifecycleTimeline events={lifecycleEvents} />
-
-      <div className="grid min-w-0 gap-4 xl:grid-cols-3">
-        <TimelineBox
-          emptyText="Chưa có lịch sử sửa chữa."
-          items={repairs.slice(0, 5).map((repair) => ({
-            id: repair.id,
-            title: `${repair.code} - ${displayLabel(repair.status)}`,
-            date: formatDashboardDate(repair.completedAt || repair.reportedAt),
-            description: [repair.title, repair.resultNote, repair.engineer?.fullName].filter(Boolean).join(' - '),
-          }))}
-          title="Sửa chữa gần đây"
-        />
-        <TimelineBox
-          emptyText="Chưa có lịch sử bảo trì."
-          items={maintenances.slice(0, 5).map((maintenance) => ({
-            id: maintenance.id,
-            title: `${maintenance.code} - ${displayLabel(maintenance.status)}`,
-            date: formatDashboardDate(maintenance.completedAt || maintenance.scheduledDate),
-            description: [displayLabel(maintenance.type || ''), maintenance.resultNote, maintenance.engineer?.fullName, maintenance.nextDueDate ? `Hẹn lại ${formatDashboardDate(maintenance.nextDueDate)}` : ''].filter(Boolean).join(' - '),
-          }))}
-          title="Bảo trì"
-        />
-        <TimelineBox
-          emptyText="Chưa có lịch sử kho."
-          items={movements.slice(0, 5).map((movement) => ({
-            id: movement.id,
-            title: `${displayLabel(movement.type)}: ${displayLabel(movement.fromStatus || '')} → ${displayLabel(movement.toStatus)}`,
-            date: formatDashboardDate(movement.occurredAt),
-            description: [movement.customer?.name, movement.createdBy?.fullName, movement.note].filter(Boolean).join(' - '),
-          }))}
-          title="Lịch sử kho"
-        />
-        <TimelineBox
-          emptyText="Chưa có lịch sử app."
-          items={appCases.slice(0, 5).map((item) => ({
-            id: item.id,
-            title: `${appWorkTypeLabel(item.workType)} - ${displayLabel(item.status)}`,
-            date: formatDashboardDate(item.supportedAt),
-            description: [item.title, item.resolution, machineAppSummary(item), item.engineer?.fullName].filter(Boolean).join(' - '),
-          }))}
-          title="Ứng dụng xét nghiệm"
-        />
-        <TimelineBox
-          emptyText="Chưa có lịch sử lắp đặt."
-          items={installations.slice(0, 5).map((installation) => ({
-            id: installation.id,
-            title: `${installation.code} - ${displayLabel(installation.status)}`,
-            date: formatDashboardDate(installation.installedAt),
-            description: [installation.customer?.name, installation.installedBy?.fullName, installation.warrantyCard?.endDate ? `BH đến ${formatDashboardDate(installation.warrantyCard.endDate)}` : ''].filter(Boolean).join(' - '),
-          }))}
-          title="Lắp đặt"
-        />
-        <TimelineBox
-          emptyText="Chưa có thẻ bảo hành."
-          items={warrantyCards.slice(0, 5).map((card) => ({
-            id: card.id,
-            title: `${card.code} - ${displayLabel(card.status)}`,
-            date: `${formatDashboardDate(card.startDate)} - ${formatDashboardDate(card.endDate)}`,
-            description: card.note || '',
-          }))}
-          title="Bảo hành"
-        />
-      </div>
-      </>
       ) : null}
     </aside>
   );
 }
 
-function ProfileStat({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="rounded-lg border border-[#eeeeee] bg-[#fafafa] p-3">
-      <span className="text-xs font-medium text-[#666666]">{label}</span>
-      <strong className="mt-1 block text-2xl leading-none text-[#1f1f1f]">{value}</strong>
-    </div>
-  );
+function MachineInfoGroup({ title, children }: { title: string; children: ReactNode }) {
+  return <section className="min-w-0 rounded-md border border-[#e5e5e5] px-4 py-3"><h3 className="mb-1 text-sm font-semibold text-[#344054]">{title}</h3><dl>{children}</dl></section>;
+}
+
+function MachineInfoRow({ label, value }: { label: string; value?: string | number | null }) {
+  return <div className="grid min-w-0 grid-cols-[minmax(120px,0.75fr)_minmax(0,1.25fr)] gap-3 border-t border-[#eef0f3] py-2 first:border-0"><dt className="text-sm text-[#667085]">{label}</dt><dd className="m-0 break-words text-sm font-medium text-[#202124]">{value || '—'}</dd></div>;
 }
 
 function MachineBusinessSignalPanel({ signals }: { signals: MachineBusinessSignal[] }) {
   const prioritySignals = signals.filter((signal) => signal.tone === 'danger' || signal.tone === 'warning');
 
   return (
-    <section className="mb-5 grid gap-3 rounded-lg border border-[#d8e0ea] bg-[#f8fafc] p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <span className="text-[12px] font-semibold text-[#666666]">Tín hiệu nghiệp vụ</span>
-          <h3 className="mt-1 text-lg font-semibold leading-tight text-[#1f1f1f]">Việc cần chú ý trên máy này</h3>
-        </div>
-        <span className={`inline-flex min-h-8 items-center gap-2 rounded-lg border px-2.5 text-sm font-semibold ${prioritySignals.length ? 'border-[#efd8a8] bg-[#fff8ed] text-[#9b5a17]' : 'border-[#b9e8ca] bg-[#eefaf3] text-[#177245]'}`}>
-          {prioritySignals.length ? <AlertTriangle size={16} /> : <ShieldCheck size={16} />}
-          {prioritySignals.length ? `${prioritySignals.length} cảnh báo` : 'Ổn định'}
-        </span>
-      </div>
-
-      <div className="grid gap-2 md:grid-cols-2 2xl:grid-cols-4">
-        {signals.map((signal) => {
-          const content = (
-            <>
-              <span className="text-[12px] font-medium text-[#666666]">{signal.label}</span>
-              <strong className="mt-1 block break-words text-base font-semibold leading-snug text-[#1f1f1f]">{signal.value}</strong>
-            </>
-          );
-
-          if (signal.href) {
-            return (
-              <Link className={`grid min-h-[82px] gap-1 rounded-lg border p-3 transition hover:-translate-y-px hover:shadow-[0_8px_22px_rgba(24,24,27,0.08)] ${businessSignalToneClass(signal.tone)}`} key={signal.id} to={signal.href}>
-                {content}
-              </Link>
-            );
-          }
-
-          return (
-            <div className={`grid min-h-[82px] gap-1 rounded-lg border p-3 ${businessSignalToneClass(signal.tone)}`} key={signal.id}>
-              {content}
-            </div>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
-
-function MachineProfileCompletenessCard({
-  completed,
-  gaps,
-  total,
-}: {
-  completed: number;
-  gaps: MachineProfileGap[];
-  total: number;
-}) {
-  const percent = total ? Math.round((completed / total) * 100) : 100;
-  const missing = gaps.filter((gap) => !gap.done);
-
-  return (
-    <section className="mt-5 rounded-lg border border-[#e5e5e5] bg-white p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <span className="text-[12px] font-semibold text-[#666666]">Độ đầy đủ hồ sơ</span>
-          <h3 className="mt-1 text-lg font-semibold text-[#1f1f1f]">{percent}% đã hoàn thiện</h3>
-        </div>
-        <span className={`inline-flex min-h-8 items-center gap-2 rounded-lg border px-2.5 text-sm font-semibold ${missing.length ? 'border-[#efd8a8] bg-[#fff8ed] text-[#9b5a17]' : 'border-[#b9e8ca] bg-[#eefaf3] text-[#177245]'}`}>
-          <ClipboardCheck size={16} />
-          {completed}/{total}
-        </span>
-      </div>
-      <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#eeeeee]">
-        <span className="block h-full rounded-full bg-[#18181b]" style={{ width: `${percent}%` }} />
-      </div>
-      <div className="mt-3 grid gap-2 md:grid-cols-2">
-        {gaps.map((gap) => (
-          <div className="flex min-h-9 items-center gap-2 rounded-lg border border-[#eeeeee] bg-[#fafafa] px-3 py-2 text-sm" key={gap.id}>
-            <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${gap.done ? 'bg-[#177245]' : 'bg-[#d97706]'}`} />
-            <span className={gap.done ? 'font-medium text-[#333333]' : 'font-semibold text-[#9b5a17]'}>{gap.label}</span>
-          </div>
-        ))}
-      </div>
+    <section className={`mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border px-3 py-2 ${prioritySignals.length ? 'border-[#efd8a8] bg-[#fff8ed]' : 'border-[#b9e8ca] bg-[#eefaf3]'}`}>
+      <span className={`inline-flex items-center gap-1.5 text-sm font-semibold ${prioritySignals.length ? 'text-[#9b5a17]' : 'text-[#177245]'}`}>
+        {prioritySignals.length ? <AlertTriangle size={15} /> : <ShieldCheck size={15} />}
+        {prioritySignals.length ? `${prioritySignals.length} việc cần chú ý` : 'Hồ sơ ổn định'}
+      </span>
+      {(prioritySignals.length ? prioritySignals : signals.filter((signal) => signal.tone === 'neutral')).map((signal) => {
+        const content = <><span className="font-medium">{signal.label}:</span> {signal.value}</>;
+        return signal.href ? <Link className="text-sm text-[#344054] underline-offset-2 hover:underline" key={signal.id} to={signal.href}>{content}</Link> : <span className="text-sm text-[#344054]" key={signal.id}>{content}</span>;
+      })}
     </section>
   );
 }
@@ -1949,33 +1756,6 @@ function MachineLifecycleTimeline({ events }: { events: MachineLifecycleEvent[] 
   );
 }
 
-function TimelineBox({
-  emptyText,
-  items,
-  title,
-}: {
-  emptyText: string;
-  items: Array<{ id: string; title: string; date?: string; description?: string }>;
-  title: string;
-}) {
-  return (
-    <section className="min-w-0 rounded-lg border border-[#e5e5e5] bg-white p-4 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
-      <h3 className="text-base font-medium text-[#1f1f1f]">{title}</h3>
-      <div className="mt-3 grid gap-2">
-        {items.length ? items.map((item) => (
-          <div className="grid gap-1 rounded-lg border border-[#eeeeee] bg-[#fafafa] p-3" key={item.id}>
-            <div className="flex items-start justify-between gap-2">
-              <strong className="text-sm leading-snug text-[#1f1f1f]">{item.title}</strong>
-              {item.date ? <span className="shrink-0 text-xs font-medium text-[#666666]">{item.date}</span> : null}
-            </div>
-            {item.description ? <p className="text-xs leading-snug text-[#666666]">{item.description}</p> : null}
-          </div>
-        )) : <EmptyState text={emptyText} />}
-      </div>
-    </section>
-  );
-}
-
 function MachineListActionPanel({ canEdit, machine }: { canEdit: boolean; machine: DashboardMachine | null }) {
   return (
     <aside className="grid min-w-0 gap-4 self-start rounded-lg border border-[#e5e5e5] bg-white p-6 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
@@ -2010,7 +1790,7 @@ function MachineListActionPanel({ canEdit, machine }: { canEdit: boolean; machin
   );
 }
 
-function MachineSummaryCard({ label, tone = 'neutral', value }: { label: string; tone?: 'neutral' | 'green' | 'blue' | 'amber'; value: number }) {
+function MachineSummaryCard({ label, tone = 'neutral', value }: { label: string; tone?: 'neutral' | 'green' | 'blue' | 'amber'; value: number | string }) {
   const toneClass = {
     neutral: 'bg-[#fafafa] text-[#333333]',
     green: 'bg-[#eefaf3] text-[#177245]',
@@ -2019,7 +1799,7 @@ function MachineSummaryCard({ label, tone = 'neutral', value }: { label: string;
   }[tone];
 
   return (
-    <div className="grid gap-1.5 rounded-lg border border-[#d8e0ea] bg-white p-3 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
+    <Card className="grid gap-1.5 p-3">
       <span className="text-xs font-medium text-[#666666]">{label}</span>
       <div className="flex items-end justify-between gap-3">
         <strong className="text-2xl font-semibold leading-none text-[#1f1f1f]">{value}</strong>
@@ -2027,7 +1807,7 @@ function MachineSummaryCard({ label, tone = 'neutral', value }: { label: string;
           <PackageSearch size={15} />
         </span>
       </div>
-    </div>
+    </Card>
   );
 }
 
@@ -2046,7 +1826,7 @@ function MachineIndustryBarChart({
   const maxCount = Math.max(1, ...items.map((item) => item.count));
 
   return (
-    <section className={`grid gap-4 rounded-lg border border-[#d8e0ea] bg-white p-5 shadow-[0_12px_34px_rgba(24,24,27,0.06)] ${expanded ? 'min-h-[300px]' : 'content-start'}`}>
+    <Card className={`grid gap-4 p-5 ${expanded ? 'min-h-[300px]' : 'content-start'}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <span className="text-[12px] font-semibold text-[#666666]">Biểu đồ ngành hàng</span>
@@ -2057,10 +1837,10 @@ function MachineIndustryBarChart({
             <PackageSearch size={17} />
             {items.reduce((sum, item) => sum + item.count, 0)}
           </span>
-          <button className="secondary-button compact" onClick={() => setExpanded((value) => !value)} type="button">
+          <Button size="sm" variant="outline" onClick={() => setExpanded((value) => !value)} type="button">
             {expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
             {expanded ? 'Thu gọn' : 'Mở biểu đồ'}
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -2079,7 +1859,7 @@ function MachineIndustryBarChart({
             const height = Math.max(12, Math.round((item.count / maxCount) * 100));
             return (
               <button
-                className={`group grid h-full min-h-[220px] items-end gap-2 rounded-lg border p-2 text-center transition hover:border-[#b8cbe1] hover:bg-[#fafafa] ${activeId === item.id ? 'border-[#b8cbe1] bg-[#f3f8ff]' : 'border-transparent'}`}
+                className={`group grid h-full min-h-[220px] items-end gap-2 rounded-md border p-2 text-center transition hover:border-[#efc3c7] hover:bg-[#fff8f8] ${activeId === item.id ? 'border-[#e9b5bb] bg-[#fff5f5]' : 'border-transparent'}`}
                 key={item.id}
                 onClick={() => onSelect(item.id)}
                 type="button"
@@ -2087,7 +1867,7 @@ function MachineIndustryBarChart({
                 <span className="text-sm font-semibold tabular-nums text-[#1f1f1f]">{item.count}</span>
                 <span className="flex h-36 items-end rounded-lg bg-[#eeeeee] p-1.5">
                   <span
-                    className={`block w-full rounded-md transition-all duration-300 group-hover:bg-[#18181b] ${activeId === item.id ? 'bg-[#18181b]' : 'bg-[#18181b]'}`}
+                    className="block w-full rounded-md bg-primary transition-all duration-300 group-hover:bg-primary/90"
                     style={{ height: `${height}%` }}
                   />
                 </span>
@@ -2099,7 +1879,7 @@ function MachineIndustryBarChart({
       ) : null}
 
       {expanded && !loading && !items.length ? <EmptyState text="Chưa có dữ liệu ngành hàng để hiển thị biểu đồ." /> : null}
-    </section>
+    </Card>
   );
 }
 
@@ -2501,17 +2281,6 @@ function isPastDate(value?: string | null) {
   return daysUntil(value) < 0;
 }
 
-function businessSignalToneClass(tone: MachineBusinessSignal['tone']) {
-  const classes: Record<MachineBusinessSignal['tone'], string> = {
-    good: 'border-[#b9e8ca] bg-[#eefaf3]',
-    info: 'border-[#b8cbe1] bg-[#eef6ff]',
-    warning: 'border-[#efd8a8] bg-[#fff8ed]',
-    danger: 'border-[#fecdd3] bg-[#fff1f3]',
-    neutral: 'border-[#e5e5e5] bg-white',
-  };
-  return classes[tone];
-}
-
 function lifecycleKindLabel(kind: MachineLifecycleEvent['kind']) {
   const labels: Record<MachineLifecycleEvent['kind'], string> = {
     installation: 'Lắp đặt',
@@ -2867,15 +2636,6 @@ function MachineEditForm({
         </button>
       </div>
     </form>
-  );
-}
-
-function InfoItem({ label, value }: { label: string; value?: string | number | null }) {
-  return (
-    <div className="grid min-w-0 gap-1.5 rounded-lg border border-[#eeeeee] bg-[#fafafa] p-3">
-      <span className="text-[12px] font-medium text-[#666666]">{label}</span>
-      <strong className="min-h-6 break-words text-base font-semibold leading-snug text-[#1f1f1f]">{value || '-'}</strong>
-    </div>
   );
 }
 

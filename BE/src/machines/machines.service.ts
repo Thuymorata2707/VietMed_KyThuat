@@ -189,6 +189,32 @@ export class MachinesService {
     return this.toPaginatedResult(data, page, limit, total);
   }
 
+  async getInventorySummary(user?: RequestUser) {
+    assertPermission(user, PERMISSIONS.MACHINE_READ);
+    const where = this.withAccessScope({}, user);
+    const [byInventoryStatus, returnedRepairing, total] = await Promise.all([
+      this.prisma.machine.groupBy({
+        by: ['inventoryStatus'],
+        where,
+        _count: { _all: true },
+      }),
+      this.prisma.machine.count({
+        where: {
+          AND: [where, { inventoryStatus: MachineInventoryStatus.RETURNED, status: MachineStatus.REPAIRING }],
+        },
+      }),
+      this.prisma.machine.count({ where }),
+    ]);
+    const counts = Object.fromEntries(
+      byInventoryStatus.map((item) => [item.inventoryStatus, item._count._all]),
+    ) as Partial<Record<MachineInventoryStatus, number>>;
+    return {
+      total,
+      byInventoryStatus: counts,
+      returnedRepairing,
+    };
+  }
+
   async findOne(id: string, user?: RequestUser) {
     assertPermission(user, PERMISSIONS.MACHINE_READ);
     const machine = await this.prisma.machine.findFirst({
@@ -1654,6 +1680,21 @@ export class MachinesService {
       });
     }
 
+    const inventoryStatuses = query.inventoryStatuses
+      ?.split(',')
+      .map((value) => value.trim())
+      .filter((value): value is MachineInventoryStatus =>
+        Object.values(MachineInventoryStatus).includes(value as MachineInventoryStatus),
+      );
+
+    if (query.inventoryStatuses && !inventoryStatuses?.length) {
+      throw new BadRequestException('At least one valid inventory status is required');
+    }
+
+    if (inventoryStatuses?.length) {
+      filters.push({ inventoryStatus: { in: inventoryStatuses } });
+    }
+
     return {
       status: query.status,
       inventoryStatus: query.inventoryStatus,
@@ -1671,9 +1712,6 @@ export class MachinesService {
     where: Prisma.MachineWhereInput,
     user?: RequestUser,
   ): Prisma.MachineWhereInput {
-    if (where.inventoryStatus === 'IN_STOCK') {
-      return where;
-    }
     return {
       AND: [where, machineAccessWhere(user)],
     };

@@ -1,4 +1,4 @@
-import { ArrowLeft, BarChart3, Boxes, ImageOff, Layers3, Loader2, PackagePlus, Plus, RefreshCw, Save, Search, Trash2 } from 'lucide-react';
+import { ArrowLeft, BarChart3, Boxes, ChevronDown, ClipboardPaste, ImageOff, Layers3, Loader2, PackagePlus, Plus, RefreshCw, Save, Search, Trash2 } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, FocusEvent, FormEvent, ReactNode } from 'react';
@@ -7,13 +7,20 @@ import { ApiUser, Paginated, apiFetch, apiFetchAllPages } from '../../api';
 import { getRoleName } from '../../auth/roles';
 import { MachineAccessoryEditor } from '../../components/MachineAccessoryEditor';
 import { DateInput } from '../../components/DateInput';
-import { ModelInfoFields } from '../../components/ModelInfoFields';
 import { Notice } from '../../components/Notice';
 import { PageFrame } from '../../components/PageFrame';
 import { PageTitle } from '../../components/PageTitle';
+import { EquipmentAreaNav } from '../../components/EquipmentAreaNav';
+import { Button } from '../../components/ui/button';
+import { Card } from '../../components/ui/card';
+import { Input } from '../../components/ui/input';
 import { isEndoscopyMachineModel } from '../../config/endoscopyAccessories';
 import { isUltrasoundMachineModel } from '../../config/ultrasoundProbes';
 import { queryKeys } from '../../lib/queryKeys';
+import {
+  workFieldClass,
+  workLabelClass,
+} from '../../styles/workFormClasses';
 import { machineDisplayName, machineModelOptionLabel } from '../../utils/machineDisplayName';
 import { formatMachineAccessoriesText, parseMachineAccessoriesInput, serializeMachineAccessories } from '../../utils/machineAccessories';
 
@@ -270,6 +277,7 @@ export function ProductCatalogPage({ user }: { user: ApiUser }) {
 
   return (
     <PageFrame>
+      <EquipmentAreaNav active="catalog" />
       <div className="flex flex-wrap items-start justify-between gap-4">
         <PageTitle
           eyebrow="Danh mục thiết bị"
@@ -277,30 +285,30 @@ export function ProductCatalogPage({ user }: { user: ApiUser }) {
         />
         <div className="flex flex-wrap justify-end gap-2 max-sm:w-full max-sm:justify-start">
           {canAddProduct ? (
-            <Link className="primary-button" to="/business-lines/add-product">
+          <Button asChild>
+            <Link to="/business-lines/add-product">
               <Plus size={17} />
-              Add Product
+              Thêm sản phẩm
             </Link>
+          </Button>
           ) : null}
-          <button className="secondary-button" disabled={loading} onClick={() => void catalogQuery.refetch()} type="button">
+          <Button variant="outline" disabled={loading} onClick={() => void catalogQuery.refetch()} type="button">
             {loading ? <Loader2 className="spin-icon" size={17} /> : <RefreshCw size={17} />}
             {loading ? 'Đang tải' : 'Làm mới dữ liệu'}
-          </button>
+          </Button>
         </div>
       </div>
 
       {error ? <Notice message={error} /> : null}
 
-      <section className="relative overflow-hidden rounded-[28px] border border-[#e4e4e7] bg-[#f4f4f5] shadow-[0_12px_30px_rgba(24,24,27,0.06)]">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_8%_12%,rgba(37,99,235,0.10),transparent_28%),radial-gradient(circle_at_92%_20%,rgba(228,228,231,0.52),transparent_30%),linear-gradient(135deg,rgba(255,255,255,0.94),rgba(236,253,245,0.82))]" />
-        <div className="relative grid gap-5 p-5 md:p-6 xl:grid-cols-[minmax(0,1fr)_420px]">
+      <Card className="grid gap-5 p-4 shadow-sm md:p-5 xl:grid-cols-[minmax(0,1fr)_420px]">
           <div className="grid content-between gap-6">
             <div>
-              <span className="inline-flex min-h-8 items-center rounded-full border border-[#e4e4e7] bg-white/82 px-3 text-xs font-semibold tracking-[0.08em] text-[#18181b] shadow-[0_8px_22px_rgba(24,24,27,0.08)]">
-                Catalog overview
+              <span className="inline-flex min-h-7 items-center rounded-full bg-[#f8ecec] px-2.5 text-[11px] font-semibold tracking-[0.06em] text-[#8d1825]">
+                DANH MỤC THEO NGÀNH HÀNG
               </span>
-              <h2 className="mt-4 max-w-3xl text-[clamp(26px,3.2vw,42px)] font-semibold leading-[1.04] tracking-[-0.035em] text-[#1f1f1f]">
-                Danh mục sản phẩm theo ngành hàng.
+              <h2 className="mt-3 max-w-3xl text-[clamp(24px,2.5vw,32px)] font-semibold leading-tight tracking-[-0.03em] text-[#30383c]">
+                Thiết bị theo ngành hàng
               </h2>
             </div>
             <div className="grid gap-3 md:grid-cols-3">
@@ -313,11 +321,10 @@ export function ProductCatalogPage({ user }: { user: ApiUser }) {
             <IndustryOverviewRail items={overviewIndustries} />
           </div>
           <IndustryMachineChart industries={visibleIndustries} stockByIndustry={stockByIndustry} />
-        </div>
-      </section>
+      </Card>
 
       <section className="grid gap-4">
-        <div className="grid gap-3 rounded-2xl border border-[#e4e4e7] bg-white p-3 shadow-[0_10px_30px_rgba(24,24,27,0.06)] min-[1180px]:grid-cols-[minmax(0,1fr)_minmax(260px,380px)]">
+        <Card className="grid gap-3 p-3 shadow-sm min-[1180px]:grid-cols-[minmax(0,1fr)_minmax(260px,380px)]">
           <div className="flex min-w-0 gap-2 overflow-x-auto pb-1">
             <button
               className={industryTabClass(selectedIndustryId === allIndustriesKey)}
@@ -339,16 +346,16 @@ export function ProductCatalogPage({ user }: { user: ApiUser }) {
               </button>
             ))}
           </div>
-          <label className="flex h-11 min-w-0 items-center gap-2 rounded-lg border border-[#d6d6d6] bg-[#fafafa] px-3 text-[#666666] focus-within:border-[#18181b] focus-within:bg-white focus-within:shadow-[0_0_0_3px_rgba(24,24,27,0.12)]">
-            <Search size={16} />
-            <input
-              className="min-w-0 flex-1 border-0 bg-transparent text-[#1f1f1f] outline-none"
+          <label className="flex h-10 min-w-0 items-center gap-2 rounded-md border border-input bg-background px-3 text-muted-foreground focus-within:ring-[3px] focus-within:ring-ring/35">
+            <Search size={16} aria-hidden="true" />
+            <Input
+              className="h-full min-w-0 flex-1 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0"
               onChange={(event) => updateCatalogState(selectedIndustryId, event.target.value)}
               placeholder="Tìm model, hãng, nhóm sản phẩm"
               value={query}
             />
           </label>
-        </div>
+        </Card>
 
         {loading ? (
           <div className="rounded-lg border border-dashed border-[#d7e0eb] bg-[#fafafa] p-8 text-center text-sm font-semibold text-[#666666]">
@@ -475,6 +482,7 @@ export function ProductModelDetailPage({ user }: { user: ApiUser }) {
 
   return (
     <PageFrame>
+      <EquipmentAreaNav active="catalog" />
       <div className="flex flex-wrap items-start justify-between gap-4">
         <PageTitle
           eyebrow="Danh mục thiết bị"
@@ -482,15 +490,17 @@ export function ProductModelDetailPage({ user }: { user: ApiUser }) {
         />
         <div className="flex flex-wrap justify-end gap-2">
           {detail && canAddProduct ? (
-            <Link className="primary-button" to={`/business-lines/add-product?modelId=${detail.id}`}>
-              <PackagePlus size={17} />
-              Add Product
-            </Link>
+            <Button asChild>
+              <Link to={`/business-lines/add-product?modelId=${detail.id}`}>
+                <PackagePlus size={17} />
+                Thêm sản phẩm
+              </Link>
+            </Button>
           ) : null}
-          <button className="secondary-button" onClick={() => navigate(backToCatalogHref)} type="button">
+          <Button variant="outline" onClick={() => navigate(backToCatalogHref)} type="button">
             <ArrowLeft size={17} />
-            Back
-          </button>
+            Quay lại
+          </Button>
         </div>
       </div>
 
@@ -728,189 +738,97 @@ export function ProductAddPage({ user }: { user: ApiUser }) {
 
   return (
     <PageFrame>
-      <div className="overflow-hidden rounded-[22px] border border-[#dbe6f3] bg-[radial-gradient(circle_at_top_left,rgba(186,230,253,0.38),transparent_30%),linear-gradient(135deg,#f8fbff_0%,#eef6ff_54%,#f9fafb_100%)] p-4 shadow-[0_14px_34px_rgba(15,23,42,0.07)] md:p-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="max-w-3xl">
-            <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[#2563eb]">Danh mục thiết bị</span>
-            <h1 className="mt-2 text-3xl font-semibold tracking-[-0.04em] text-[#172033] md:text-4xl">Nhập máy vào kho</h1>
-          </div>
-          <button className="secondary-button bg-white/80" onClick={() => navigate('/product-catalog')} type="button">
-            <ArrowLeft size={17} />
-            Back
-          </button>
-        </div>
-        <div className="mt-4 grid gap-3 md:grid-cols-3">
-          <div className="rounded-2xl border border-white/70 bg-white/80 p-3 shadow-[0_10px_22px_rgba(37,99,235,0.07)]">
-            <span className="text-xs font-semibold uppercase tracking-[0.16em] text-[#64748b]">Model</span>
-            <strong className="mt-2 block truncate text-xl text-[#172033]">{selectedModel ? modelShortLabel(selectedModel) : 'Chưa chọn'}</strong>
-          </div>
-          <div className="rounded-2xl border border-white/70 bg-white/80 p-3 shadow-[0_10px_22px_rgba(37,99,235,0.07)]">
-            <span className="text-xs font-semibold uppercase tracking-[0.16em] text-[#64748b]">Số máy</span>
-            <strong className="mt-2 block text-3xl font-semibold tabular-nums text-[#172033]">{machineRows.length}</strong>
-          </div>
-          <div className="rounded-2xl border border-white/70 bg-white/80 p-3 shadow-[0_10px_22px_rgba(37,99,235,0.07)]">
-            <span className="text-xs font-semibold uppercase tracking-[0.16em] text-[#64748b]">Trạng thái</span>
-            <strong className="mt-2 inline-flex rounded-full border border-[#bfdbfe] bg-[#eff6ff] px-3 py-1 text-sm font-semibold text-[#1d4ed8]">
-              Sẵn sàng nhập kho
-            </strong>
-          </div>
-        </div>
+      <EquipmentAreaNav active="catalog" />
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <PageTitle eyebrow="Danh mục thiết bị" title="Nhập máy vào kho" />
+        <Button variant="outline" onClick={() => navigate('/product-catalog')} type="button">
+          <ArrowLeft size={17} />
+          Quay lại
+        </Button>
       </div>
 
-      <div>
-        {error ? <Notice message={error} /> : null}
-        {success ? <div className="success-notice">{success}</div> : null}
-      </div>
+      {error ? <Notice message={error} /> : null}
+      {success ? <div className="success-notice">{success}</div> : null}
 
-      <form className="grid min-w-0 gap-4 min-[1180px]:grid-cols-[minmax(0,1fr)_360px]" onSubmit={submit}>
-        <section className="grid min-w-0 gap-4">
-          <div className="rounded-[20px] border border-[#dbe6f3] bg-white p-4 shadow-[0_12px_30px_rgba(15,23,42,0.05)]">
-            <div className="mb-4 flex items-center gap-3">
-              <span className="grid size-10 place-items-center rounded-2xl bg-[#eff6ff] text-[#2563eb]">
-                <Layers3 size={19} />
-              </span>
-              <div>
-                <span className="text-xs font-semibold uppercase tracking-[0.16em] text-[#64748b]">Bước 1</span>
-                <h2 className="text-xl font-semibold tracking-[-0.02em] text-[#172033]">Chọn đúng model</h2>
-              </div>
-            </div>
+      <form className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]" onSubmit={submit}>
+        <div className="grid min-w-0 gap-4">
+          <section className="grid min-w-0 gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
+            <h2 className="text-lg font-semibold text-foreground">Sản phẩm</h2>
             <div className="grid min-w-0 gap-4 md:grid-cols-2">
-              <label className="grid min-w-0 gap-2 text-sm font-semibold text-[#334155]">
+              <label className={workLabelClass}>
                 Sản phẩm
-                <select
-                  className="h-11 min-w-0 rounded-xl border border-[#cbd5e1] bg-white px-3 text-sm text-[#172033] outline-none transition focus:border-[#2563eb] focus:shadow-[0_0_0_3px_rgba(37,99,235,0.12)] disabled:cursor-not-allowed disabled:bg-[#f1f5f9]"
-                  disabled={loading}
-                  onChange={(event) => selectProduct(event.target.value)}
-                  required
-                  value={selectedProductId}
-                >
+                <select className={workFieldClass} disabled={loading} onChange={(event) => selectProduct(event.target.value)} required value={selectedProductId}>
                   <option value="">Chọn sản phẩm</option>
-                  {productOptions.map((product) => (
-                    <option key={product.id} value={product.id}>
-                      {product.name}
-                    </option>
-                  ))}
+                  {productOptions.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
                 </select>
               </label>
-              <label className="grid min-w-0 gap-2 text-sm font-semibold text-[#334155]">
+              <label className={workLabelClass}>
                 Model
-                <ModelSearchSelect
-                  disabled={loading}
-                  models={modelOptions}
-                  onChange={(value) => updateField('machineModelId', value)}
-                  value={form.machineModelId}
-                />
+                <ModelSearchSelect disabled={loading} models={modelOptions} onChange={(value) => updateField('machineModelId', value)} value={form.machineModelId} />
               </label>
-              <ModelInfoFields className="md:col-span-2" model={selectedModel} />
             </div>
-          </div>
+            {selectedModel && productNoteText(selectedModel) ? <p className="text-sm text-muted-foreground">{productNoteText(selectedModel)}</p> : null}
+          </section>
 
-          <div className="rounded-[20px] border border-[#dbe6f3] bg-white p-4 shadow-[0_12px_30px_rgba(15,23,42,0.05)]">
-            <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <span className="grid size-10 place-items-center rounded-2xl bg-[#ecfeff] text-[#0891b2]">
-                  <Boxes size={19} />
-                </span>
-                <div>
-                  <span className="text-xs font-semibold uppercase tracking-[0.16em] text-[#64748b]">Bước 2</span>
-                  <h2 className="text-xl font-semibold tracking-[-0.02em] text-[#172033]">Nhập máy & phụ kiện</h2>
-                </div>
-              </div>
-              <span className="rounded-full bg-[#f8fafc] px-3 py-1 text-xs font-semibold text-[#64748b]">
-                {machineRows.length} máy hợp lệ
-              </span>
-            </div>
-            <div className="grid min-w-0 gap-4">
-              <div className="grid min-w-0 gap-2 text-sm font-semibold text-[#334155]">
-                <span>Danh sách máy</span>
-                <ProductMachineRowsEditor
-                  accessoryMode={supportsEndoscopyChecklist ? 'endoscopy' : supportsProbes ? 'probe' : 'generic'}
-                  defaultAccessoriesText={form.accessoriesText}
-                  defaultMachineName={selectedModel ? machineDefaultName(selectedModel) : ''}
-                  machinePreviewCode={machinePreviewCode}
-                  templates={flattenTemplateAccessories(selectedModel ?? undefined)}
-                  onChange={(value) => updateField('machineRows', value)}
-                  value={form.machineRows}
-                />
-              </div>
-              <div className="grid gap-3 md:grid-cols-2">
-                <DateInput label="Ngày sản xuất" onChange={(value) => updateField('manufacturingDate', value)} value={form.manufacturingDate} />
-                <DateInput label="Ngày nhập kho" onChange={(value) => updateField('warehouseImportDate', value)} value={form.warehouseImportDate} />
-              </div>
-              {duplicatedSerial ? (
-                <div className="rounded-2xl border border-[#fed7aa] bg-[#fff7ed] px-4 py-3 text-sm font-semibold text-[#c2410c]">
-                  Serial {duplicatedSerial} đang bị nhập trùng.
-                </div>
-              ) : null}
-            </div>
-          </div>
-
-        </section>
-
-        <aside className="grid min-w-0 gap-4 self-start min-[1180px]:sticky min-[1180px]:top-4">
-          <div className="rounded-[22px] border border-[#dbe6f3] bg-white p-4 shadow-[0_14px_36px_rgba(15,23,42,0.07)]">
-        <div className="grid min-h-44 place-items-center rounded-[20px] bg-[#f8fafc] p-4 text-center">
-              <ModelImage large model={selectedModel ?? undefined} />
-            </div>
-            <div className="mt-5">
-              <span className="text-xs font-semibold uppercase tracking-[0.16em] text-[#64748b]">Thông tin model</span>
-              <h2 className="mt-2 text-2xl font-semibold tracking-[-0.03em] text-[#172033]">{selectedModel ? modelShortLabel(selectedModel) : 'Chưa chọn model'}</h2>
-              <div className="mt-4 grid gap-2 text-sm text-[#475569]">
-                <div className="flex items-center justify-between gap-3 rounded-2xl bg-[#f8fafc] px-3 py-2">
-                  <span>Hãng</span>
-                  <strong className="text-right text-[#172033]">{selectedModel?.manufacturer || '-'}</strong>
-                </div>
-                <div className="flex items-center justify-between gap-3 rounded-2xl bg-[#f8fafc] px-3 py-2">
-                  <span>Xuất xứ</span>
-                  <strong className="text-right text-[#172033]">{selectedModel ? modelOrigin(selectedModel) || '-' : '-'}</strong>
-                </div>
-                <div className="flex items-center justify-between gap-3 rounded-2xl bg-[#f8fafc] px-3 py-2">
-                  <span>Kho</span>
-                  <strong className="rounded-full border border-[#bbf7d0] bg-[#f0fdf4] px-2.5 py-1 text-xs text-[#15803d]">Trong kho</strong>
-                </div>
-              </div>
-              {selectedModel && productNoteText(selectedModel) ? (
-                <p className="mt-4 rounded-2xl bg-[#f8fafc] p-3 text-sm leading-6 text-[#64748b]">{productNoteText(selectedModel)}</p>
-              ) : null}
-            </div>
-          </div>
-
-          <div className="rounded-[24px] border border-[#dbe6f3] bg-white p-5 shadow-[0_18px_48px_rgba(15,23,42,0.08)]">
-            <div className="flex items-center justify-between gap-3">
+          <section className="grid min-w-0 gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
+            <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
-                <span className="text-xs font-semibold uppercase tracking-[0.16em] text-[#64748b]">Preview</span>
-                <h2 className="mt-1 text-lg font-semibold text-[#172033]">Máy sẽ tạo</h2>
+                <h2 className="text-lg font-semibold text-foreground">Thông tin máy</h2>
               </div>
-              <strong className="text-3xl font-semibold tabular-nums text-[#172033]">{machineRows.length}</strong>
+              <span className="text-sm font-semibold tabular-nums text-foreground">{machineRows.length} máy</span>
             </div>
-            <div className="mt-4 grid gap-2">
-              {machineRows.length ? (
-                machineRows.slice(0, 4).map((row, index) => {
-                  const displaySerial = supportsEndoscopyChecklist ? getEndoscopyMachineSerial(parseMachineAccessoriesInput(row.accessoriesText || form.accessoriesText)) : row.serialNumber;
-                  return (
-                  <div className="rounded-2xl border border-[#e2e8f0] bg-[#fbfdff] px-3 py-2" key={`${displaySerial}-${index}`}>
-                    <strong className="block truncate text-sm text-[#172033]">{displaySerial}</strong>
-                    <span className="mt-0.5 block truncate text-xs font-medium text-[#64748b]">{row.machineCode || previewMachineCodeAt(machinePreviewCode, index) || 'Đang sinh mã máy'}</span>
-                  </div>
-                );
-                })
-              ) : (
-                <div className="rounded-2xl border border-dashed border-[#cbd5e1] bg-[#f8fafc] p-4 text-sm font-medium leading-6 text-[#64748b]">
-                  Dán serial ở ô bên trái, preview sẽ hiện tại đây.
-                </div>
-              )}
-              {machineRows.length > 4 ? <span className="text-xs font-semibold text-[#64748b]">+{machineRows.length - 4} máy khác</span> : null}
+            <ProductMachineRowsEditor
+              accessoryMode={supportsEndoscopyChecklist ? 'endoscopy' : supportsProbes ? 'probe' : 'generic'}
+              defaultAccessoriesText={form.accessoriesText}
+              defaultMachineName={selectedModel ? machineDefaultName(selectedModel) : ''}
+              machinePreviewCode={machinePreviewCode}
+              templates={flattenTemplateAccessories(selectedModel ?? undefined)}
+              onChange={(value) => updateField('machineRows', value)}
+              value={form.machineRows}
+            />
+            <div className="grid gap-4 border-t border-border pt-4 md:grid-cols-2">
+              <DateInput label="Ngày sản xuất" onChange={(value) => updateField('manufacturingDate', value)} value={form.manufacturingDate} />
+              <DateInput label="Ngày nhập kho" onChange={(value) => updateField('warehouseImportDate', value)} value={form.warehouseImportDate} />
+            </div>
+            {duplicatedSerial ? <div className="rounded-md border border-[#fed7aa] bg-[#fff7ed] px-4 py-3 text-sm font-semibold text-[#c2410c]">Serial {duplicatedSerial} đang bị nhập trùng.</div> : null}
+            <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
+              <Button variant="outline" onClick={() => navigate('/product-catalog')} type="button">Hủy</Button>
+              <Button disabled={saving || loading || !canAddProduct || !machineRows.length || Boolean(duplicatedSerial)} type="submit">
+                {saving ? <Loader2 className="spin-icon" size={17} /> : <PackagePlus size={17} />}
+                {saving ? 'Đang lưu' : machineRows.length > 1 ? `Nhập ${machineRows.length} máy vào kho` : 'Nhập máy vào kho'}
+              </Button>
+            </div>
+          </section>
+        </div>
+
+        <aside className="grid min-w-0 gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
+          <div className="flex items-start gap-4 lg:grid lg:justify-items-center lg:text-center">
+            <ModelImage large model={selectedModel} />
+            <div className="min-w-0 lg:w-full">
+              <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Tổng quan</span>
+              <h2 className="mt-1 truncate text-lg font-semibold text-foreground">{selectedModel ? modelShortLabel(selectedModel) : 'Chưa chọn model'}</h2>
+              <p className="mt-1 text-sm text-muted-foreground">{selectedModel?.manufacturer || '—'}{selectedModel && modelOrigin(selectedModel) ? ` · ${modelOrigin(selectedModel)}` : ''}</p>
             </div>
           </div>
-
-          <div className="flex flex-wrap justify-end gap-2">
-            <button className="secondary-button" onClick={() => navigate('/product-catalog')} type="button">
-              Hủy
-            </button>
-            <button className="primary-button" disabled={saving || loading || !canAddProduct || !machineRows.length || Boolean(duplicatedSerial)} type="submit">
-              {saving ? <Loader2 className="spin-icon" size={17} /> : <PackagePlus size={17} />}
-              {saving ? 'Đang lưu' : machineRows.length > 1 ? `Lưu ${machineRows.length} máy` : 'Lưu máy'}
-            </button>
+          <div className="grid grid-cols-2 gap-3 border-y border-border py-4 lg:grid-cols-1">
+            <div>
+              <span className="block text-sm text-muted-foreground">Số máy</span>
+              <strong className="mt-1 block text-3xl font-semibold tabular-nums text-foreground">{machineRows.length}</strong>
+            </div>
+            <div className="lg:border-t lg:border-border lg:pt-3">
+              <span className="block text-sm text-muted-foreground">Trạng thái sau khi lưu</span>
+              <strong className="mt-1 inline-flex rounded-md bg-[#f8ecec] px-2.5 py-1 text-sm font-semibold text-primary">Trong kho</strong>
+            </div>
+          </div>
+          <div className="grid gap-2">
+            <span className="text-sm font-semibold text-foreground">Mã máy dự kiến</span>
+            {machineRows.length ? machineRows.slice(0, 4).map((row, index) => (
+              <div className="flex items-center justify-between gap-3 border-b border-border py-2 text-sm last:border-0" key={`${row.serialNumber}-${index}`}>
+                <span className="min-w-0 truncate text-muted-foreground">{row.serialNumber || `Máy ${index + 1}`}</span>
+                <strong className="shrink-0 font-medium text-foreground">{row.machineCode || previewMachineCodeAt(machinePreviewCode, index) || 'Đang tạo'}</strong>
+              </div>
+            )) : <span className="text-sm text-muted-foreground">Mã sẽ hiện khi có dòng máy.</span>}
+            {machineRows.length > 4 ? <span className="text-xs text-muted-foreground">Còn {machineRows.length - 4} máy khác</span> : null}
           </div>
         </aside>
       </form>
@@ -935,6 +853,9 @@ function ProductMachineRowsEditor({
   value: string;
   onChange: (value: string) => void;
 }) {
+  const [expandedAccessoryRows, setExpandedAccessoryRows] = useState<Record<number, boolean>>({});
+  const [showBulkImport, setShowBulkImport] = useState(false);
+  const [bulkText, setBulkText] = useState('');
   const rows = parseProductMachineRowsForEditor(value);
   const makeEmptyRow = (): ProductMachineRow => ({ serialNumber: '', machineCode: '', name: defaultMachineName, accessoriesText: defaultAccessoriesText });
   const editableRows = rows.length ? rows : [makeEmptyRow()];
@@ -961,53 +882,56 @@ function ProductMachineRowsEditor({
       .filter((row) => row.serialNumber || row.machineCode || row.name)
       .map((row) => ({ ...row, name: row.name || defaultMachineName, accessoriesText: row.accessoriesText || defaultAccessoriesText }));
     if (!pastedRows.length) return;
-    const activeRows = editableRows.filter((row) => row.serialNumber || row.machineCode || row.name);
+    const activeRows = editableRows.filter((row) => row.serialNumber || row.machineCode || (row.name && row.name !== defaultMachineName));
     setRows([...activeRows, ...pastedRows]);
   }
 
   return (
-              <div className="grid gap-3 rounded-[18px] border border-[#e2e8f0] bg-[#f8fafc] p-3">
+    <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="text-xs font-semibold uppercase tracking-[0.16em] text-[#64748b]">Nhập từng máy</span>
-        <button className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#cbd5e1] bg-white px-3 text-sm font-medium text-[#334155] transition hover:border-[#94a3b8] hover:bg-[#f8fafc]" onClick={addRow} type="button">
+        <Button onClick={() => setShowBulkImport(true)} size="sm" type="button" variant="ghost">
+          <ClipboardPaste size={15} />
+          Nhập danh sách serial
+        </Button>
+        <Button onClick={addRow} size="sm" type="button" variant="outline">
           <Plus size={15} />
-          Thêm máy
-        </button>
+          Thêm dòng máy
+        </Button>
       </div>
 
-      <div className="grid gap-3">
+      <div className="grid">
         {editableRows.map((row, index) => (
-          <div className="grid gap-3 rounded-2xl border border-[#e2e8f0] bg-white p-3 shadow-[0_8px_20px_rgba(15,23,42,0.035)]" key={index}>
-            <div className="grid gap-3 min-[1180px]:grid-cols-[minmax(160px,1fr)_minmax(140px,0.72fr)_minmax(160px,1fr)_auto]">
-              <label className="grid gap-2 text-sm font-medium text-[#475467]">
+          <div className="grid gap-3 border-b border-border py-4 first:pt-0 last:border-b-0 last:pb-0" key={index}>
+            <div className="grid gap-3 min-[1180px]:grid-cols-[minmax(200px,1.2fr)_minmax(160px,0.8fr)_minmax(220px,1.2fr)_auto]">
+              <label className={workLabelClass}>
                 Serial
                 <input
-                  className="h-11 rounded-xl border border-[#cbd5e1] bg-white px-3 text-sm text-[#172033] outline-none transition placeholder:text-[#98a2b3] focus:border-[#2563eb] focus:shadow-[0_0_0_3px_rgba(37,99,235,0.12)]"
+                  className={`${workFieldClass} !bg-card`}
                   onChange={(event) => updateRow(index, { serialNumber: event.target.value })}
                   placeholder="AF3-2605-00012"
                   value={row.serialNumber}
                 />
               </label>
-              <label className="grid gap-2 text-sm font-medium text-[#475467]">
+              <label className={workLabelClass}>
                 Mã máy
                 <input
-                  className="h-11 rounded-xl border border-[#e2e8f0] bg-[#f1f5f9] px-3 text-sm text-[#64748b] outline-none placeholder:text-[#98a2b3]"
+                  className={`${workFieldClass} !bg-card`}
                   disabled
                   placeholder="Đang sinh mã..."
                   value={row.machineCode || previewMachineCodeAt(machinePreviewCode, index) || 'Đang sinh mã...'}
                 />
               </label>
-              <label className="grid gap-2 text-sm font-medium text-[#475467]">
+              <label className={workLabelClass}>
                 Tên máy / ghi chú
                 <input
-                  className="h-11 rounded-xl border border-[#cbd5e1] bg-white px-3 text-sm text-[#172033] outline-none transition placeholder:text-[#98a2b3] focus:border-[#2563eb] focus:shadow-[0_0_0_3px_rgba(37,99,235,0.12)]"
+                  className={`${workFieldClass} !bg-card`}
                   onChange={(event) => updateRow(index, { name: event.target.value })}
                   placeholder="Có thể bỏ trống"
                   value={row.name}
                 />
               </label>
               <button
-                className="grid size-11 place-items-center self-end rounded-xl border border-[#fee2e2] bg-[#fff7f7] text-[#dc2626] transition hover:-translate-y-0.5 hover:bg-[#fee2e2]"
+                className="grid size-10 place-items-center self-end rounded-md border border-destructive/20 bg-background text-destructive transition hover:bg-destructive/10 disabled:opacity-50"
                 disabled={editableRows.length === 1 && !row.serialNumber && !row.machineCode && !row.name}
                 onClick={() => removeRow(index)}
                 title="Xóa máy"
@@ -1017,32 +941,64 @@ function ProductMachineRowsEditor({
               </button>
             </div>
 
-            <div className="border-t border-[#eef2f6] pt-3">
-              <span className="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-[#667085]">Phụ kiện của máy này</span>
+            {accessoryMode === 'probe' ? (
               <MachineAccessoryEditor
                 compact
-                mode={accessoryMode}
+                mode="probe"
                 onChange={(nextAccessories) => updateRow(index, { accessoriesText: nextAccessories })}
                 templates={templates}
                 value={row.accessoriesText || defaultAccessoriesText}
               />
-            </div>
+            ) : (
+              <details
+                className="group"
+                open={expandedAccessoryRows[index] ?? false}
+                onToggle={(event) => {
+                  const isOpen = event.currentTarget.open;
+                  setExpandedAccessoryRows((current) => current[index] === isOpen ? current : { ...current, [index]: isOpen });
+                }}
+              >
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium text-muted-foreground hover:text-foreground">
+                  <span className="inline-flex flex-wrap items-center gap-2">
+                    Phụ kiện đi kèm
+                    {accessoryMode === 'endoscopy' ? <span className="text-xs font-semibold text-primary">· Cần khai báo serial chính</span> : null}
+                  </span>
+                  <ChevronDown className="shrink-0 transition-transform group-open:rotate-180" size={16} />
+                </summary>
+                <MachineAccessoryEditor
+                  compact
+                  mode={accessoryMode}
+                  onChange={(nextAccessories) => updateRow(index, { accessoriesText: nextAccessories })}
+                  templates={templates}
+                  value={row.accessoriesText || defaultAccessoriesText}
+                />
+              </details>
+            )}
           </div>
         ))}
       </div>
 
-      <details className="rounded-2xl border border-dashed border-[#cbd5e1] bg-white px-3 py-2">
-        <summary className="cursor-pointer text-sm font-semibold text-[#475569]">Nhập danh sách từ văn bản</summary>
-        <textarea
-          className="mt-3 min-h-28 w-full rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 font-mono text-sm leading-6 text-[#172033] outline-none transition placeholder:font-sans placeholder:text-[#98a2b3] focus:border-[#2563eb] focus:shadow-[0_0_0_3px_rgba(37,99,235,0.12)]"
-          onBlur={(event) => {
-            pasteBulk(event.target.value);
-            event.currentTarget.value = '';
-          }}
-          placeholder={'Serial | Mã máy | Tên máy\nAF3-2605-00012 | MAY-00012'}
-        />
-        <span className="mt-2 block text-xs font-medium leading-5 text-[#64748b]">Dán danh sách, rồi bấm ra ngoài.</span>
-      </details>
+      {showBulkImport ? (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-[#182033]/45 p-4 backdrop-blur-sm" onClick={(event) => { if (event.target === event.currentTarget) setShowBulkImport(false); }} role="presentation">
+          <section aria-labelledby="bulk-machine-import-title" aria-modal="true" className="grid w-full max-w-2xl gap-4 rounded-xl border border-border bg-card p-5 text-card-foreground shadow-2xl sm:p-6" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => { if (event.key === 'Escape') setShowBulkImport(false); }} role="dialog">
+            <div>
+              <h3 className="text-lg font-semibold text-foreground" id="bulk-machine-import-title">Nhập nhiều máy</h3>
+              <p className="mt-1 text-sm text-muted-foreground">Mỗi dòng là một máy.</p>
+            </div>
+            <textarea
+              autoFocus
+              className="min-h-40 w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-sm leading-6 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:ring-offset-1 placeholder:font-sans placeholder:text-muted-foreground"
+              onChange={(event) => setBulkText(event.target.value)}
+              placeholder={'Serial | Mã máy | Tên máy\nAF3-2605-00012 | MAY-00012'}
+              value={bulkText}
+            />
+            <div className="flex justify-end gap-2">
+              <Button onClick={() => { setBulkText(''); setShowBulkImport(false); }} type="button" variant="outline">Hủy</Button>
+              <Button disabled={!bulkText.trim()} onClick={() => { pasteBulk(bulkText); setBulkText(''); setShowBulkImport(false); }} type="button">Thêm vào danh sách</Button>
+            </div>
+          </section>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -1121,7 +1077,7 @@ function ProductModelCard({
   const soldOrManaged = Math.max(total - inStock, 0);
 
   return (
-    <article className="grid min-h-[246px] content-between gap-4 rounded-[18px] border border-[#e4e4e7] bg-white p-4 shadow-[0_8px_22px_rgba(15,23,42,0.04)] transition hover:-translate-y-0.5 hover:border-[#b8cbe1] hover:shadow-[0_18px_38px_rgba(15,23,42,0.08)]">
+    <Card className="grid min-h-[246px] content-between gap-4 p-4 shadow-sm transition hover:-translate-y-px hover:shadow-md">
       <Link className="grid gap-4 text-left" to={detailHref}>
         <div className="flex min-w-0 gap-3">
           <ModelImage model={model} />
@@ -1132,7 +1088,7 @@ function ProductModelCard({
           </div>
         </div>
 
-        <div className="grid gap-2 rounded-[14px] bg-[#f8fafc] p-3">
+        <div className="grid gap-2 rounded-md bg-muted/50 p-3">
           <div className="flex items-center justify-between gap-2 text-sm">
             <span className="font-semibold text-[#667085]">Hãng</span>
             <strong className="truncate text-[#172033]">{model.manufacturer || 'Chưa có'}</strong>
@@ -1151,19 +1107,21 @@ function ProductModelCard({
       </Link>
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#eef2f7] pt-3">
-        <Link className="secondary-button compact" to={detailHref}>
-          Xem chi tiết
-        </Link>
+        <Button asChild variant="outline" size="sm">
+          <Link to={detailHref}>Xem chi tiết</Link>
+        </Button>
         {canAddProduct ? (
-          <Link className="primary-button compact" to={`/business-lines/add-product?modelId=${model.id}`}>
-            <PackagePlus size={16} />
-            Thêm máy
-          </Link>
+          <Button asChild size="sm">
+            <Link to={`/business-lines/add-product?modelId=${model.id}`}>
+              <PackagePlus size={16} />
+              Thêm máy
+            </Link>
+          </Button>
         ) : (
           <span className="text-[13px] font-semibold text-[#667085]">Chỉ xem</span>
         )}
       </div>
-    </article>
+    </Card>
   );
 }
 
@@ -1172,8 +1130,8 @@ function ModelStockBox({ label, tone, value }: { label: string; tone: 'dark' | '
     tone === 'good'
       ? 'border-[#b9e8ca] bg-[#eefaf3] text-[#177245]'
       : tone === 'dark'
-        ? 'border-[#d4d4d8] bg-[#18181b] text-white'
-        : 'border-[#dbe6f3] bg-white text-[#334155]';
+        ? 'border-border bg-secondary text-secondary-foreground'
+        : 'border-border bg-background text-foreground';
 
   return (
     <span className={`grid rounded-[12px] border px-2 py-2 text-center ${toneClass}`}>
@@ -1202,16 +1160,16 @@ function ProductTablePager({
   const last = Math.min(total, page * pageSize);
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e4e4e7] bg-[#f8fafc] px-4 py-3 text-sm font-medium text-[#64748b]">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/30 px-4 py-3 text-sm font-medium text-muted-foreground">
       <span>{total ? `${first}-${last}/${total} model` : '0 model'}</span>
       <div className="flex items-center gap-2">
-        <button className="secondary-button compact" disabled={disabled || page <= 1} onClick={() => onPageChange(Math.max(1, page - 1))} type="button">
+        <Button variant="outline" size="sm" disabled={disabled || page <= 1} onClick={() => onPageChange(Math.max(1, page - 1))} type="button">
           Trước
-        </button>
+        </Button>
         <span>Trang {page}/{totalPages}</span>
-        <button className="secondary-button compact" disabled={disabled || page >= totalPages} onClick={() => onPageChange(Math.min(totalPages, page + 1))} type="button">
+        <Button variant="outline" size="sm" disabled={disabled || page >= totalPages} onClick={() => onPageChange(Math.min(totalPages, page + 1))} type="button">
           Sau
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -1267,7 +1225,7 @@ function ModelRow({
         {canAddProduct ? (
           <Link className="primary-button compact" onClick={(event) => event.stopPropagation()} to={`/business-lines/add-product?modelId=${model.id}`}>
             <PackagePlus size={16} />
-            Add Product
+            Thêm sản phẩm
           </Link>
         ) : (
           <span className="text-[13px] text-[#666666]">Chỉ xem</span>
@@ -1353,10 +1311,10 @@ function ModelSearchSelect({
 
   return (
     <div className="relative" onBlur={closeIfFocusLeaves} ref={wrapperRef}>
-      <div className="flex h-11 items-center gap-2 rounded-xl border border-[#cbd5e1] bg-white px-3 text-[#172033] transition focus-within:border-[#2563eb] focus-within:shadow-[0_0_0_3px_rgba(37,99,235,0.12)]">
+      <div className="flex h-11 items-center gap-2 rounded-lg border border-input bg-white px-3 text-foreground transition focus-within:border-[#8d1825] focus-within:shadow-[0_0_0_3px_rgba(141,24,37,0.12)]">
           <Search className="shrink-0 text-[#667085]" size={16} />
         <input
-          className="min-w-0 flex-1 border-0 bg-transparent text-sm text-[#172033] outline-none placeholder:text-[#98a2b3]"
+          className="min-w-0 flex-1 border-0 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
           disabled={disabled}
           onChange={(event) => {
             setSearch(event.target.value);
@@ -1522,7 +1480,7 @@ function ModelCard({
         {canAddProduct ? (
           <Link className="primary-button compact" onClick={(event) => event.stopPropagation()} to={`/business-lines/add-product?modelId=${model.id}`}>
             <PackagePlus size={16} />
-            Add Product
+            Thêm sản phẩm
           </Link>
         ) : null}
       </div>
@@ -1564,7 +1522,7 @@ function ModelDetailBlock({
   const warehouseQuantity = detail?.warehouseQuantity ?? stock?.inStock ?? 0;
 
   return (
-    <div className="rounded-lg border border-[#e4e4e7] bg-white shadow-[0_18px_42px_rgba(23,32,42,0.08)]">
+    <Card className="overflow-hidden shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#eeeeee] p-5">
         <div className="flex min-w-0 gap-4">
           <ModelImage large model={model} />
@@ -1584,21 +1542,20 @@ function ModelDetailBlock({
       <div className="grid min-w-0 gap-4 p-5 min-[1380px]:grid-cols-[minmax(260px,340px)_minmax(0,1fr)]">
         <div className="grid min-w-0 gap-4 self-start">
           {canEditImage ? (
-            <div className="rounded-lg border border-[#e5e5e5] bg-[#fafafa] p-4">
+            <Card className="p-4 shadow-none">
               <label className="grid gap-2 text-sm font-semibold text-[#333333]">
                 Ảnh model
-                <input
-                  className="h-10 rounded-lg border border-[#d6d6d6] bg-white px-3 text-[#1f1f1f] outline-none focus:border-[#18181b] focus:shadow-[0_0_0_3px_rgba(24,24,27,0.12)]"
+                <Input
                   onChange={(event) => onImageUrlChange(event.target.value)}
                   placeholder="Dán URL ảnh model"
                   value={imageUrlDraft}
                 />
               </label>
-              <button className="primary-button compact mt-3" disabled={savingImage} onClick={onSaveImage} type="button">
+              <Button className="mt-3" disabled={savingImage} onClick={onSaveImage} type="button">
                 {savingImage ? <Loader2 className="spin-icon" size={16} /> : <Save size={16} />}
                 {savingImage ? 'Đang lưu' : 'Lưu hình ảnh'}
-              </button>
-            </div>
+              </Button>
+            </Card>
           ) : null}
 
           <div className="grid gap-2">
@@ -1635,7 +1592,7 @@ function ModelDetailBlock({
 
         <MachineDetailPanel detail={machineDetail} loading={loadingMachineDetail} />
       </div>
-    </div>
+    </Card>
   );
 }
 
@@ -1723,7 +1680,7 @@ function IndustryMachineChart({
   const maxTotal = Math.max(1, ...items.map((item) => item.stock.total));
 
   return (
-    <section className="grid gap-4 rounded-[22px] border border-white/80 bg-white/82 p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_18px_38px_rgba(24,24,27,0.08)] backdrop-blur md:p-6">
+    <Card className="grid gap-4 p-4 shadow-sm md:p-5">
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>
           <span className="text-[12px] font-medium text-[#9f3340]">Biểu đồ ngành hàng</span>
@@ -1740,8 +1697,8 @@ function IndustryMachineChart({
                 <span className="font-medium text-[#333333]">{item.name}</span>
                 <span className="font-semibold tabular-nums text-[#1f1f1f]">{item.stock.total}</span>
               </div>
-              <div className="h-2.5 overflow-hidden rounded-full bg-[#f8dfe2]">
-                <div className="h-full rounded-full bg-gradient-to-r from-[#18181b] to-[#f05b63] transition-[width] duration-300" style={{ width: `${width}%` }} />
+              <div className="h-2 overflow-hidden rounded-full bg-muted">
+                <div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${width}%` }} />
               </div>
               <span className="text-xs text-[#666666]">{item.stock.inStock} máy còn kho</span>
             </div>
@@ -1749,22 +1706,22 @@ function IndustryMachineChart({
         })}
         {!items.length ? <p className="rounded-lg bg-[#fafafa] p-4 text-sm text-[#666666]">Chưa có ngành hàng để hiển thị biểu đồ.</p> : null}
       </div>
-    </section>
+    </Card>
   );
 }
 
 function IndustryStockCard({ icon, label, subLabel, value }: { icon: ReactNode; label: string; subLabel: string; value: number }) {
   return (
-    <div className="grid gap-3 rounded-[18px] border border-white/80 bg-white/86 p-4 font-sans shadow-[0_8px_20px_rgba(24,24,27,0.05)] backdrop-blur transition hover:-translate-y-0.5 hover:shadow-[0_12px_30px_rgba(24,24,27,0.08)]">
+    <Card className="grid gap-3 p-4 shadow-sm transition hover:-translate-y-px hover:shadow-md">
       <div className="flex items-center justify-between gap-3">
         <span className="text-sm font-semibold text-[#667985]">{label}</span>
-        <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#f4f4f5] text-[#18181b]">{icon}</span>
+        <span className="inline-flex h-9 w-9 items-center justify-center rounded-md bg-primary/10 text-primary">{icon}</span>
       </div>
       <div className="grid gap-1">
         <strong className="text-3xl font-semibold leading-none text-[#1f1f1f]">{value}</strong>
         <span className="text-xs font-medium text-[#7d666b]">{subLabel}</span>
       </div>
-    </div>
+    </Card>
   );
 }
 
@@ -1798,14 +1755,14 @@ function StockPill({ stock }: { stock: ModelStock }) {
 
 function industryTabClass(active: boolean) {
   return `inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg border px-3 text-sm font-medium transition ${
-    active ? 'border-[#18181b] bg-[#f4f4f5] text-[#18181b] shadow-[0_6px_18px_rgba(24,24,27,0.10)]' : 'border-[#e5e5e5] bg-[#fafafa] text-[#333333] hover:border-[#b8cbe1] hover:bg-white'
+    active ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground'
   }`;
 }
 
-function ModelImage({ model, large = false }: { model?: MachineModel | null; large?: boolean }) {
+function ModelImage({ model, large = false, medium = false }: { model?: MachineModel | null; large?: boolean; medium?: boolean }) {
   const [hasError, setHasError] = useState(false);
   const imageUrl = model?.businessLine?.imageUrl;
-  const sizeClass = large ? 'h-28 w-28' : 'h-12 w-12';
+  const sizeClass = large ? 'h-28 w-28' : medium ? 'h-20 w-20' : 'h-12 w-12';
 
   useEffect(() => {
     setHasError(false);
@@ -1814,7 +1771,7 @@ function ModelImage({ model, large = false }: { model?: MachineModel | null; lar
   if (!imageUrl || hasError) {
     return (
       <span className={`${sizeClass} flex shrink-0 items-center justify-center rounded-lg border border-[#e5e5e5] bg-[#f4f7fb] text-[#8a8a8a]`}>
-        <ImageOff size={large ? 28 : 18} />
+        <ImageOff size={large ? 28 : medium ? 22 : 18} />
       </span>
     );
   }
