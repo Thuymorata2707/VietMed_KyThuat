@@ -1,4 +1,4 @@
-import { CalendarDays, Clock3, FileText, Loader2, Plus } from 'lucide-react';
+import { CalendarDays, Clock3, FileText, Loader2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiUser, Paginated, apiFetch, apiFetchAllPages, getApiBaseUrl, getToken } from '../../api';
@@ -27,8 +27,6 @@ import {
   buildStructuredEngineerNote,
   buildInstallationEditForm,
   compareTasks,
-  createTicketHrefForTab,
-  createTicketLabelForTab,
   emptyCreateTicketForm,
   engineerChecklistForTask,
   entityTypeForTask,
@@ -85,7 +83,7 @@ export function EngineerTasksPage({ user }: { user: ApiUser }) {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<TaskFilter>('action');
+  const [filter, setFilter] = useState<TaskFilter>('all');
   const [kindFilter, setKindFilter] = useState<KindFilter>('all');
   const [businessTab, setBusinessTab] = useState<BusinessTab>('all');
   const [selectedTask, setSelectedTask] = useState<EngineerTask | null>(null);
@@ -121,6 +119,10 @@ export function EngineerTasksPage({ user }: { user: ApiUser }) {
     });
     return [...groups.entries()].map(([ticketCode, loans]) => ({ ticketCode, loans }));
   }, [demoLoans]);
+  const assignedDemoGroups = useMemo(
+    () => demoGroups.filter((group) => group.loans.some((loan) => loan.engineer?.id === user.id || loan.assignments?.some((assignment) => assignment.engineer.id === user.id))),
+    [demoGroups, user.id],
+  );
   const monthlyDemoCount = useMemo(() => {
     const monthStart = new Date();
     monthStart.setDate(1);
@@ -592,17 +594,12 @@ export function EngineerTasksPage({ user }: { user: ApiUser }) {
         <div className="engineer-task-hero__copy">
           <span>Kỹ sư hiện trường</span>
           <h1>Việc của tôi</h1>
-          <p>Ưu tiên việc cần xử lý, theo dõi lịch hiện trường và cập nhật hồ sơ thiết bị.</p>
         </div>
         <div className="engineer-task-hero__actions">
           <button className="secondary-button" onClick={() => void loadTasks()} type="button">
             {loading ? <Loader2 className="spin-icon" size={16} /> : <Clock3 size={16} />}
             Làm mới
           </button>
-          <Link className="primary-button" to={createTicketHrefForTab(businessTab)}>
-            <Plus size={16} />
-            {createTicketLabelForTab(businessTab)}
-          </Link>
         </div>
       </section>
 
@@ -632,7 +629,7 @@ export function EngineerTasksPage({ user }: { user: ApiUser }) {
         </Link>
       </section>
 
-      <section className="grid gap-4 rounded-2xl border border-[#e1e8eb] bg-white p-4 shadow-none sm:p-5">
+      {loadingDemos || assignedDemoGroups.length > 0 ? <section className="grid gap-3 rounded-2xl border border-[#e1e8eb] bg-white p-4 shadow-none sm:p-5">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <span className="text-xs font-semibold uppercase tracking-[0.1em] text-[#356d87]">Phiếu demo được giao</span>
@@ -641,11 +638,8 @@ export function EngineerTasksPage({ user }: { user: ApiUser }) {
           <div className="rounded-xl bg-[#edf4f6] px-4 py-2 text-sm text-[#58717b]">Tháng này <strong className="ml-1 text-[#2e6278]">{monthlyDemoCount}</strong> lượt demo</div>
         </header>
         {loadingDemos ? <p className="text-sm text-[#667085]">Đang tải phiếu demo…</p> : null}
-        {!loadingDemos && !demoGroups.length ? <p className="rounded-xl border border-dashed border-[#d8dce2] p-4 text-sm text-[#667085]">Chưa có phiếu demo được giao cho bạn.</p> : null}
         <div className="grid gap-2">
-          {demoGroups.map((group) => {
-            const assigned = group.loans.some((loan) => loan.engineer?.id === user.id || loan.assignments?.some((assignment) => assignment.engineer.id === user.id));
-            if (!assigned) return null;
+          {assignedDemoGroups.map((group) => {
             const waiting = group.loans.filter((loan) => loan.status === 'PLANNED');
             const customer = group.loans.find((loan) => loan.customer)?.customer;
             return (
@@ -663,7 +657,7 @@ export function EngineerTasksPage({ user }: { user: ApiUser }) {
             );
           })}
         </div>
-      </section>
+      </section> : null}
 
       <EngineerWorkspacePanel
         businessTab={businessTab}

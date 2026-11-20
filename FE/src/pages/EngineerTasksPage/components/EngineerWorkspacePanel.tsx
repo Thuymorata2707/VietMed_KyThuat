@@ -1,5 +1,6 @@
 import { FileText, Loader2, Search } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import type { ReactNode } from 'react';
 import { businessTabs, dailyWorkStatusMeta, dailyWorkTypeLabels } from '../constants';
 import type { BusinessTab, DailyWorkNote, EngineerTask, KindFilter, TaskFilter } from '../types';
 import { dayNumber, formatDailyWorkDate, formatDailyWorkTime, monthLabel, taskDate, weeklyReportHrefForDailyWork } from '../utils';
@@ -66,7 +67,14 @@ export function EngineerWorkspacePanel({
         ) : null}
 
         {!loading && businessTab !== 'calendar' && groupedTasks.length === 0 ? (
-          <TaskEmptyState title="Chưa có công việc phù hợp" />
+          <TaskEmptyState
+            title={businessTabCounts[businessTab] > 0 ? 'Không có việc khớp với bộ lọc hiện tại' : 'Chưa có công việc được giao'}
+            action={filter !== 'all' || kindFilter !== 'all' || query ? (
+              <button className="secondary-button compact" onClick={() => { onFilterChange('all'); onKindFilterChange('all'); onQueryChange(''); }} type="button">
+                Xem tất cả công việc
+              </button>
+            ) : null}
+          />
         ) : null}
 
         {businessTab !== 'calendar'
@@ -237,10 +245,11 @@ function TaskLoadingState({ label }: { label: string }) {
   );
 }
 
-function TaskEmptyState({ title }: { title: string }) {
+function TaskEmptyState({ title, action }: { title: string; action?: ReactNode }) {
   return (
-    <div className="grid min-h-40 place-items-center gap-2 p-6 text-center text-[#666666]">
+    <div className="grid min-h-28 place-items-center gap-3 p-6 text-center text-[#666666]">
       <strong className="text-[#1f1f1f]">{title}</strong>
+      {action}
     </div>
   );
 }

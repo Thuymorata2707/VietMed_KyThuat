@@ -1,4 +1,4 @@
-import { AlertTriangle, BookOpenCheck, Boxes, ClipboardCheck, Clock3, FileText, Loader2, PackageCheck, Pencil, Plus, Search, ShieldCheck, Trash2, Wrench, X } from 'lucide-react';
+import { AlertTriangle, BookOpenCheck, Boxes, ClipboardCheck, Clock3, FileText, Loader2, MessageCircle, PackageCheck, Pencil, Plus, Search, ShieldCheck, Trash2, Wrench, X } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormEvent, ReactNode, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { ApiUser, Paginated, apiFetch } from '../../api';
@@ -8,10 +8,12 @@ import { queryKeys } from '../../lib/queryKeys';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
+import { EngineerWorkChat } from './EngineerWorkChat';
 
 type KnowledgeArticleCategory = 'COMMON_FAULT' | 'PACKING' | 'REPAIR' | 'INSTALLATION' | 'MAINTENANCE' | 'SAFETY' | 'OTHER';
 type KnowledgeArticleStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
 type CategoryFilter = KnowledgeArticleCategory | 'ALL';
+type WorkspaceSection = 'experience' | 'chat';
 
 type KnowledgeArticle = {
   id: string;
@@ -143,6 +145,7 @@ export function KnowledgeBasePage({ user }: { user: ApiUser }) {
   const [editingArticle, setEditingArticle] = useState<KnowledgeArticle | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [form, setForm] = useState<ArticleForm>(emptyForm);
+  const [activeSection, setActiveSection] = useState<WorkspaceSection>('experience');
 
   const articleParams = useMemo(() => {
     const params = new URLSearchParams({ limit: '100' });
@@ -153,6 +156,7 @@ export function KnowledgeBasePage({ user }: { user: ApiUser }) {
   }, [deferredQuery, selectedCategory]);
 
   const articlesQuery = useQuery({
+    enabled: activeSection === 'experience',
     queryKey: queryKeys.knowledge.articles(articleParams),
     queryFn: async () => {
       const result = await apiFetch<Paginated<KnowledgeArticle>>(`/knowledge-articles?${articleParams}`);
@@ -294,13 +298,13 @@ export function KnowledgeBasePage({ user }: { user: ApiUser }) {
 
   return (
     <PageFrame>
-      <Card className="grid gap-5 bg-muted/30 p-5 sm:p-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(320px,0.8fr)] lg:items-end">
+      <Card className="grid gap-5 bg-muted/30 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_minmax(320px,0.8fr)] lg:items-end">
           <div className="max-w-3xl">
             <span className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-semibold text-primary">
               <BookOpenCheck size={15} />
               Kinh nghiệm kỹ thuật
             </span>
-            <h1 className="mt-3 text-2xl font-semibold tracking-tight text-foreground md:text-3xl">Sổ tay chia sẻ giữa các kỹ sư</h1>
+            <h1 className="mt-3 text-2xl font-semibold tracking-tight text-foreground md:text-3xl">Chia sẻ giữa các kỹ sư</h1>
           </div>
           <div className="grid grid-cols-3 gap-3">
             <KnowledgeMetric label="Chủ đề" value={categoryOptions.length} />
@@ -309,6 +313,26 @@ export function KnowledgeBasePage({ user }: { user: ApiUser }) {
           </div>
       </Card>
 
+      <nav aria-label="Không gian kỹ sư" className="flex w-full gap-1 overflow-x-auto rounded-lg border border-border bg-card p-1">
+        <button
+          aria-current={activeSection === 'experience' ? 'page' : undefined}
+          className={`inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-md px-4 text-sm font-semibold transition ${activeSection === 'experience' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'}`}
+          onClick={() => setActiveSection('experience')}
+          type="button"
+        >
+          <BookOpenCheck size={17} />Kinh nghiệm
+        </button>
+        <button
+          aria-current={activeSection === 'chat' ? 'page' : undefined}
+          className={`inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-md px-4 text-sm font-semibold transition ${activeSection === 'chat' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'}`}
+          onClick={() => setActiveSection('chat')}
+          type="button"
+        >
+          <MessageCircle size={17} />Chat trao đổi công việc
+        </button>
+      </nav>
+
+      {activeSection === 'experience' ? <>
       <section className="grid gap-5 lg:grid-cols-[300px_minmax(0,1fr)]">
         <Card className="grid content-start gap-4 p-4 lg:sticky lg:top-4">
           <label className="flex h-10 items-center gap-2 rounded-md border border-input bg-background px-3 text-muted-foreground transition focus-within:ring-2 focus-within:ring-ring/30 focus-within:ring-offset-1">
@@ -385,6 +409,7 @@ export function KnowledgeBasePage({ user }: { user: ApiUser }) {
           {selectedArticle ? <ArticleDetail article={selectedArticle} /> : null}
         </div>
       </section>
+      </> : <EngineerWorkChat user={user} />}
 
       {isFormOpen ? (
         <div className="fixed inset-0 z-50 grid place-items-center bg-[#182033]/45 p-4 backdrop-blur-sm">

@@ -1372,6 +1372,7 @@
   font-weight: 650;
   margin: 0;
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .task-repair-detail-grid .wide-detail {

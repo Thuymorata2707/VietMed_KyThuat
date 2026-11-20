@@ -18,6 +18,7 @@ import { DashboardModule } from './dashboard/dashboard.module';
 import { DemoLoansModule } from './demo-loans/demo-loans.module';
 import { DeviceServiceTicketsModule } from './device-service-tickets/device-service-tickets.module';
 import { EngineerProfilesModule } from './engineer-profiles/engineer-profiles.module';
+import { EngineerChatModule } from './engineer-chat/engineer-chat.module';
 import { InventoryMovementsModule } from './inventory-movements/inventory-movements.module';
 import { InstallationsModule } from './installations/installations.module';
 import { KnowledgeArticlesModule } from './knowledge-articles/knowledge-articles.module';
@@ -67,6 +68,7 @@ import { DataImportsModule } from './data-imports/data-imports.module';
     DeviceServiceTicketsModule,
     RepairsModule,
     EngineerProfilesModule,
+    EngineerChatModule,
     MaintenanceModule,
     NotificationsModule,
     InventoryMovementsModule,

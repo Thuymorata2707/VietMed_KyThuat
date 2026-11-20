@@ -456,6 +456,7 @@ model User {
   managedCustomers            Customer[]                  @relation("CustomerEngineers")
   createdKnowledgeArticles    KnowledgeArticle[]          @relation("KnowledgeArticleCreatedBy")
   updatedKnowledgeArticles    KnowledgeArticle[]          @relation("KnowledgeArticleUpdatedBy")
+  engineerChatMessages       EngineerChatMessage[]        @relation("EngineerChatMessageSender")
   createdWorkLogs             WorkLog[]                   @relation("WorkLogCreatedBy")
   createdUsedParts            UsedPart[]                  @relation("UsedPartCreatedBy")
   accessoryStockMovements     AccessoryStockMovement[]    @relation("AccessoryStockMovementCreatedBy")
@@ -502,6 +503,18 @@ model KnowledgeArticle {
   @@index([createdById])
   @@index([updatedById])
   @@index([sortOrder])
+}
+
+model EngineerChatMessage {
+  id       String @id @default(cuid())
+  content  String @db.VarChar(2000)
+  senderId String
+  sender   User   @relation("EngineerChatMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([senderId, createdAt])
 }
 
 model DailyWorkNote {
