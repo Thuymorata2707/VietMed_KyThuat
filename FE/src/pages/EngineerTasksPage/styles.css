@@ -148,7 +148,7 @@
   align-items: center;
   background: #ffffff;
   border: 1px solid var(--color-border);
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.045);
   display: flex;
   flex-wrap: wrap;
@@ -161,7 +161,7 @@
   align-items: center;
   background: #fafafa;
   border: 1px solid #ededf0;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   color: #333333;
   cursor: pointer;
   display: inline-flex;
@@ -199,7 +199,7 @@
   background:
     linear-gradient(180deg, #ffffff, #fbfcfd);
   border: 1px solid var(--color-border);
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   box-shadow: 0 10px 28px rgba(15, 23, 42, 0.045);
   display: grid;
   gap: 9px;
@@ -554,7 +554,7 @@
   background:
     linear-gradient(180deg, #ffffff, #fbfcfd);
   border: 1px solid var(--color-border);
-  border-radius: 18px;
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-panel);
   font-family: var(--font-sans);
   overflow: hidden;
@@ -645,7 +645,7 @@
   align-items: center;
   background: #ffffff;
   border: 1px solid var(--color-field-border);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   color: #666666;
   display: flex;
   flex: 1 1 320px;
@@ -780,7 +780,7 @@
   align-items: center;
   background: #ffffff;
   border: 1px solid #edf0f3;
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   display: grid;
   gap: 12px;
   grid-template-columns: minmax(0, 1fr);
@@ -830,7 +830,7 @@
   align-items: center;
   background: #f4f4f5;
   border: 1px solid #e4e4e7;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   color: #18181b;
   display: flex;
   height: 38px;
@@ -902,7 +902,7 @@
 .engineer-task-row__facts span {
   background: #f4f7fb;
   border: 1px solid #edf0f3;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   color: #3f4652;
   min-height: 28px;
   max-width: 100%;
@@ -965,7 +965,7 @@
 }
 
 .engineer-next-step {
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   border: 1px solid #e5e5e5;
   display: inline-flex;
   font-size: 12px;
@@ -1019,7 +1019,7 @@
 .field-completion-warning {
   background: #fff8ed;
   border: 1px solid #efd8a8;
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   color: #8a4b12;
   display: grid;
   gap: 4px;
@@ -1068,7 +1068,7 @@
   background: #fffdfb;
   border: 1px solid #e4e4e7;
   border-left-width: 4px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   display: grid;
   justify-items: center;
   min-height: 64px;
@@ -1114,7 +1114,7 @@
   align-items: center;
   background: #f4f4f5;
   border: 1px solid #e4e4e7;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   color: #18181b;
   display: flex;
   height: 40px;
@@ -1536,7 +1536,7 @@
 
 @media (max-width: 760px) {
   .engineer-task-row {
-    border-radius: 18px;
+    border-radius: var(--radius-lg);
     margin: 10px 8px;
     padding: 14px;
   }
@@ -1725,7 +1725,7 @@
 .today-command-center {
   background: #ffffff;
   border-color: #e1e8eb;
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   box-shadow: 0 2px 8px rgb(39 74 88 / 3%);
 }
 .engineer-task-hero__copy h1 { color: #243a44; }
@@ -1734,7 +1734,7 @@
 .today-command-center__head h2 { color: #2a3e47; }
 .today-command-center__filter:hover { border-color: #bfd3da; }
 .today-command-center__filter strong { color: #29434f; }
-.engineer-focus-strip { border-color: #e1e8eb; border-radius: 14px; box-shadow: 0 2px 8px rgb(39 74 88 / 3%); }
+.engineer-focus-strip { border-color: #e1e8eb; border-radius: var(--radius-lg); box-shadow: 0 2px 8px rgb(39 74 88 / 3%); }
 .engineer-focus-strip button,
 .engineer-focus-strip a { border-color: #e7edef; background: #f8fafb; color: #405a65; }
 .engineer-focus-strip button:hover,
@@ -1745,4 +1745,98 @@
 .engineer-day-group__head strong { color: #304852; }
 .task-search:focus-within { border-color: #4e8398; box-shadow: 0 0 0 3px rgb(78 131 152 / 14%); }
 .engineer-task-row:hover { background: #f7fafb; }
+
+/* Keep task cards and controls on one compact corner-radius system. */
+.engineer-tasks-page :is(.engineer-task-hero, .engineer-focus-strip, .engineer-task-panel, .engineer-day-group__head em, .engineer-task-row, .engineer-task-row__icon, .engineer-task-row__facts span, .task-badge, .engineer-next-step, .task-search, .task-filter-select select, .engineer-business-tabs button, .engineer-business-tabs button strong, .task-action, .task-primary, .task-secondary, .task-close, .secondary-button, .primary-button, .rounded-xl, .rounded-2xl) {
+  border-radius: var(--radius-md);
+}
+
+.engineer-task-panel {
+  background: #ffffff;
+  box-shadow: none;
+}
+
+.engineer-task-row {
+  gap: 10px;
+  margin: 5px 8px;
+  padding: 10px 12px;
+  box-shadow: inset 3px 0 0 #d9e1ea;
+}
+
+.engineer-task-row.danger { box-shadow: inset 3px 0 0 #b5121b; }
+.engineer-task-row.warn { box-shadow: inset 3px 0 0 #b7791f; }
+.engineer-task-row.good { box-shadow: inset 3px 0 0 #398365; }
+
+.engineer-task-row__facts {
+  align-items: start;
+  display: grid;
+  gap: 3px;
+}
+
+.engineer-task-row__facts span,
+.engineer-task-row__facts span.strong {
+  background: transparent;
+  border: 0;
+  color: #52616a;
+  max-width: 100%;
+  min-height: 0;
+  overflow: visible;
+  padding: 0;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.engineer-task-row__facts span.strong {
+  color: #243a44;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.engineer-task-row__facts span:not(.strong) {
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.engineer-task-row__status {
+  align-content: center;
+  justify-items: start;
+}
+
+.task-badge {
+  min-height: 26px;
+  padding: 4px 8px;
+}
+
+.engineer-task-row__buttons {
+  gap: 6px;
+}
+
+.engineer-task-row__buttons .icon-button {
+  min-height: 38px;
+  width: 38px;
+}
+
+.engineer-day-group__head {
+  background: #f7fafb;
+}
+
+.engineer-day-group__head em {
+  padding: 5px 8px;
+}
+
+.engineer-business-tabs button.active {
+  background: #edf4f6;
+  color: #2e6278;
+  box-shadow: inset 0 0 0 1px #d6e5e9;
+}
+
+.engineer-business-tabs button.active span {
+  color: #2e6278;
+}
+
+.engineer-business-tabs button.active strong {
+  background: #ffffff;
+  border-color: #d6e5e9;
+  color: #2e6278;
+}
 }

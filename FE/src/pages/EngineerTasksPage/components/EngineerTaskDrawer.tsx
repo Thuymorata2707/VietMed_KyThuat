@@ -1,12 +1,15 @@
+import { DataTable } from '@/components/DataTable';
+import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
 import { ArrowRight, FileText, MapPin, Plus, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { GoogleMapsDirectionsButton } from '../../../components/VietnamAddressSelects';
 import { drawerFieldClass, drawerInputClass, drawerTextareaClass } from '../constants';
-import type { AttachmentType, ComponentAccessoryOption, EngineerTask, TaskAttachment } from '../types';
+import type { AttachmentType, ComponentAccessoryOption, EngineerTask, InstallationDeviceItem, TaskAttachment } from '../types';
 import {
   deviceConditionLabel,
   formatDate,
-  installationExtraItems,
   reviewStatusLabel,
   statusLabel,
   taskCustomer,
@@ -47,12 +50,14 @@ type EngineerTaskDrawerProps = {
   fileInputKey: number;
   loadingAccessoryOptions: boolean;
   loadingAttachments: boolean;
+  loadingTaskDetail: boolean;
   mapAddress: string;
   materialsText: string;
   machineHistory: EngineerTask[];
   savingKnowledge: boolean;
   savingWorkspace: boolean;
   task: EngineerTask;
+  taskDetailError: string;
   todaySummary: TodayTaskSummary;
   uploadingAttachment: boolean;
   workLogText: string;
@@ -87,12 +92,14 @@ export function EngineerTaskDrawer({
   fileInputKey,
   loadingAccessoryOptions,
   loadingAttachments,
+  loadingTaskDetail,
   mapAddress,
   materialsText,
   machineHistory,
   savingKnowledge,
   savingWorkspace,
   task,
+  taskDetailError,
   todaySummary,
   uploadingAttachment,
   workLogText,
@@ -113,16 +120,18 @@ export function EngineerTaskDrawer({
   onWorkLogTextChange,
 }: EngineerTaskDrawerProps) {
   return (
-    <div className="fixed inset-0 z-20 flex justify-end bg-[rgba(24,24,27,0.34)]" onClick={onClose} role="presentation">
+    <div className="fixed inset-0 z-40 flex justify-center bg-[rgba(24,24,27,0.38)] p-4 max-[640px]:p-0" onClick={onClose} role="presentation">
       <aside
         aria-modal="true"
-        className="grid w-[680px] max-w-full grid-rows-[auto_auto_auto_1fr] overflow-y-auto bg-white p-6 font-sans shadow-[-24px_0_60px_rgba(15,23,42,0.16)]"
+        className="grid h-full w-full max-w-[1280px] grid-rows-[auto_auto_auto_1fr] overflow-y-auto rounded-lg border border-[#e4e4e7] bg-white p-6 font-sans shadow-[0_24px_80px_rgba(15,23,42,0.2)] max-[640px]:rounded-none max-[640px]:border-0 max-[640px]:p-4"
         onClick={(event) => event.stopPropagation()}
         role="dialog"
       >
         <DrawerHeader onClose={onClose} task={task} />
         <DrawerSummary task={task} />
         <TaskKindDetails task={task} />
+        {loadingTaskDetail ? <div className="mt-3 rounded-lg border border-[#d9e5ea] bg-[#f7fafb] px-3 py-2 text-sm text-[#52616a]">Đang tải đầy đủ thông tin phiếu…</div> : null}
+        {taskDetailError ? <div className="mt-3 rounded-lg border border-[#efd8a8] bg-[#fff8ed] px-3 py-2 text-sm text-[#9b5a17]" role="alert">{taskDetailError}</div> : null}
         <EngineerWorkBench
           accessoryOptions={accessoryOptions}
           checkedChecklist={checkedChecklist}
@@ -278,7 +287,7 @@ function EngineerWorkBench({
   onWorkLogTextChange: (value: string) => void;
 }) {
   return (
-    <section className="mt-5 grid gap-4 rounded-[18px] border border-[#e4e4e7] bg-white p-4 shadow-[0_14px_34px_rgba(15,23,42,0.06)]">
+    <section className="mt-5 grid gap-4 rounded-xl border border-[#e4e4e7] bg-white p-4 shadow-[0_14px_34px_rgba(15,23,42,0.06)]">
       <div className="flex items-start justify-between gap-3 max-[760px]:flex-col">
         <div>
           <span className="text-[12px] font-bold text-[#18181b]">Bàn làm việc kỹ sư</span>
@@ -354,7 +363,7 @@ function ChecklistCard({
   onChange: (line: string, checked: boolean) => void;
 }) {
   return (
-    <div className="grid gap-2 rounded-[14px] border border-[#e4e4e7] bg-[#fafafa] p-3">
+    <div className="grid gap-2 rounded-lg border border-[#e4e4e7] bg-[#fafafa] p-3">
       <div className="flex items-center justify-between gap-2">
         <strong className="text-[14px] text-[#18181b]">Checklist theo loại việc</strong>
         <span className="text-[12px] font-bold text-[#64748b]">{checkedLines.length}/{lines.length}</span>
@@ -362,7 +371,7 @@ function ChecklistCard({
       <div className="grid max-h-[250px] gap-2 overflow-auto pr-1">
         {lines.map((line) => (
           <label className="grid grid-cols-[18px_minmax(0,1fr)] items-start gap-2 rounded-lg border border-[#ececec] bg-white p-2.5 text-[13px] font-semibold leading-snug text-[#333333]" key={line}>
-            <input checked={Boolean(checkedChecklist[line])} className="mt-[2px]" onChange={(event) => onChange(line, event.target.checked)} type="checkbox" />
+            <Input checked={Boolean(checkedChecklist[line])} className="mt-[2px]" onChange={(event) => onChange(line, event.target.checked)} type="checkbox" />
             <span>{line}</span>
           </label>
         ))}
@@ -395,7 +404,7 @@ function WorkNotesFields({
       <label className={drawerFieldClass}>
         Linh kiện/vật tư sử dụng
         {task.kind === 'repair' || task.kind === 'maintenance' ? (
-          <select
+          <NativeSelect
             className={drawerInputClass}
             disabled={loadingAccessoryOptions || accessoryOptions.length === 0}
             onChange={(event) => {
@@ -416,9 +425,9 @@ function WorkNotesFields({
                 {[accessory.name, accessory.code, accessory.component?.name, accessory.machineModel?.code].filter(Boolean).join(' - ')}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         ) : null}
-        <textarea
+        <Textarea
           className={drawerTextareaClass}
           onChange={(event) => onMaterialsTextChange(event.target.value)}
           placeholder="Tên linh kiện | SL | Serial | Giá bán | Ghi chú"
@@ -427,7 +436,7 @@ function WorkNotesFields({
       </label>
       <label className={drawerFieldClass}>
         Nhật ký xử lý theo bước
-        <textarea
+        <Textarea
           className={drawerTextareaClass}
           onChange={(event) => onWorkLogTextChange(event.target.value)}
           placeholder="09:00 - Kiểm tra nguồn&#10;09:20 - Xác định lỗi&#10;10:00 - Test lại và bàn giao"
@@ -440,7 +449,7 @@ function WorkNotesFields({
 
 function MachineMiniProfile({ history, task }: { history: EngineerTask[]; task: EngineerTask }) {
   return (
-    <div className="grid gap-2 rounded-[14px] border border-[#e4e4e7] bg-[#fafafa] p-3">
+    <div className="grid gap-2 rounded-lg border border-[#e4e4e7] bg-[#fafafa] p-3">
       <strong className="text-[14px] text-[#18181b]">Hồ sơ máy mini</strong>
       <dl className="grid gap-2 text-[13px]">
         <div className="grid grid-cols-[96px_minmax(0,1fr)] gap-2">
@@ -474,7 +483,7 @@ function MachineMiniProfile({ history, task }: { history: EngineerTask[]; task: 
 
 function RouteAndDailySummary({ address, summary }: { address: string; summary: TodayTaskSummary }) {
   return (
-    <div className="grid gap-2 rounded-[14px] border border-[#e4e4e7] bg-[#fafafa] p-3">
+    <div className="grid gap-2 rounded-lg border border-[#e4e4e7] bg-[#fafafa] p-3">
       <strong className="text-[14px] text-[#18181b]">Tuyến đường và báo cáo ngày</strong>
       <div className="grid gap-2 text-[13px] text-[#333333]">
         <span className="inline-flex items-start gap-2">
@@ -519,7 +528,7 @@ function RepairDetails({ task }: { task: Extract<EngineerTask, { kind: 'repair' 
         <DetailItem label="Ngày tiếp nhận" value={task.reportedAt ? formatDate(task.reportedAt) : '-'} />
         <DetailItem label="Mức độ ưu tiên" value={priorityLabel(task.priority)} />
         <DetailItem label="Người tạo phiếu" value={task.createdBy?.fullName || task.createdBy?.email || '-'} />
-        <DetailItem label="Kỹ sư phụ trách" value={task.engineer?.fullName || task.engineer?.email || '-'} />
+        <DetailItem label="Kỹ sư phụ trách" value={task.assignments?.map((assignment) => assignment.engineer?.fullName || assignment.engineer?.email).filter(Boolean).join(', ') || task.engineer?.fullName || task.engineer?.email || '-'} />
         <DetailItem label="Đơn vị sử dụng" value={task.usingDepartment || '-'} />
         <DetailItem label="Người đại diện" value={task.representative || '-'} />
         <DetailItem label="Chức vụ người đại diện" value={task.representativePosition || '-'} />
@@ -553,7 +562,7 @@ function MaintenanceDetails({ task }: { task: Extract<EngineerTask, { kind: 'mai
         <DetailItem label="Loại bảo trì" value={maintenanceTypeLabel(task.type)} />
         <DetailItem label="Ngày bảo trì" value={task.scheduledDate ? formatDate(task.scheduledDate) : '-'} />
         <DetailItem label="Lịch bảo trì tiếp theo" value={task.nextDueDate ? formatDate(task.nextDueDate) : '-'} />
-        <DetailItem label="Kỹ sư phụ trách" value={task.engineer?.fullName || task.engineer?.email || '-'} />
+        <DetailItem label="Kỹ sư phụ trách" value={task.assignments?.map((assignment) => assignment.engineer?.fullName || assignment.engineer?.email).filter(Boolean).join(', ') || task.engineer?.fullName || task.engineer?.email || '-'} />
         <DetailItem label="Đơn vị sử dụng" value={task.usingDepartment || '-'} />
         <DetailItem label="Người đại diện" value={task.representative || '-'} />
         <DetailItem label="Số điện thoại" value={task.contactPhone || '-'} />
@@ -571,7 +580,7 @@ function MaintenanceDetails({ task }: { task: Extract<EngineerTask, { kind: 'mai
 }
 
 function InstallationDetails({ task }: { task: Extract<EngineerTask, { kind: 'installation' }> }) {
-  const extraItems = installationExtraItems(task);
+  const deviceItems = task.installedDeviceItems || [];
 
   return (
     <div className="task-info-block">
@@ -594,7 +603,7 @@ function InstallationDetails({ task }: { task: Extract<EngineerTask, { kind: 'in
         <DetailItem label="Ghi chú bảo hành" value={task.warrantyNote || task.warrantyCard?.note || '-'} wide />
         <DetailItem label="Ghi chú lắp đặt" value={task.note || '-'} wide />
       </dl>
-      {extraItems.length ? <InstalledDeviceItemsTable items={extraItems} /> : null}
+      {deviceItems.length ? <InstalledDeviceItemsTable items={deviceItems} /> : null}
     </div>
   );
 }
@@ -638,33 +647,37 @@ function DetailItem({ label, value, wide = false }: { label: string; value: stri
   );
 }
 
-function InstalledDeviceItemsTable({ items }: { items: ReturnType<typeof installationExtraItems> }) {
+function InstalledDeviceItemsTable({ items }: { items: InstallationDeviceItem[] }) {
   return (
     <div className="installed-device-table">
-      <table>
+      <DataTable>
         <thead>
           <tr>
+            <th>Vai trò</th>
             <th>Tên hàng</th>
             <th>Model</th>
             <th>S/N</th>
             <th>NSX</th>
             <th>SL</th>
             <th>Bảo hành</th>
+            <th>Phụ kiện</th>
           </tr>
         </thead>
         <tbody>
           {items.map((item, index) => (
             <tr key={`${item.itemName}-${index}`}>
+              <td>{item.isPrimary ? 'Máy chính' : 'Thiết bị'}</td>
               <td>{item.itemName || '-'}</td>
               <td>{item.model || '-'}</td>
               <td>{item.serialNumber || '-'}</td>
               <td>{item.manufactureDate ? formatDate(item.manufactureDate) : '-'}</td>
               <td>{item.quantity || 1}</td>
               <td>{item.warrantyPeriod || '-'}</td>
+              <td>{typeof item.accessoriesText === 'string' ? item.accessoriesText : '-'}</td>
             </tr>
           ))}
         </tbody>
-      </table>
+      </DataTable>
     </div>
   );
 }

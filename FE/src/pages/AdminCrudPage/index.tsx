@@ -1,4 +1,9 @@
-import { ArrowLeft, Building2, ContactRound, Edit3, FileText, ImageOff, Loader2, MapPin, Plus, RefreshCw, Save, Search, Star, Trash2, UsersRound, X } from 'lucide-react';
+import { DataTable } from '@/components/DataTable';
+import { Input } from '@/components/ui/input';
+import { PaginationBar, SearchField } from '@/components/DataListControls';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
+import { ArrowLeft, ArrowUpRight, Building2, ContactRound, Edit3, FileText, Grid2X2, ImageOff, LayoutList, Loader2, Mail, MapPin, Phone, Plus, RefreshCw, Save, Search, Star, Stethoscope, Trash2, UserRound, UsersRound, X } from 'lucide-react';
 import { FormEvent, KeyboardEvent, MouseEvent, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Paginated, apiFetch, apiFetchAllPages } from '../../api';
@@ -73,6 +78,7 @@ export function AdminCrudPage({
   readOnly?: boolean;
 }) {
   const isCustomerCrud = isCustomersEndpoint(config.endpoint);
+  const isProductIndustryCrud = isProductIndustriesEndpoint(config.endpoint);
   const [rows, setRows] = useState<TableRow[]>([]);
   const [options, setOptions] = useState<OptionMap>({});
   const [optionsLoaded, setOptionsLoaded] = useState(false);
@@ -88,6 +94,7 @@ export function AdminCrudPage({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [pagination, setPagination] = useState<PaginationState | null>(null);
   const [customerStats, setCustomerStats] = useState<CustomerStats>({ active: 0, assigned: 0, withMachines: 0 });
+  const [customerView, setCustomerView] = useState<'cards' | 'table'>('table');
   const [page, setPage] = useState(1);
   const [pageJump, setPageJump] = useState('1');
   const [pageSize, setPageSize] = useState(20);
@@ -122,7 +129,7 @@ export function AdminCrudPage({
   const canCreate = !readOnly && config.canCreate !== false;
   const canUpdate = !readOnly && config.canUpdate !== false;
   const canDelete = !readOnly && config.canDelete !== false;
-  const tableColumnCount = (isCustomerCrud ? 6 : config.columns.length) + (canUpdate || canDelete ? 1 : 0);
+  const tableColumnCount = (isCustomerCrud ? 6 : isProductIndustryCrud ? 5 : config.columns.length) + (canUpdate || canDelete ? 1 : 0);
 
   useEffect(() => {
     if (!pagination) return;
@@ -364,9 +371,13 @@ export function AdminCrudPage({
 
   return (
     <PageFrame>
-      <div className={isCustomerCrud ? 'admin-crud-heading customer-crud-heading' : 'admin-crud-heading'}>
-        <PageTitle eyebrow={readOnly && isCustomerCrud ? 'Danh sách vận hành' : 'Quản trị'} title={config.title} />
-        <div className="admin-crud-heading-actions">
+      <div className={`${isCustomerCrud ? 'admin-crud-heading customer-crud-heading' : 'admin-crud-heading'}${isProductIndustryCrud ? ' product-industry-heading' : ''}`}>
+        <PageTitle
+          eyebrow={isProductIndustryCrud ? 'DANH MỤC THIẾT BỊ' : readOnly && isCustomerCrud ? 'Danh sách vận hành' : 'Quản trị'}
+          meta={isProductIndustryCrud ? (loading ? 'Đang tải' : `${pagination?.total ?? rows.length} ngành hàng`) : undefined}
+          title={config.title}
+        />
+        <div className={`admin-crud-heading-actions${isProductIndustryCrud ? ' product-industry-heading-actions' : ''}`}>
           {headerControl}
           <button className="secondary-button" disabled={loading} onClick={loadPage} type="button">
             {loading ? <Loader2 className="spin-icon" size={17} /> : <RefreshCw size={17} />}
@@ -387,15 +398,17 @@ export function AdminCrudPage({
         </div>
       ) : null}
 
-      <section className={isCustomerCrud ? 'admin-crud-list customer-crud-list' : 'admin-crud-list'}>
-        <div className="list-toolbar">
-          <input aria-label="Tìm kiếm" onChange={(event) => handleSearchChange(event.target.value)} placeholder={config.searchPlaceholder} value={query} />
+      <section className={`admin-crud-list${isCustomerCrud ? ' customer-crud-list' : ''}${isProductIndustryCrud ? ' product-industry-list' : ''}`}>
+        <div className={`list-toolbar${isProductIndustryCrud ? ' product-industry-toolbar' : ''}`}>
+          {isProductIndustryCrud ? (
+            <SearchField ariaLabel="Tìm ngành hàng" className="product-industry-search" onChange={handleSearchChange} placeholder={config.searchPlaceholder} value={query} />
+          ) : <SearchField ariaLabel={isCustomerCrud ? 'Tìm khách hàng' : 'Tìm kiếm'} className={isCustomerCrud ? 'customer-search' : ''} onChange={handleSearchChange} placeholder={config.searchPlaceholder} value={query} />}
           {quickFilters.length ? (
             <div className="quick-filters">
               {quickFilters.map((filter) => (
                 <label key={filter.key}>
                   <span>{filter.label}</span>
-                  <select
+                  <NativeSelect
                     onChange={(event) => setFilters((current) => ({ ...current, [filter.key]: event.target.value }))}
                     value={filters[filter.key] || ''}
                   >
@@ -405,9 +418,15 @@ export function AdminCrudPage({
                         {option.label}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </label>
               ))}
+            </div>
+          ) : null}
+          {isCustomerCrud ? (
+            <div aria-label="Cách hiển thị khách hàng" className="customer-view-toggle" role="group">
+              <button aria-pressed={customerView === 'cards'} className={customerView === 'cards' ? 'is-active' : ''} onClick={() => setCustomerView('cards')} type="button"><Grid2X2 size={15} />Thẻ</button>
+              <button aria-pressed={customerView === 'table'} className={customerView === 'table' ? 'is-active' : ''} onClick={() => setCustomerView('table')} type="button"><LayoutList size={15} />Bảng</button>
             </div>
           ) : null}
           {canCreate ? isCustomerCrud ? (
@@ -435,9 +454,88 @@ export function AdminCrudPage({
           ) : null}
         </div>
 
-        {isCustomerCrud ? (
+        {isCustomerCrud && customerView === 'cards' ? (
+          <div aria-label="Danh sách khách hàng" className="customer-directory-grid">
+            {filteredRows.map((row, index) => (
+              <CustomerDirectoryCard
+                canDelete={canDelete}
+                canUpdate={canUpdate}
+                key={String(row.id ?? index)}
+                onDelete={() => setDeletingRow(row)}
+                onEdit={() => startEdit(row)}
+                onSelect={() => setSelectedRow(row)}
+                row={row}
+              />
+            ))}
+            {loading ? <CustomerDirectoryLoading /> : null}
+            {!loading && filteredRows.length === 0 ? <CustomerDirectoryEmpty query={query} /> : null}
+          </div>
+        ) : isProductIndustryCrud ? (
+          <div className="crud-table-wrap product-industry-table-wrap">
+            <DataTable className="product-industry-table">
+              <thead>
+                <tr>
+                  <th>Ngành hàng</th>
+                  <th>Nhóm kỹ sư quản lý</th>
+                  <th>Nhóm sản phẩm</th>
+                  <th>Ưu tiên</th>
+                  <th>Trạng thái</th>
+                  {canUpdate || canDelete ? <th className="actions-column">Thao tác</th> : null}
+                </tr>
+              </thead>
+              <tbody>
+                {filteredRows.map((row, index) => (
+                  <tr
+                    className="clickable-row product-industry-row"
+                    key={String(row.id ?? index)}
+                    onClick={() => setSelectedRow(row)}
+                    onKeyDown={(event) => handleRowKeyDown(event, row)}
+                    tabIndex={0}
+                  >
+                    <td>
+                      <div className="product-industry-name">
+                        <strong>{formatDisplayValue(readPath(row, 'name'))}</strong>
+                        <span>Mã {formatDisplayValue(readPath(row, 'code'))}</span>
+                      </div>
+                    </td>
+                    <td><span className="product-industry-expertise">{formatDisplayValue(readPath(row, 'expertiseGroup'))}</span></td>
+                    <td><IndustryProductGroups value={readPath(row, 'businessLines')} /></td>
+                    <td><span className="product-industry-order">{formatDisplayValue(readPath(row, 'sortOrder'))}</span></td>
+                    <td>{renderStatusBadge(readPath(row, 'status'))}</td>
+                    {canUpdate || canDelete ? (
+                      <td className="actions-cell">
+                        <div className="row-actions">
+                          {canUpdate ? (
+                            <Link
+                              aria-label={`Sửa ngành hàng ${formatDisplayValue(readPath(row, 'name'))}`}
+                              className="icon-button"
+                              onClick={(event) => event.stopPropagation()}
+                              title="Sửa"
+                              to={adminCrudFormEditHref(config.endpoint, row)!}
+                            ><Edit3 size={16} /></Link>
+                          ) : null}
+                          {canDelete ? (
+                            <button
+                              aria-label={`Xóa ngành hàng ${formatDisplayValue(readPath(row, 'name'))}`}
+                              className="icon-button danger"
+                              onClick={(event) => handleActionClick(event, () => setDeletingRow(row))}
+                              title="Xóa"
+                              type="button"
+                            ><Trash2 size={16} /></button>
+                          ) : null}
+                        </div>
+                      </td>
+                    ) : null}
+                  </tr>
+                ))}
+                {loading ? <tr><td colSpan={tableColumnCount}><div className="table-state"><Loader2 className="spin-icon" size={18} />Đang tải ngành hàng...</div></td></tr> : null}
+                {!loading && filteredRows.length === 0 ? <tr><td colSpan={tableColumnCount}><div className="table-state empty-state"><strong>{query ? 'Không tìm thấy ngành hàng phù hợp' : 'Chưa có ngành hàng'}</strong></div></td></tr> : null}
+              </tbody>
+            </DataTable>
+          </div>
+        ) : isCustomerCrud ? (
           <div className="crud-table-wrap customer-table-wrap">
-            <table className="customer-crud-table">
+            <DataTable className="customer-crud-table">
               <colgroup>
                 <col className="customer-column-name" />
                 <col className="customer-column-region" />
@@ -490,11 +588,11 @@ export function AdminCrudPage({
                   </tr>
                 ) : null}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         ) : (
           <div className="crud-table-wrap">
-            <table>
+            <DataTable>
               <thead>
                 <tr>
                   {config.columns.map((column) => (
@@ -574,67 +672,37 @@ export function AdminCrudPage({
                   </tr>
                 ) : null}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         )}
 
-        <div className="pagination-bar">
-          <div>
-            {pagination ? (
-              <span>
-                Trang {pagination.page}/{Math.max(1, pagination.totalPages)} - {pagination.total} bản ghi
-              </span>
-            ) : (
-              <span>{filteredRows.length} bản ghi</span>
-            )}
-          </div>
-
-          <div className="pagination-controls">
-            {isCustomerCrud && pagination ? (
-              <label>
-                Đi tới trang
-                <input
-                  aria-label="Đi tới trang khách hàng"
-                  className="w-16"
-                  max={Math.max(1, pagination.totalPages)}
-                  min={1}
-                  onBlur={commitPageJump}
-                  onChange={(event) => setPageJump(event.target.value)}
-                  onKeyDown={(event) => { if (event.key === 'Enter') commitPageJump(); }}
-                  type="number"
-                  value={pageJump}
-                />
-                / {Math.max(1, pagination.totalPages)}
-              </label>
-            ) : null}
-            <label>
-              Hiển thị
-              <select onChange={(event) => handlePageSizeChange(event.target.value)} value={pageSize}>
-                {pageSizeOptions.map((size) => (
-                  <option key={size} value={size}>
-                    {size}
-                  </option>
-                ))}
-              </select>
+        <PaginationBar
+          count={pagination?.total ?? filteredRows.length}
+          extraControls={isCustomerCrud && pagination ? (
+            <label className="data-pagination-size">
+              <span>Đến trang</span>
+              <Input
+                aria-label="Đi tới trang khách hàng"
+                className="h-9 w-[68px] px-2 text-center"
+                max={Math.max(1, pagination.totalPages)}
+                min={1}
+                onBlur={commitPageJump}
+                onChange={(event) => setPageJump(event.target.value)}
+                onKeyDown={(event) => { if (event.key === 'Enter') commitPageJump(); }}
+                type="number"
+                value={pageJump}
+              />
             </label>
-            <button
-              className="secondary-button"
-              disabled={loading || page <= 1}
-              onClick={() => setPage((current) => Math.max(1, current - 1))}
-              type="button"
-            >
-              Trước
-            </button>
-            <button
-              className="secondary-button"
-              disabled={loading || page >= (pagination?.totalPages || 1)}
-              onClick={() => setPage((current) => current + 1)}
-              type="button"
-            >
-              Sau
-            </button>
-          </div>
-        </div>
+          ) : null}
+          itemLabel={isCustomerCrud ? 'khách hàng' : 'bản ghi'}
+          loading={loading}
+          onPageChange={setPage}
+          onPageSizeChange={(value) => handlePageSizeChange(String(value))}
+          page={pagination?.page ?? page}
+          pageSize={pagination?.limit ?? pageSize}
+          pageSizeOptions={pageSizeOptions}
+          totalPages={pagination?.totalPages ?? 1}
+        />
       </section>
 
       {selectedRow && isCustomerCrud ? (
@@ -989,7 +1057,7 @@ function FieldControl({
         <div aria-label={field.label} className="multi-select-options" role="group">
           {options.map((option) => (
             <label className={`multi-select-option ${field.name === 'engineerIds' ? 'multi-select-option--engineer' : ''}`} key={option.value}>
-              <input
+              <Input
                 checked={selectedValues.includes(option.value)}
                 onChange={(event) => {
                   const nextValues = event.target.checked
@@ -1035,7 +1103,7 @@ function FieldControl({
     return (
       <label className="wide-field">
         {field.label}
-      <textarea
+      <Textarea
           onChange={(event) => onChange(event.target.value)}
           placeholder={textareaPlaceholder(field)}
           required={field.required}
@@ -1070,14 +1138,14 @@ function FieldControl({
     return (
       <label className={field.wide ? 'wide-field' : undefined}>
         {field.label}
-        <select onChange={(event) => onChange(event.target.value)} required={field.required} value={value}>
+        <NativeSelect onChange={(event) => onChange(event.target.value)} required={field.required} value={value}>
           {!field.required ? <option value="">Không chọn</option> : null}
           {options.map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </label>
     );
   }
@@ -1085,7 +1153,7 @@ function FieldControl({
   return (
     <label className={field.wide ? 'wide-field' : undefined}>
       {field.previewCode ? `${field.label} (ước tính)` : field.label}
-      <input
+      <Input
         disabled={field.autoGenerated}
         onChange={(event) => onChange(event.target.value)}
         placeholder={field.autoGenerated ? field.placeholder || 'Đang sinh mã...' : field.placeholder}
@@ -1127,7 +1195,7 @@ function EngineerAssignmentPicker({
       <div className="engineer-assignment-picker">
         <label className="engineer-assignment-search">
           <Search aria-hidden="true" size={17} />
-          <input aria-label="Tìm kỹ sư để phân công" onChange={(event) => setQuery(event.target.value)} placeholder="Tìm theo tên hoặc email" value={query} />
+          <Input aria-label="Tìm kỹ sư để phân công" onChange={(event) => setQuery(event.target.value)} placeholder="Tìm theo tên hoặc email" value={query} />
         </label>
         {query.trim() ? (
           <div className="engineer-assignment-results" role="listbox" aria-label="Kỹ sư phù hợp">
@@ -1184,29 +1252,29 @@ function InitialBusinessLinesEditor({ value, onChange }: { value: string; onChan
       <div className="initial-business-lines-rows">
         {editableRows.map((row, index) => (
           <div className="initial-business-line-row" key={index}>
-            <input
+            <Input
               onChange={(event) => updateRow(index, { code: event.target.value })}
               placeholder="Mã nhóm"
               value={row.code}
             />
-            <input
+            <Input
               onChange={(event) => updateRow(index, { name: event.target.value })}
               placeholder="Tên nhóm sản phẩm"
               value={row.name}
             />
-            <select onChange={(event) => updateRow(index, { productCategory: event.target.value })} value={row.productCategory}>
+            <NativeSelect onChange={(event) => updateRow(index, { productCategory: event.target.value })} value={row.productCategory}>
               {initialBusinessLineCategoryOptions.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
                 </option>
               ))}
-            </select>
-            <input
+            </NativeSelect>
+            <Input
               onChange={(event) => updateRow(index, { manufacturer: event.target.value })}
               placeholder="Hãng"
               value={row.manufacturer}
             />
-            <input
+            <Input
               onChange={(event) => updateRow(index, { countryOfOrigin: event.target.value })}
               placeholder="Xuất xứ"
               value={row.countryOfOrigin}
@@ -1304,7 +1372,7 @@ function SearchableSelect({
       <span className="field-label">{field.label}</span>
       <div className="searchable-select">
         <div className="searchable-input-row">
-          <input
+          <Input
             onBlur={() => {
               window.setTimeout(() => {
                 setSearch('');
@@ -1328,7 +1396,7 @@ function SearchableSelect({
             </button>
           ) : null}
         </div>
-        {field.required && !value ? <input className="searchable-required-proxy" required value="" onChange={() => null} /> : null}
+        {field.required && !value ? <Input className="searchable-required-proxy" required value="" onChange={() => null} /> : null}
         {isOpen ? (
           <div className="searchable-menu">
             {loadingOptions ? <div className="searchable-state">Đang tìm...</div> : null}
@@ -1363,6 +1431,25 @@ function CustomerMetric({ label, value }: { label: string; value: number | strin
       <strong>{value}</strong>
     </div>
   );
+}
+
+function IndustryProductGroups({ value }: { value: unknown }) {
+  const entries = Array.isArray(value) ? value : value == null || value === '' ? [] : typeof value === 'string' ? value.split(',').map((item) => item.trim()).filter(Boolean) : [value];
+  const labels = entries.map((entry) => {
+    if (entry && typeof entry === 'object') {
+      const row = entry as TableRow;
+      return String(row.name || row.label || row.title || formatDisplayValue(entry));
+    }
+    return String(entry);
+  }).filter(Boolean);
+  const visibleLabels = labels.slice(0, 3);
+
+  return labels.length ? (
+    <div aria-label={`Nhóm sản phẩm: ${labels.join(', ')}`} className="product-industry-groups" title={labels.join(', ')}>
+      {visibleLabels.map((label) => <span className="product-industry-group-chip" key={label}>{label}</span>)}
+      {labels.length > visibleLabels.length ? <span className="product-industry-group-more">+{labels.length - visibleLabels.length}</span> : null}
+    </div>
+  ) : <span className="product-industry-empty-groups">Chưa gán nhóm</span>;
 }
 
 function CustomerQuickViewModal({
@@ -1476,6 +1563,78 @@ function CustomerQuickField({ label, value }: { label: string; value: ReactNode 
   );
 }
 
+function CustomerDirectoryCard({ row, canUpdate, canDelete, onSelect, onEdit, onDelete }: {
+  row: TableRow;
+  canUpdate: boolean;
+  canDelete: boolean;
+  onSelect: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const id = String(readPath(row, 'id') ?? '');
+  const name = formatDisplayValue(readPath(row, 'name'));
+  const code = formatDisplayValue(readPath(row, 'customerCode'));
+  const type = displayLabel(String(readPath(row, 'customerType') ?? '')) || 'Chưa phân loại';
+  const province = formatDisplayValue(readPath(row, 'provinceRef.name') || readPath(row, 'province'));
+  const branch = formatDisplayValue(readPath(row, 'provinceRef.branch.name'));
+  const contact = formatDisplayValue(readPath(row, 'contactPerson'));
+  const phone = formatDisplayValue(readPath(row, 'contactPhone') || readPath(row, 'phone'));
+  const email = formatDisplayValue(readPath(row, 'contactEmail') || readPath(row, 'email'));
+  const engineers = customerEngineerNames(row);
+  const machineCount = Number(readPath(row, '_count.machines') ?? 0);
+  const dealerName = formatDisplayValue(readPath(row, 'dealer.name'));
+  const salesChannel = String(readPath(row, 'salesChannel') ?? '');
+  const salesLabel = type === 'Đại lý'
+    ? `${Number(readPath(row, '_count.dealerCustomers') ?? 0)} khách hàng cuối`
+    : salesChannel === 'DIRECT' ? 'Bán trực tiếp' : salesChannel === 'DEALER' ? `Qua ${dealerName}` : 'Chưa xác định kênh';
+
+  return (
+    <article className="customer-directory-card">
+      <div className="customer-directory-card-head">
+        <button aria-label={`Xem nhanh ${name}`} className="customer-directory-identity" onClick={onSelect} type="button">
+          <span aria-hidden="true" className="customer-directory-monogram">{customerInitials(name)}</span>
+          <span className="customer-directory-name-wrap">
+            <strong className="customer-directory-name" title={name}>{name}</strong>
+            <span className="customer-directory-code">{code !== '-' ? code : type}</span>
+          </span>
+        </button>
+        {renderStatusBadge(readPath(row, 'status'))}
+      </div>
+      <div className="customer-directory-tags">
+        <span>{type}</span>
+        <span>{salesLabel}</span>
+      </div>
+      <div className="customer-directory-details">
+        <div className="customer-directory-detail"><MapPin aria-hidden="true" size={15} /><span title={[province, branch].filter((value) => value !== '-').join(' · ')}>{[province, branch].filter((value) => value !== '-').join(' · ') || 'Chưa có khu vực'}</span></div>
+        <div className="customer-directory-detail"><UserRound aria-hidden="true" size={15} /><span title={engineers.join(', ')}>{engineers[0] || 'Chưa gán kỹ sư'}{engineers.length > 1 ? ` +${engineers.length - 1}` : ''}</span></div>
+        <div className="customer-directory-detail"><Phone aria-hidden="true" size={15} />{phone !== '-' ? <a href={`tel:${phone}`} onClick={(event) => event.stopPropagation()}>{phone}</a> : <span>Chưa có số điện thoại</span>}</div>
+        <div className="customer-directory-detail"><Stethoscope aria-hidden="true" size={15} /><span>{machineCount.toLocaleString('vi-VN')} máy đang quản lý</span></div>
+        {email !== '-' ? <div className="customer-directory-detail customer-directory-email"><Mail aria-hidden="true" size={15} /><a href={`mailto:${email}`} onClick={(event) => event.stopPropagation()} title={email}>{email}</a></div> : null}
+        {contact !== '-' ? <div className="customer-directory-contact">Đầu mối: <strong>{contact}</strong></div> : null}
+      </div>
+      <footer className="customer-directory-card-footer">
+        {id ? <Link className="customer-directory-profile" to={`/customers/${id}`}>Mở hồ sơ<ArrowUpRight aria-hidden="true" size={15} /></Link> : <span />}
+        <div className="customer-directory-actions">
+          {canUpdate ? <button aria-label={`Sửa ${name}`} className="icon-button" onClick={onEdit} title="Sửa khách hàng" type="button"><Edit3 size={15} /></button> : null}
+          {canDelete ? <button aria-label={`Xóa ${name}`} className="icon-button danger" onClick={onDelete} title="Xóa khách hàng" type="button"><Trash2 size={15} /></button> : null}
+        </div>
+      </footer>
+    </article>
+  );
+}
+
+function CustomerDirectoryLoading() {
+  return <div aria-label="Đang tải danh sách khách hàng" className="customer-directory-loading" role="status"><Loader2 className="spin-icon" size={18} />Đang tải khách hàng...</div>;
+}
+
+function CustomerDirectoryEmpty({ query }: { query: string }) {
+  return <div className="customer-directory-empty"><span className="customer-directory-empty-icon"><Building2 size={20} /></span><strong>{query ? 'Không tìm thấy khách hàng' : 'Chưa có khách hàng trong danh sách'}</strong><span>{query ? 'Thử thay đổi từ khóa hoặc bộ lọc.' : 'Khách hàng mới sẽ xuất hiện ở đây sau khi được tạo.'}</span></div>;
+}
+
+function customerInitials(name: string) {
+  return name.split(/\s+/).filter(Boolean).slice(-2).map((part) => part.charAt(0)).join('').toLocaleUpperCase('vi') || 'KH';
+}
+
 function CustomerTableRow({
   row,
   canUpdate,
@@ -1552,13 +1711,13 @@ function CustomerTableRow({
         <div className="customer-stack-cell customer-stack-cell--compact">
           <strong>{contact}</strong>
           <small title={phone}>{phone}</small>
+          {readPath(row, 'contactEmail') ? <small title={String(readPath(row, 'contactEmail'))}>{String(readPath(row, 'contactEmail'))}</small> : null}
         </div>
       </td>
       <td className="customer-engineers-cell">
         {engineers.length ? (
           <div className="customer-engineer-summary" title={engineers.join(', ')} aria-label={`Kỹ sư cùng quản lý: ${engineers.join(', ')}`}>
-            <span className="customer-engineer-summary__name">{engineers[0]}</span>
-            {engineers.length > 1 ? <span className="customer-engineer-summary__count">+{engineers.length - 1}</span> : null}
+            {engineers.map((engineer) => <span className="customer-engineer-summary__name" key={engineer}>{engineer}</span>)}
           </div>
         ) : (
           <span className="muted-text">Chưa gán</span>
@@ -1762,7 +1921,7 @@ function CustomerAddressFields({
     <div className="form-grid">
       <label className="grid gap-2 text-sm font-semibold text-[#333333]">
         Tỉnh/Thành
-        <select
+        <NativeSelect
           className="min-h-11 rounded-2xl border border-[#d8dee8] bg-white px-4 text-sm font-semibold text-[#1f1f1f] outline-none focus:border-[#18181b] focus:shadow-[0_0_0_4px_rgba(24,24,27,0.10)]"
           onChange={(event) => {
             const provinceOption = (options.provinceId || []).find((option) => option.value === event.target.value);
@@ -1780,7 +1939,7 @@ function CustomerAddressFields({
         >
           <option value="">Chọn tỉnh/thành</option>
           {(options.provinceId || []).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
+        </NativeSelect>
       </label>
       <VietnamAddressSelects onChange={patchAddress} showProvince={false} value={addressValue} />
       {fieldMap.get('legacyAddress') ? (
@@ -2315,23 +2474,23 @@ function CustomerContactsEditor({ value, onChange }: { value: string; onChange: 
         <div className="customer-contact-card grid min-w-0 rounded-lg border bg-white sm:grid-cols-2 xl:grid-cols-4" key={`contact-${index}`}>
           <label className="grid gap-1.5 text-sm font-medium text-[#333333]">
             <span>Họ tên <span className="text-[#991b2b]">*</span></span>
-            <input className="min-h-10 rounded-lg border border-[#d6d6d6] px-3" onChange={(event) => setContact(index, { name: event.target.value })} placeholder="Nguyễn Văn A" value={contact.name} />
+            <Input className="min-h-10 rounded-lg border border-[#d6d6d6] px-3" onChange={(event) => setContact(index, { name: event.target.value })} placeholder="Nguyễn Văn A" value={contact.name} />
           </label>
           <label className="grid gap-1.5 text-sm font-medium text-[#333333]">
             Chức vụ / bộ phận
-            <input className="min-h-10 rounded-lg border border-[#d6d6d6] px-3" onChange={(event) => setContact(index, { position: event.target.value })} placeholder="Trưởng khoa" value={contact.position} />
+            <Input className="min-h-10 rounded-lg border border-[#d6d6d6] px-3" onChange={(event) => setContact(index, { position: event.target.value })} placeholder="Trưởng khoa" value={contact.position} />
           </label>
           <label className="grid gap-1.5 text-sm font-medium text-[#333333]">
             Số điện thoại
-            <input className="min-h-10 rounded-lg border border-[#d6d6d6] px-3" onChange={(event) => setContact(index, { phone: event.target.value })} placeholder="09xx xxx xxx" type="tel" value={contact.phone} />
+            <Input className="min-h-10 rounded-lg border border-[#d6d6d6] px-3" onChange={(event) => setContact(index, { phone: event.target.value })} placeholder="09xx xxx xxx" type="tel" value={contact.phone} />
           </label>
           <label className="grid gap-1.5 text-sm font-medium text-[#333333]">
             Email
-            <input className="min-h-10 rounded-lg border border-[#d6d6d6] px-3" onChange={(event) => setContact(index, { email: event.target.value })} placeholder="ten@donvi.vn" type="email" value={contact.email} />
+            <Input className="min-h-10 rounded-lg border border-[#d6d6d6] px-3" onChange={(event) => setContact(index, { email: event.target.value })} placeholder="ten@donvi.vn" type="email" value={contact.email} />
           </label>
           <div className="customer-contact-footer">
             <label className="customer-contact-primary">
-              <input className="customer-contact-primary-input" checked={contact.isPrimary} onChange={() => setContact(index, { isPrimary: true })} type="radio" name="primary-customer-contact" />
+              <Input className="customer-contact-primary-input" checked={contact.isPrimary} onChange={() => setContact(index, { isPrimary: true })} type="radio" name="primary-customer-contact" />
               Liên hệ chính
             </label>
             <button className="secondary-button customer-contact-remove" onClick={() => onChange(JSON.stringify(contacts.filter((_, contactIndex) => contactIndex !== index).map((item, itemIndex) => ({ ...item, isPrimary: item.isPrimary || itemIndex === 0 }))))} type="button">
@@ -2405,20 +2564,7 @@ function parseInitialBusinessLinesForEditor(value: string): InitialBusinessLineR
     });
 }
 
-function serializeInitialBusinessLines(rows: InitialBusinessLineRow[]) {
-  const normalized = rows
-    .map((row) => ({
-      code: row.code.trim(),
-      countryOfOrigin: row.countryOfOrigin.trim(),
-      id: row.id,
-      manufacturer: row.manufacturer.trim(),
-      name: row.name.trim(),
-      productCategory: normalizeInitialBusinessLineCategory(row.productCategory),
-    }))
-    .filter(hasInitialBusinessLineValue);
 
-  return normalized.length ? JSON.stringify(normalized) : '';
-}
 
 function serializeInitialBusinessLinesForEditor(rows: InitialBusinessLineRow[]) {
   const normalized = rows.map((row) => ({

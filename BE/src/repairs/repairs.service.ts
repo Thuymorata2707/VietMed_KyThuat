@@ -1,5 +1,9 @@
 import { sequenceCode } from '../common/sequence-code';
 import {
+  assertSerialNumbersAvailable,
+  claimMachineSerialNumber,
+} from '../machines/serial-number-availability';
+import {
   BadRequestException,
   ForbiddenException,
   Injectable,
@@ -122,12 +126,6 @@ export class RepairsService {
         'Engineer-submitted repair reports require a customer, machine, problem description, repair method, and result',
       );
     }
-    if (!machine) {
-      throw new BadRequestException(
-        'A machine must be linked before a repair can be assigned',
-      );
-    }
-
     return this.prisma.$transaction(
       async (tx) => {
         const repair = await tx.repair.create({
@@ -143,9 +141,9 @@ export class RepairsService {
             engineerId: engineerId || null,
             createdById: actor.id,
             priority: dto.priority ?? RepairPriority.NORMAL,
-            status: selfSubmission ? RepairStatus.COMPLETED : RepairStatus.ASSIGNED,
+            status: selfSubmission ? RepairStatus.COMPLETED : machine ? RepairStatus.ASSIGNED : RepairStatus.PENDING,
             reportedAt: this.parseOptionalDate(dto.reportedAt) ?? new Date(),
-            assignedAt: engineerId ? new Date() : null,
+            assignedAt: engineerId && machine ? new Date() : null,
             completedAt: selfSubmission ? new Date() : null,
             reviewStatus: selfSubmission ? WorkReviewStatus.PENDING : WorkReviewStatus.NOT_REQUIRED,
             resultNote: this.cleanOptionalString(dto.resultNote),
@@ -219,7 +217,7 @@ export class RepairsService {
           await this.notificationsService.createForAdmins({
             title: 'Phiếu sửa chữa chờ phê duyệt',
             message: `Phiếu sửa chữa ${repair.code} đã được trình phê duyệt.`,
-            href: '/service-tickets',
+            href: '/my-tasks?area=approval',
             entityType: 'Repair',
             entityId: repair.id,
             createdById: actor.id,
@@ -229,8 +227,10 @@ export class RepairsService {
             this.notificationsService.create(
               {
                 userId: assignedEngineerId,
-                title: 'Phiếu sửa chữa mới được phân công',
-                message: `Phiếu ${repair.code} đã được phân công: ${repair.title}`,
+                title: machine ? 'Phiếu sửa chữa mới được phân công' : 'Phiếu sửa chữa chờ bổ sung thiết bị',
+                message: machine
+                  ? `Phiếu ${repair.code} đã được phân công: ${repair.title}`
+                  : `Phiếu ${repair.code} đã được tạo. Có thể liên kết thiết bị trước khi bắt đầu xử lý.`,
                 href: '/my-tasks',
                 entityType: 'Repair',
                 entityId: repair.id,
@@ -930,7 +930,7 @@ export class RepairsService {
         .createForAdmins({
           title: 'Phiếu sửa chữa chờ phê duyệt',
           message: `Phiếu ${updatedRepair.code} đã hoàn tất.`,
-          href: '/service-tickets',
+          href: '/my-tasks?area=approval',
           entityType: 'Repair',
           entityId: updatedRepair.id,
           createdById: actor.id,
@@ -1223,11 +1223,24 @@ export class RepairsService {
     let machineId = existingMachineId;
     const normalizedSerial = serialNumber?.trim().toUpperCase();
 
+    if (!machineId && !normalizedSerial) {
+      throw new BadRequestException('Vui lòng nhập đầy đủ S/N máy trước khi duyệt hoàn tất phiếu sửa chữa');
+    }
+
     if (!machineId && normalizedSerial) {
       let machine = await tx.machine.findUnique({
         where: { serialNumber: normalizedSerial },
         select: { id: true },
       });
+
+      await assertSerialNumbersAvailable(tx, [
+        {
+          serialNumber: normalizedSerial,
+          kind: 'máy',
+          allowedMachineId: machine?.id,
+          ignoreLinkedReservations: Boolean(machine?.id),
+        },
+      ], { ignoreAccessoryClaims: true });
 
       if (!machine) {
         machine = await tx.machine.create({
@@ -1263,6 +1276,10 @@ export class RepairsService {
           tx,
         );
       }
+
+      await claimMachineSerialNumber(tx, normalizedSerial, machine.id, undefined, {
+        ignoreAccessoryClaims: true,
+      });
 
       machineId = machine.id;
       await tx.repair.update({ where: { id: repairId }, data: { machineId } });

@@ -1,9 +1,11 @@
+import { DataTable } from '@/components/DataTable';
 import { ArrowRight, CalendarClock, ChevronDown, ChevronLeft, ClipboardList, Mail, MapPin, PackageCheck, Phone, ShoppingBag, Stethoscope, UserRound, Wrench } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
+import { PaginationBar as SharedPaginationBar } from '../../components/DataListControls';
 import type { CustomerMachine, CustomerSummary, MachineHistory, OpenTaskItem, TimelineItem } from './types';
 import { categoryLabels, countUnique, displayStatus, formatDate, machineTitle, normalizeAccessoryList, taskKindLabel } from './utils';
 
@@ -47,6 +49,8 @@ export function CustomerDetailView({
   const [expandedWorkId, setExpandedWorkId] = useState<string | null>(null);
   const [workSearch, setWorkSearch] = useState('');
   const [workPage, setWorkPage] = useState(1);
+  const [machinePage, setMachinePage] = useState(1);
+  const [demoPage, setDemoPage] = useState(1);
   const allAccessoriesCount = accessories.length + installationAccessories.length;
   const totalRepairs = countUnique([
     ...machines.flatMap((machine) => machine.repairs ?? []),
@@ -60,6 +64,13 @@ export function CustomerDetailView({
   const upcomingMaintenance = getUpcomingMaintenance(machines, customer.directMaintenances ?? []);
   const filteredTimeline = timeline.filter((item) => matchWorkSearch(item, workSearch));
   const workPageSize = 10;
+  const machinePageSize = 10;
+  const machineTotalPages = Math.max(1, Math.ceil(customerMachines.length / machinePageSize));
+  const demoTotalPages = Math.max(1, Math.ceil(demoMachines.length / machinePageSize));
+  const safeMachinePage = Math.min(machinePage, machineTotalPages);
+  const safeDemoPage = Math.min(demoPage, demoTotalPages);
+  const pagedCustomerMachines = customerMachines.slice((safeMachinePage - 1) * machinePageSize, safeMachinePage * machinePageSize);
+  const pagedDemoMachines = demoMachines.slice((safeDemoPage - 1) * machinePageSize, safeDemoPage * machinePageSize);
   const workTotalPages = Math.max(1, Math.ceil(filteredTimeline.length / workPageSize));
   const safeWorkPage = Math.min(workPage, workTotalPages);
   const pagedTimeline = filteredTimeline.slice((safeWorkPage - 1) * workPageSize, safeWorkPage * workPageSize);
@@ -143,6 +154,13 @@ export function CustomerDetailView({
 
       {activeSection === 'overview' ? (
         <div className="grid min-w-0 gap-5">
+          <CustomerEquipmentTable
+            detailLoading={detailLoading}
+            machines={customerMachines.slice(0, 5)}
+            onViewAll={() => setActiveSection('machines')}
+            preview
+            totalCount={customerMachines.length}
+          />
           <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(360px,0.9fr)]">
             <CustomerActivityChart machines={machines} customer={customer} />
             <UpcomingMaintenancePanel items={upcomingMaintenance} customerId={customer.id} returnTo={returnTo} />
@@ -216,29 +234,24 @@ export function CustomerDetailView({
 
       {activeSection === 'machines' ? (
         <div className="grid min-w-0 gap-5">
-        <section className={panelClass}>
-          <PanelTitle title="Máy khách đang sử dụng" subtitle={`${customerMachines.length} máy`} />
-          {detailLoading ? (
-            <EmptyState title="Đang tải máy..." />
-          ) : customerMachines.length ? (
-            <div className="grid gap-3">
-              {customerMachines.map((machine) => (
-                <MachineCard customerId={customer.id} key={machine.id} machine={machine} returnTo={returnTo} />
-              ))}
-            </div>
-          ) : (
-            <EmptyState title="Chưa ghi nhận máy thuộc khách hàng này" />
-          )}
-        </section>
+        <CustomerEquipmentTable
+          detailLoading={detailLoading}
+          machines={pagedCustomerMachines}
+          pagination={{ page: safeMachinePage, totalPages: machineTotalPages, onPageChange: setMachinePage }}
+          rangeStart={customerMachines.length ? (safeMachinePage - 1) * machinePageSize + 1 : 0}
+          title="Máy khách đang sử dụng"
+          totalCount={customerMachines.length}
+        />
         {demoMachines.length ? (
-          <section className={panelClass}>
-            <PanelTitle title="Máy khách đang mượn demo" subtitle={`${demoMachines.length} máy`} />
-            <div className="grid gap-3">
-              {demoMachines.map((machine) => (
-                <MachineCard customerId={customer.id} key={machine.id} machine={machine} returnTo={returnTo} demo />
-              ))}
-            </div>
-          </section>
+          <CustomerEquipmentTable
+            demo
+            detailLoading={detailLoading}
+            machines={pagedDemoMachines}
+            pagination={{ page: safeDemoPage, totalPages: demoTotalPages, onPageChange: setDemoPage }}
+            rangeStart={(safeDemoPage - 1) * machinePageSize + 1}
+            title="Máy khách đang mượn demo"
+            totalCount={demoMachines.length}
+          />
         ) : null}
         </div>
       ) : null}
@@ -411,6 +424,154 @@ function CustomerActivityChart({ machines, customer }: { machines: CustomerMachi
         {series.map((item) => <div className="grid gap-1 rounded-lg bg-muted/30 px-3 py-2" key={item.key}><span className="text-[11px] font-medium text-muted-foreground">{item.label}</span><strong className="text-sm font-bold">{months.reduce((sum, month) => sum + month[item.key], 0)} lượt</strong></div>)}
       </div>
     </section>
+  );
+}
+
+function CustomerEquipmentTable({
+  detailLoading,
+  machines,
+  onViewAll,
+  pagination,
+  preview = false,
+  rangeStart = 1,
+  title = 'Máy khách đang sử dụng',
+  totalCount,
+  demo = false,
+}: {
+  detailLoading: boolean;
+  machines: CustomerMachine[];
+  onViewAll?: () => void;
+  pagination?: { page: number; totalPages: number; onPageChange: (page: number) => void };
+  preview?: boolean;
+  rangeStart?: number;
+  title?: string;
+  totalCount: number;
+  demo?: boolean;
+}) {
+  return (
+    <section className={panelClass}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <PanelTitle title={title} subtitle={`${totalCount} máy`} />
+        {onViewAll ? <Button onClick={onViewAll} type="button" variant="secondary">Xem danh sách máy</Button> : null}
+      </div>
+
+      {detailLoading ? (
+        <EmptyState title="Đang tải danh sách máy..." />
+      ) : machines.length ? (
+        <>
+          <div className="hidden overflow-hidden rounded-lg border border-border md:block">
+            <DataTable className="w-full table-fixed text-left text-sm">
+              <thead className="bg-muted/40 text-xs font-bold text-muted-foreground">
+                <tr>
+                  <th className="w-[29%] px-3 py-3">Model máy</th>
+                  <th className="w-[20%] px-3 py-3">S/N</th>
+                  <th className="w-[16%] px-3 py-3">Tình trạng</th>
+                  <th className="w-[13%] px-3 py-3">Ngày lắp</th>
+                  <th className="w-[13%] px-3 py-3">Bảo hành đến</th>
+                  <th className="w-[9%] px-3 py-3"><span className="sr-only">Hồ sơ máy</span></th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {machines.map((machine) => (
+                  <tr className="bg-background align-top" key={machine.id}>
+                    <td className="px-3 py-3">
+                      <strong className="block [overflow-wrap:anywhere] text-sm font-bold text-foreground">
+                        {machine.machineModel?.displayName || machine.machineModel?.name || machine.modelName || machine.name || 'Chưa cập nhật model'}
+                      </strong>
+                      {machine.machineModel?.code || machine.machineCode ? (
+                        <span className="mt-1 block [overflow-wrap:anywhere] text-xs text-muted-foreground">
+                          {machine.machineModel?.code ? `Model ${machine.machineModel.code}` : `Mã máy ${machine.machineCode}`}
+                        </span>
+                      ) : null}
+                    </td>
+                    <td className="px-3 py-3 font-mono text-sm [overflow-wrap:anywhere] text-foreground">{machine.serialNumber || 'Chưa có S/N'}</td>
+                    <td className="px-3 py-3 text-sm text-foreground">{demo ? 'Đang demo' : displayStatus(machine.inventoryStatus || machine.status)}</td>
+                    <td className="px-3 py-3 text-sm text-foreground">{demo ? formatDate(machine.demoLoans?.[0]?.handedOverAt || machine.demoLoans?.[0]?.plannedHandoverAt) || '—' : formatDate(machine.installDate) || '—'}</td>
+                    <td className="px-3 py-3 text-sm text-foreground">{demo ? formatDate(machine.demoLoans?.[0]?.expectedReturnAt) || '—' : formatDate(machine.warrantyEndDate) || '—'}</td>
+                    <td className="px-3 py-3 text-right">
+                      <Button asChild className="min-h-9 px-2" variant="secondary">
+                        <Link aria-label={`Mở hồ sơ máy ${machine.serialNumber || machine.machineCode || ''}`} to={`/technical-machines/${machine.id}`}>
+                          <ArrowRight size={15} />
+                        </Link>
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </DataTable>
+          </div>
+
+          <div className="grid gap-2 md:hidden">
+            {machines.map((machine) => (
+              <article className="grid min-w-0 gap-3 rounded-lg border border-border bg-background p-3" key={machine.id}>
+                <div className="flex min-w-0 items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <strong className="block [overflow-wrap:anywhere] text-sm font-bold text-foreground">
+                      {machine.machineModel?.displayName || machine.machineModel?.name || machine.modelName || machine.name || 'Chưa cập nhật model'}
+                    </strong>
+                    <span className="mt-1 block [overflow-wrap:anywhere] text-xs text-muted-foreground">
+                      {[machine.machineModel?.code ? `Model ${machine.machineModel.code}` : '', machine.machineCode ? `Mã máy ${machine.machineCode}` : ''].filter(Boolean).join(' · ') || 'Chưa có mã máy'}
+                    </span>
+                  </div>
+                  <span className="shrink-0 rounded-md border border-border bg-muted/30 px-2 py-1 text-xs font-semibold text-foreground">
+                    {demo ? 'Đang demo' : displayStatus(machine.inventoryStatus || machine.status)}
+                  </span>
+                </div>
+                <div className="grid min-w-0 grid-cols-2 gap-2">
+                  <MachineFact label="S/N" value={machine.serialNumber || 'Chưa có S/N'} mono />
+                  <MachineFact label={demo ? 'Bàn giao demo' : 'Ngày lắp'} value={demo ? formatDate(machine.demoLoans?.[0]?.handedOverAt || machine.demoLoans?.[0]?.plannedHandoverAt) || '—' : formatDate(machine.installDate) || '—'} />
+                  <MachineFact label={demo ? 'Dự kiến thu hồi' : 'Bảo hành đến'} value={demo ? formatDate(machine.demoLoans?.[0]?.expectedReturnAt) || '—' : formatDate(machine.warrantyEndDate) || '—'} />
+                  <MachineFact label="Hãng" value={machine.manufacturer || '—'} />
+                </div>
+                <Button asChild className="justify-center" variant="secondary">
+                  <Link to={`/technical-machines/${machine.id}`}>{demo ? 'Mở hồ sơ demo' : 'Mở hồ sơ máy'}<ArrowRight size={15} /></Link>
+                </Button>
+              </article>
+            ))}
+          </div>
+        </>
+      ) : (
+        <EmptyState title="Chưa ghi nhận máy thuộc khách hàng này" />
+      )}
+      {pagination && totalCount > 0 ? (
+        <PaginationBar
+          count={totalCount}
+          onPageChange={pagination.onPageChange}
+          page={pagination.page}
+          pageSize={10}
+          totalPages={pagination.totalPages}
+        />
+      ) : preview && totalCount > machines.length ? (
+        <div className="border-t border-border pt-3 text-xs font-semibold text-muted-foreground">
+          Đang hiển thị {rangeStart}–{rangeStart + machines.length - 1} / {totalCount} máy
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function PaginationBar({
+  count,
+  onPageChange,
+  page,
+  pageSize,
+  totalPages,
+}: {
+  count: number;
+  onPageChange: (page: number) => void;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}) {
+  return <SharedPaginationBar count={count} itemLabel="máy" onPageChange={onPageChange} page={page} pageSize={pageSize} totalPages={totalPages} />;
+}
+
+function MachineFact({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
+  return (
+    <div className="grid min-w-0 gap-1 rounded-md bg-muted/30 px-2.5 py-2">
+      <span className="text-[11px] font-semibold text-muted-foreground">{label}</span>
+      <strong className={`[overflow-wrap:anywhere] text-xs font-semibold text-foreground ${mono ? 'font-mono' : ''}`}>{value}</strong>
+    </div>
   );
 }
 
@@ -661,45 +822,6 @@ function TaskCompactCard({ task }: { task: OpenTaskItem }) {
   );
 }
 
-function MachineCard({ customerId, machine, returnTo, demo = false }: { customerId: string; machine: CustomerMachine; returnTo: string; demo?: boolean }) {
-  const demoLoan = machine.demoLoans?.[0];
-  return (
-    <article className="grid min-w-0 gap-3 rounded-[22px] border border-[#ededf0] bg-[#fafafa] p-4 transition hover:border-[#e4e4e7] hover:bg-[#fafafa]">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <strong className="block [overflow-wrap:anywhere] text-sm text-[#1f1f1f]">{machineTitle(machine)}</strong>
-          <span className="mt-1 block [overflow-wrap:anywhere] text-xs text-[#666666]">{[categoryLabels[machine.productCategory || ''], machine.manufacturer, machine.serialNumber ? `S/N ${machine.serialNumber}` : ''].filter(Boolean).join(' - ') || 'Chưa đủ thông tin máy'}</span>
-        </div>
-        <span className={`rounded-lg border px-2.5 py-1 text-xs font-bold ${demo ? 'border-[#efd8a8] bg-[#fff8ed] text-[#9b5a17]' : 'border-[#ededf0] bg-white text-[#333333]'}`}>{demo ? 'Đang demo' : displayStatus(machine.inventoryStatus || machine.status)}</span>
-      </div>
-      <div className="grid gap-2 text-xs text-[#666666] sm:grid-cols-3">
-        {demo ? <span>Phiếu demo: <b className="font-semibold text-[#333333]">{demoLoan?.ticketCode || demoLoan?.code || '-'}</b></span> : <span>Lắp đặt: <b className="font-semibold text-[#333333]">{formatDate(machine.installDate) || '-'}</b></span>}
-        {demo ? <span>Dự kiến thu hồi: <b className="font-semibold text-[#333333]">{formatDate(demoLoan?.expectedReturnAt) || '-'}</b></span> : <span>Bảo hành: <b className="font-semibold text-[#333333]">{formatDate(machine.warrantyEndDate) || '-'}</b></span>}
-        <span>Kỹ sư máy: <b className="font-semibold text-[#333333]">{machine.primaryEngineer?.fullName || machine.installedBy?.fullName || '-'}</b></span>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {demo ? (
-          <Button asChild variant="secondary">
-            <Link to="/service-tickets?type=demo">Xem phiếu demo</Link>
-          </Button>
-        ) : null}
-        <Button asChild variant="secondary">
-          <Link to={`/technical-machines/${machine.id}`}>
-            Xem máy
-            <ArrowRight size={15} />
-          </Link>
-        </Button>
-        <Button asChild variant="secondary">
-          <Link to={`/service-tickets/create?kind=repair&machineId=${machine.id}&customerId=${customerId}&returnTo=${returnTo}`}>Sửa chữa</Link>
-        </Button>
-        <Button asChild variant="secondary">
-          <Link to={`/service-tickets/create?kind=maintenance&machineId=${machine.id}&customerId=${customerId}&returnTo=${returnTo}`}>Bảo trì</Link>
-        </Button>
-      </div>
-    </article>
-  );
-}
-
 function ProfileFact({ icon, label, value, hint }: { icon: ReactNode; label: string; value: string; hint?: string }) {
   return (
     <div className="flex min-w-0 items-start gap-2.5 border-b border-border px-3 py-3 last:border-b-0 sm:odd:border-r xl:border-b-0 xl:border-r xl:px-4">
@@ -725,18 +847,7 @@ export function Metric({ icon, label, value }: { icon: ReactNode; label: string;
   );
 }
 
-function InfoTile({ icon, label, value, hint }: { icon: ReactNode; label: string; value: string; hint?: string }) {
-  return (
-    <Card className="grid grid-cols-[38px_minmax(0,1fr)] gap-3 bg-muted/30 p-3 shadow-none">
-      <div className="flex h-9 w-9 items-center justify-center rounded-md bg-card text-primary">{icon}</div>
-      <div className="min-w-0">
-        <span className="text-xs font-bold text-[#666666]">{label}</span>
-        <strong className="block truncate text-sm font-extrabold text-[#1f1f1f]">{value}</strong>
-        {hint ? <span className="block truncate text-xs text-[#8a8a8a]">{hint}</span> : null}
-      </div>
-    </Card>
-  );
-}
+
 
 function PanelTitle({ title, subtitle }: { title: string; subtitle?: string }) {
   return (

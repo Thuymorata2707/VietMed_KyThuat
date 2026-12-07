@@ -31,6 +31,7 @@ export const queryKeys = {
   },
   productCatalog: {
     overview: ['product-catalog', 'overview'] as const,
+    businessLines: ['product-catalog', 'business-lines'] as const,
     modelDetail: (modelId: string) => ['product-catalog', 'model-detail', modelId] as const,
     machineDetail: (machineId: string) => ['product-catalog', 'machine-detail', machineId] as const,
     addProductModels: ['product-catalog', 'add-product-models'] as const,

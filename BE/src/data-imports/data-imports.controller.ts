@@ -46,9 +46,10 @@ export class DataImportsController {
   preview(
     @UploadedFile() file: Express.Multer.File,
     @CurrentUser() user: RequestUser,
+    @Body('kind') kind?: string,
   ) {
     if (!file) throw new BadRequestException('Vui lòng chọn tệp .xlsx');
-    return this.dataImportsService.preview(file, user);
+    return this.dataImportsService.preview(file, user, kind === 'customers' ? 'customers' : 'machines');
   }
 
   @Get('quality')

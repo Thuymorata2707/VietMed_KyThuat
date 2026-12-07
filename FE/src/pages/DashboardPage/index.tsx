@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, CheckCircle2, ChevronRight, ClipboardList, Loader2, RefreshCw } from 'lucide-react';
@@ -8,6 +9,8 @@ import { Notice } from '../../components/Notice';
 import { PageFrame } from '../../components/PageFrame';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
+import { EngineerAvatar } from '../../components/EngineerAvatar';
+import { DateInput } from '../../components/DateInput';
 import { queryKeys } from '../../lib/queryKeys';
 import './dashboard.css';
 
@@ -33,12 +36,12 @@ type Summary = {
   maintenanceStatusCounts?: Record<string, number>;
 };
 
-type Period = '30days' | 'month' | 'year';
 type TrendDay = { date: string; repair: number; maintenance: number; installation: number; demo: number; total: number };
 type TechnicalStatistics = {
   summary: { total: number; completed: number; open: number; overdue: number };
   trend: TrendDay[];
   byEngineer: EngineerWork[];
+  filters?: { engineers?: Array<{ id: string; engineerProfile?: { photoUrl?: string | null } | null }> };
 };
 type TrendPoint = { key: string; label: string; installation: number; repair: number; maintenance: number; demo: number };
 type EngineerWork = {
@@ -52,20 +55,22 @@ type EngineerWork = {
   completed: number;
   open: number;
   overdue: number;
+  photoUrl?: string | null;
 };
 
-const PERIOD_LABELS: Record<Period, string> = { '30days': '30 ngày', month: 'Tháng này', year: 'Năm nay' };
-
 export function DashboardPage({ role }: { role: RoleName; user: ApiUser }) {
-  const [period, setPeriod] = useState<Period>('30days');
-  const range = useMemo(() => getRange(period), [period]);
+  const [customFrom, setCustomFrom] = useState(() => getDefaultRange().from);
+  const [customTo, setCustomTo] = useState(() => getDefaultRange().to);
+  const range = useMemo(() => getCustomRange(customFrom, customTo), [customFrom, customTo]);
+  const validRange = range.from <= range.to;
   const dashboardQuery = useQuery({
     queryKey: queryKeys.dashboard.overview,
     queryFn: () => apiFetch<Summary>('/dashboard/summary'),
   });
   const statisticsQuery = useQuery({
-    queryKey: ['dashboard', 'activity-trend', period, range.from, range.to],
+    queryKey: ['dashboard', 'activity-trend', range.from, range.to],
     queryFn: () => apiFetch<TechnicalStatistics>(`/dashboard/technical-statistics?from=${range.from}&to=${range.to}`),
+    enabled: validRange,
   });
 
   const summary = dashboardQuery.data;
@@ -81,13 +86,14 @@ export function DashboardPage({ role }: { role: RoleName; user: ApiUser }) {
   const maintenanceStatus = summary?.maintenanceStatusCounts ?? {};
   const totalMachines = summary?.totalMachines ?? Object.values(machineStatus).reduce((sum, value) => sum + value, 0);
   const installedMachines = summary?.machineInventoryStatusCounts?.INSTALLED ?? 0;
+  const installedPercent = totalMachines ? Math.round(installedMachines / totalMachines * 100) : 0;
   const openRepairs = ['PENDING', 'ASSIGNED', 'IN_PROGRESS', 'WAITING_PARTS'].reduce((sum, key) => sum + (repairStatus[key] ?? 0), 0);
   const openMaintenances = summary?.openMaintenances ?? ['SCHEDULED', 'ASSIGNED', 'IN_PROGRESS', 'OVERDUE'].reduce((sum, key) => sum + (maintenanceStatus[key] ?? 0), 0);
   const openWork = openRepairs + openMaintenances + (summary?.openInstallations ?? 0) + (summary?.openDemoLoans ?? 0) + (summary?.openDeviceServiceTickets ?? 0);
   const overdueMaintenances = maintenanceStatus.OVERDUE ?? 0;
   const trend = statisticsQuery.data?.trend ?? [];
-  const chartPoints = useMemo(() => buildTrendPoints(trend, period, range.from, range.to), [trend, period, range.from, range.to]);
-  const engineerWorks = statisticsQuery.data?.byEngineer ?? [];
+  const chartPoints = useMemo(() => buildTrendPoints(trend, range.from, range.to), [trend, range.from, range.to]);
+  const engineerWorks = useMemo(() => [...(statisticsQuery.data?.byEngineer ?? [])].sort((a, b) => b.total - a.total || a.engineerName.localeCompare(b.engineerName, 'vi')), [statisticsQuery.data?.byEngineer]);
   const trendSummary = statisticsQuery.data?.summary;
   const canOpenReports = role === 'admin' || role === 'manager';
   const priorityRows = [
@@ -96,10 +102,10 @@ export function DashboardPage({ role }: { role: RoleName; user: ApiUser }) {
   ].filter((item) => item.value > 0);
 
   const metrics = [
-    { label: 'Công việc đang mở', value: openWork, unit: 'phiếu', href: '/service-tickets', tone: 'work' },
-    { label: 'Bảo trì quá hạn', value: overdueMaintenances, unit: 'phiếu', href: '/service-tickets', tone: 'alert' },
-    { label: 'Chờ xác minh', value: summary?.pendingReviewMachines ?? 0, unit: 'thiết bị', href: '/technical-machines', tone: 'review' },
-    { label: 'Thiết bị đã lắp', value: installedMachines, unit: 'thiết bị', href: '/technical-machines?installState=INSTALLED', tone: 'assets' },
+    { label: 'Công việc đang mở', value: openWork, unit: 'phiếu', href: '/service-tickets', tone: 'work', visual: 'activity', detail: `${openRepairs} sửa chữa · ${openMaintenances} bảo trì`, linkLabel: 'Xem phiếu' },
+    { label: 'Bảo trì quá hạn', value: overdueMaintenances, unit: 'phiếu', href: '/service-tickets', tone: 'alert', visual: 'alert', detail: overdueMaintenances ? 'Cần ưu tiên xử lý' : 'Không có phiếu quá hạn', linkLabel: 'Theo dõi lịch bảo trì' },
+    { label: 'Chờ xác minh', value: summary?.pendingReviewMachines ?? 0, unit: 'thiết bị', href: '/technical-machines', tone: 'review', visual: 'review', detail: 'Hồ sơ thiết bị cần kiểm tra', linkLabel: 'Mở danh sách' },
+    { label: 'Thiết bị đã lắp', value: installedMachines, unit: 'thiết bị', href: '/technical-machines?installState=INSTALLED', tone: 'assets', visual: 'installed', detail: `${installedPercent}% trên ${totalMachines.toLocaleString('vi-VN')} thiết bị`, linkLabel: 'Xem thiết bị' },
   ];
 
   const statusRows = [
@@ -115,25 +121,44 @@ export function DashboardPage({ role }: { role: RoleName; user: ApiUser }) {
         <header className="dashboard-heading">
           <div>
             <h1>Tổng quan</h1>
-            <p className="dashboard-subtitle">Hoạt động kỹ thuật <span aria-hidden="true">·</span> {range.caption}</p>
+            <p className="dashboard-subtitle">Vận hành kỹ thuật <span aria-hidden="true">·</span> {range.caption}</p>
           </div>
-          <div className="dashboard-heading-actions">
-            <span className="dashboard-updated">Cập nhật lúc {updatedAt}</span>
+          <span className="dashboard-live"><i aria-hidden="true" />Dữ liệu cập nhật lúc {updatedAt}</span>
+        </header>
+
+        <div className="dashboard-toolbar">
+          <div className="dashboard-period-controls">
+            <DateInput className="dashboard-date-filter" label="Từ ngày" onChange={setCustomFrom} value={customFrom} />
+            <DateInput className="dashboard-date-filter" label="Đến ngày" onChange={setCustomTo} value={customTo} />
+          </div>
+          <div className="dashboard-toolbar-actions">
+            {canOpenReports ? <Link className="dashboard-full-report" to={`/technical-statistics?from=${range.from}&to=${range.to}`}><ArrowUpRight size={15} />Báo cáo đầy đủ</Link> : null}
             <Button className="dashboard-refresh" disabled={refreshing} onClick={() => { void dashboardQuery.refetch(); void statisticsQuery.refetch(); }} type="button" variant="outline">
               {refreshing ? <Loader2 className="spin-icon" size={15} /> : <RefreshCw size={15} />}
               Làm mới
             </Button>
           </div>
-        </header>
+        </div>
+
+        {!validRange ? <p className="dashboard-range-error" role="alert">Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.</p> : null}
 
         {error ? <Notice message={error} /> : null}
 
         <section className="dashboard-metrics" aria-label="Chỉ số vận hành">
           {metrics.map((metric) => (
             <Link className={`dashboard-metric metric-${metric.tone}`} key={metric.label} to={metric.href}>
-              <span className="dashboard-metric-label">{metric.label}</span>
-              <span className="dashboard-metric-reading"><strong className="dashboard-metric-value">{loading ? '—' : metric.value.toLocaleString('vi-VN')}</strong><small>{metric.unit}</small></span>
-              <ArrowUpRight aria-hidden="true" className="dashboard-metric-arrow" size={16} />
+              <div className="dashboard-metric-top"><span className="dashboard-metric-label">{metric.label}</span><ArrowUpRight aria-hidden="true" className="dashboard-metric-arrow" size={17} /></div>
+              <div className="dashboard-metric-body">
+                <span className="dashboard-metric-reading"><strong className="dashboard-metric-value">{loading ? '—' : metric.value.toLocaleString('vi-VN')}</strong><small>{metric.unit}</small></span>
+                <span className={`dashboard-metric-visual metric-visual-${metric.visual}`} aria-hidden="true">
+                  {metric.visual === 'activity' ? <span className="dashboard-metric-bars">{[openRepairs, openMaintenances, summary?.openInstallations ?? 0, summary?.openDemoLoans ?? 0, summary?.openDeviceServiceTickets ?? 0].map((value, index, values) => <i key={index} style={{ height: `${Math.max(5, value / Math.max(1, ...values) * 48)}px` }} />)}</span>
+                    : metric.visual === 'alert' ? <span className="dashboard-metric-alert-mark">{overdueMaintenances ? '!' : '✓'}</span>
+                      : metric.visual === 'review' ? <span className="dashboard-metric-review-mark"><i /><i /><i /></span>
+                        : <span className="dashboard-metric-ring" style={{ '--meter': `${installedPercent}%` } as CSSProperties}>{installedPercent}%</span>}
+                </span>
+              </div>
+              <span className="dashboard-metric-detail">{metric.detail}</span>
+              <span className="dashboard-metric-footer">{metric.linkLabel}<ChevronRight aria-hidden="true" size={15} /></span>
             </Link>
           ))}
         </section>
@@ -142,9 +167,6 @@ export function DashboardPage({ role }: { role: RoleName; user: ApiUser }) {
           <Card className="dashboard-panel dashboard-trend-panel">
             <div className="dashboard-panel-head">
               <div><span className="dashboard-eyebrow">KHỐI LƯỢNG CÔNG VIỆC</span><h2>Hoạt động theo thời gian</h2></div>
-              <div className="dashboard-period-switch" role="group" aria-label="Khoảng thời gian biểu đồ">
-                {(Object.keys(PERIOD_LABELS) as Period[]).map((key) => <button aria-pressed={period === key} className={period === key ? 'is-selected' : ''} key={key} onClick={() => setPeriod(key)} type="button">{PERIOD_LABELS[key]}</button>)}
-              </div>
             </div>
             <div className="dashboard-chart-summary">
               <span><strong>{statisticsQuery.isLoading ? '—' : (trendSummary?.total ?? 0).toLocaleString('vi-VN')}</strong> công việc trong kỳ</span>
@@ -165,10 +187,10 @@ export function DashboardPage({ role }: { role: RoleName; user: ApiUser }) {
 
           <Card className="dashboard-panel dashboard-engineer-panel">
             <div className="dashboard-panel-head">
-              <div><span className="dashboard-eyebrow">PHÂN BỔ CÔNG VIỆC</span><h2>Theo kỹ sư</h2><p>{engineerWorks.length} kỹ sư có việc trong kỳ</p></div>
+              <div><span className="dashboard-eyebrow">PHÂN BỔ CÔNG VIỆC</span><h2>Theo kỹ sư</h2><p>{engineerWorks.length} kỹ sư trong danh sách</p></div>
               {role === 'admin' || role === 'engineer' ? <Link className="dashboard-panel-link" to="/engineer-performance">Hiệu suất <ArrowUpRight size={14} /></Link> : null}
             </div>
-            <EngineerWorkChart engineers={engineerWorks} loading={statisticsQuery.isLoading} error={statisticsQuery.isError} />
+            <EngineerWorkChart engineers={engineerWorks.map((engineer) => ({ ...engineer, photoUrl: statisticsQuery.data?.filters?.engineers?.find((item) => item.id === engineer.engineerId)?.engineerProfile?.photoUrl }))} loading={statisticsQuery.isLoading} error={statisticsQuery.isError} />
           </Card>
         </section>
 
@@ -207,6 +229,8 @@ export function DashboardPage({ role }: { role: RoleName; user: ApiUser }) {
 }
 
 function TrendChart({ points, loading, error }: { points: TrendPoint[]; loading: boolean; error: boolean }) {
+  const [selectedIndex, setSelectedIndex] = useState(Math.max(0, points.length - 1));
+  useEffect(() => setSelectedIndex(Math.max(0, points.length - 1)), [points]);
   const width = 1200;
   const height = 270;
   const margin = { top: 12, right: 16, bottom: 36, left: 48 };
@@ -216,15 +240,21 @@ function TrendChart({ points, loading, error }: { points: TrendPoint[]; loading:
   const scaleMax = Math.max(4, Math.ceil(maxValue / 4) * 4);
   const y = (value: number) => margin.top + plotHeight - value / scaleMax * plotHeight;
   const series = [
-    { key: 'installation', label: 'lắp đặt', color: '#941b2a' },
-    { key: 'repair', label: 'sửa chữa', color: '#647e8b' },
-    { key: 'maintenance', label: 'bảo trì', color: '#688a79' },
-    { key: 'demo', label: 'demo / dùng thử', color: '#ad8654' },
+    { key: 'installation', label: 'lắp đặt', color: '#8d1825' },
+    { key: 'repair', label: 'sửa chữa', color: '#626260' },
+    { key: 'maintenance', label: 'bảo trì', color: '#92918c' },
+    { key: 'demo', label: 'demo / dùng thử', color: '#c2c0ba' },
   ] as const;
   const labelIndexes = points.length <= 7 ? points.map((_, index) => index) : Array.from(new Set([0, Math.round((points.length - 1) / 4), Math.round((points.length - 1) / 2), Math.round((points.length - 1) * 3 / 4), points.length - 1]));
   const slotWidth = points.length ? plotWidth / points.length : plotWidth;
   const barWidth = Math.min(28, slotWidth * 0.68);
   const baseline = y(0);
+  const activeIndex = Math.min(selectedIndex, Math.max(0, points.length - 1));
+  const activePoint = points[activeIndex];
+  const activeTotal = activePoint
+    ? activePoint.installation + activePoint.repair + activePoint.maintenance + activePoint.demo
+    : 0;
+  const tooltipLeft = points.length > 1 ? Math.min(68, Math.max(0, activeIndex / (points.length - 1) * 100 - 12)) : 0;
 
   if (error) return <div className="dashboard-chart-message">Không tải được dữ liệu biểu đồ.</div>;
   if (loading) return <div className="dashboard-chart-message"><Loader2 className="spin-icon" size={18} /> Đang tải số liệu</div>;
@@ -232,7 +262,7 @@ function TrendChart({ points, loading, error }: { points: TrendPoint[]; loading:
 
   return (
     <div className="dashboard-chart-wrap">
-      <svg aria-label="Biểu đồ cột số công việc lắp đặt, sửa chữa, bảo trì và demo theo thời gian" className="dashboard-trend-chart" role="img" viewBox={`0 0 ${width} ${height}`}>
+      <svg aria-label="Biểu đồ cột số công việc lắp đặt, sửa chữa, bảo trì và demo theo thời gian" className="dashboard-trend-chart" role="group" viewBox={`0 0 ${width} ${height}`}>
         {[0, 1, 2, 3, 4].map((step) => {
           const value = scaleMax * step / 4;
           const cy = y(value);
@@ -240,17 +270,52 @@ function TrendChart({ points, loading, error }: { points: TrendPoint[]; loading:
         })}
         {points.map((point, index) => {
           const x = margin.left + index * slotWidth + (slotWidth - barWidth) / 2;
+          const pointTotal = point.installation + point.repair + point.maintenance + point.demo;
           let accumulated = 0;
-          return <g key={point.key}>{series.map((item) => {
+          return <g
+            aria-label={`${point.label}: ${pointTotal} công việc; lắp đặt ${point.installation}, sửa chữa ${point.repair}, bảo trì ${point.maintenance}, demo ${point.demo}`}
+            aria-pressed={activeIndex === index}
+            className={`dashboard-trend-point${activeIndex === index ? ' is-selected' : ''}`}
+            key={point.key}
+            onClick={() => setSelectedIndex(index)}
+            onFocus={() => setSelectedIndex(index)}
+            onKeyDown={(event) => {
+              let nextIndex = index;
+              if (event.key === 'ArrowLeft') nextIndex = Math.max(0, index - 1);
+              else if (event.key === 'ArrowRight') nextIndex = Math.min(points.length - 1, index + 1);
+              else if (event.key === 'Home') nextIndex = 0;
+              else if (event.key === 'End') nextIndex = points.length - 1;
+              else if (event.key === 'Enter' || event.key === ' ') nextIndex = index;
+              else return;
+              event.preventDefault();
+              setSelectedIndex(nextIndex);
+              event.currentTarget.parentElement?.querySelectorAll<SVGGElement>('.dashboard-trend-point')[nextIndex]?.focus();
+            }}
+            onPointerEnter={() => setSelectedIndex(index)}
+            role="button"
+            tabIndex={activeIndex === index ? 0 : -1}
+          >
+            <rect className="dashboard-chart-hit" x={margin.left + index * slotWidth} y={margin.top} width={slotWidth} height={plotHeight} fill="transparent" stroke="transparent" />
+            {series.map((item) => {
             const value = point[item.key] ?? 0;
             const barHeight = value ? Math.max(2, value / scaleMax * plotHeight - (accumulated ? 2 : 0)) : 0;
             const barY = baseline - (accumulated + value) / scaleMax * plotHeight;
             accumulated += value;
             return value ? <rect key={item.key} x={x} y={barY} width={barWidth} height={barHeight} rx={Math.min(4, barWidth / 2)} fill={item.color}><title>{`${point.label}: ${value} công việc ${item.label}`}</title></rect> : null;
-          })}</g>;
+            })}
+          </g>;
         })}
         {labelIndexes.map((index) => <text key={points[index].key} x={margin.left + index * slotWidth + slotWidth / 2} y={height - 8} textAnchor="middle" className="chart-axis-label">{points[index].label}</text>)}
       </svg>
+      {activePoint ? <div aria-live="polite" className="dashboard-chart-tooltip" role="status" style={{ left: `${tooltipLeft}%` }}>
+        <strong>{activePoint.label}</strong>
+        <div><span>Phiếu trong kỳ</span><b>{activeTotal.toLocaleString('vi-VN')}</b></div>
+        <div><span>Lắp đặt</span><b>{activePoint.installation}</b></div>
+        <div><span>Sửa chữa</span><b>{activePoint.repair}</b></div>
+        <div><span>Bảo trì</span><b>{activePoint.maintenance}</b></div>
+        <div><span>Demo</span><b>{activePoint.demo}</b></div>
+      </div> : null}
+      {activePoint ? <div aria-live="polite" className="dashboard-trend-detail"><span>{activePoint.label}</span><strong>{activeTotal.toLocaleString('vi-VN')} công việc</strong><span>· Lắp đặt {activePoint.installation} · Sửa chữa {activePoint.repair} · Bảo trì {activePoint.maintenance} · Demo {activePoint.demo}</span></div> : null}
     </div>
   );
 }
@@ -272,7 +337,7 @@ function EngineerWorkChart({ engineers, loading, error }: { engineers: EngineerW
       <div className="dashboard-engineer-rows">
         {engineers.map((engineer) => (
           <div className="dashboard-engineer-row" key={engineer.engineerId}>
-            <span className="dashboard-engineer-name" title={engineer.engineerName}>{engineer.engineerName}</span>
+            <span className="dashboard-engineer-name-wrap"><EngineerAvatar className="size-7 text-[9px]" name={engineer.engineerName} photoUrl={engineer.photoUrl} /><span className="dashboard-engineer-name" title={engineer.engineerName}>{engineer.engineerName}</span></span>
             <span className="dashboard-engineer-track" role="img" aria-label={`${engineer.engineerName}: ${engineer.total} công việc`}>
               <span className="dashboard-engineer-fill" style={{ width: `${engineer.total / maxTotal * 100}%` }}>
                 <i className="engineer-bar-installation" style={{ width: `${engineer.total ? engineer.installation / engineer.total * 100 : 0}%` }} />
@@ -294,33 +359,34 @@ function WorkRow({ label, value, href }: { label: string; value: number; href: s
   return <Link className="dashboard-work-row" to={href}><span>{label}</span><strong>{value.toLocaleString('vi-VN')}</strong><ChevronRight size={15} /></Link>;
 }
 
-function getRange(period: Period) {
+function getDefaultRange() {
   const today = new Date();
   const to = formatDate(today);
-  if (period === 'year') {
-    return { from: `${today.getFullYear()}-01-01`, to, caption: `01/01/${today.getFullYear()} – ${to.split('-').reverse().join('/')}` };
-  }
-  if (period === 'month') {
-    const from = formatDate(new Date(today.getFullYear(), today.getMonth(), 1));
-    return { from, to, caption: `${from.split('-').reverse().join('/')} – ${to.split('-').reverse().join('/')}` };
-  }
   const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 29);
-  const from = formatDate(start);
-  return { from, to, caption: `${from.split('-').reverse().join('/')} – ${to.split('-').reverse().join('/')}` };
+  return { from: formatDate(start), to };
+}
+
+function getCustomRange(from: string, to: string) {
+  const format = (value: string) => value ? value.split('-').reverse().join('/') : '—';
+  return { from, to, caption: `${format(from)} – ${format(to)}` };
 }
 
 function formatDate(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
-function buildTrendPoints(days: TrendDay[], period: Period, from: string, to: string): TrendPoint[] {
+function buildTrendPoints(days: TrendDay[], from: string, to: string): TrendPoint[] {
   const map = new Map<string, TrendPoint>();
+  const dayCount = Math.floor((new Date(`${to}T00:00:00`).getTime() - new Date(`${from}T00:00:00`).getTime()) / 86400000) + 1;
+  const bucket = dayCount > 90 ? 'month' : dayCount > 31 ? 'week' : 'day';
   days.forEach((day) => {
-    const key = period === 'year' ? day.date.slice(0, 7) : day.date;
     const date = new Date(`${day.date}T00:00:00`);
-    const label = period === 'year'
-      ? `T${date.getMonth() + 1}`
-      : date.toLocaleDateString('vi-VN', { day: '2-digit' });
+    const pointDate = new Date(date);
+    if (bucket === 'week') pointDate.setDate(pointDate.getDate() - ((pointDate.getDay() + 6) % 7));
+    const key = bucket === 'month' ? day.date.slice(0, 7) : bucket === 'week' ? formatDate(pointDate) : day.date;
+    const label = bucket === 'month'
+      ? `T${date.getMonth() + 1}/${String(date.getFullYear()).slice(-2)}`
+      : pointDate.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
     const point = map.get(key) ?? { key, label, installation: 0, repair: 0, maintenance: 0, demo: 0 };
     point.installation += day.installation;
     point.repair += day.repair;
@@ -330,31 +396,26 @@ function buildTrendPoints(days: TrendDay[], period: Period, from: string, to: st
   });
 
   if (!days.length) return [];
-  if (period === 'year') {
-    const year = Number(from.slice(0, 4));
-    const lastMonth = Number(to.slice(5, 7));
-    return Array.from({ length: lastMonth }, (_, index) => {
-      const date = new Date(year, index, 1);
-      const key = `${year}-${String(index + 1).padStart(2, '0')}`;
-      return map.get(key) ?? { key, label: `T${date.getMonth() + 1}`, installation: 0, repair: 0, maintenance: 0, demo: 0 };
-    });
+  if (bucket === 'month') {
+    const points: TrendPoint[] = [];
+    const cursor = new Date(`${from.slice(0, 7)}-01T00:00:00`);
+    const end = new Date(`${to.slice(0, 7)}-01T00:00:00`);
+    while (cursor <= end) {
+      const key = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}`;
+      points.push(map.get(key) ?? { key, label: `T${cursor.getMonth() + 1}/${String(cursor.getFullYear()).slice(-2)}`, installation: 0, repair: 0, maintenance: 0, demo: 0 });
+      cursor.setMonth(cursor.getMonth() + 1);
+    }
+    return points;
   }
 
   const points: TrendPoint[] = [];
   const cursor = new Date(`${from}T00:00:00`);
   const end = new Date(`${to}T00:00:00`);
+  if (bucket === 'week') cursor.setDate(cursor.getDate() - ((cursor.getDay() + 6) % 7));
   while (cursor <= end) {
     const key = formatDate(cursor);
-    const existing = map.get(key);
-    points.push(existing ?? {
-      key,
-      label: period === 'month' ? String(cursor.getDate()) : cursor.toLocaleDateString('vi-VN', { day: '2-digit' }),
-      installation: 0,
-      repair: 0,
-      maintenance: 0,
-      demo: 0,
-    });
-    cursor.setDate(cursor.getDate() + 1);
+    points.push(map.get(key) ?? { key, label: cursor.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }), installation: 0, repair: 0, maintenance: 0, demo: 0 });
+    cursor.setDate(cursor.getDate() + (bucket === 'week' ? 7 : 1));
   }
   return points;
 }

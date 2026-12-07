@@ -1,3 +1,4 @@
+import { NativeSelect } from '@/components/ui/native-select';
 import { Building2, ChevronRight, Loader2, MapPinned, RefreshCw, Search, X } from 'lucide-react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
@@ -174,7 +175,7 @@ export function AdminRegionsPage() {
               </div>
               <label className="grid min-w-[230px] gap-1.5 text-sm font-medium text-[#344054]">
                 Thêm tỉnh/thành vào chi nhánh
-                <select
+                <NativeSelect
                   className="min-h-10 rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                   disabled={assignProvinceMutation.isPending || unassignedProvinces.length === 0}
                   onChange={(event) => {
@@ -184,7 +185,7 @@ export function AdminRegionsPage() {
                 >
                   <option value="">{unassignedProvinces.length ? 'Chọn tỉnh/thành chưa phân công' : 'Đã phân công hết tỉnh/thành'}</option>
                   {unassignedProvinces.map((province) => <option key={province.id} value={province.id}>{province.name}</option>)}
-                </select>
+                </NativeSelect>
               </label>
             </div>
 
@@ -282,7 +283,7 @@ export function AdminRegionsPage() {
               {unassignedProvinces.map((province) => (
                 <div className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-[#eaecf0] px-3 py-2.5" key={province.id}>
                   <span className="truncate text-sm font-medium text-[#344054]">{province.name}</span>
-                  <select
+                  <NativeSelect
                     aria-label={`Gán ${province.name} cho chi nhánh`}
                     className="max-w-[145px] rounded-lg border border-[#d0d5dd] bg-white px-2 py-1.5 text-xs"
                     disabled={assignProvinceMutation.isPending}
@@ -291,7 +292,7 @@ export function AdminRegionsPage() {
                   >
                     <option value="">Gán chi nhánh</option>
                     {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
-                  </select>
+                  </NativeSelect>
                 </div>
               ))}
             </div>

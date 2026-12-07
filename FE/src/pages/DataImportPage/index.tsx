@@ -1,3 +1,5 @@
+import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useState } from 'react';
 import { AlertTriangle, Box, CheckCircle2, ClipboardCheck, Download, FileSpreadsheet, Loader2, Upload, Users } from 'lucide-react';
 import { apiFetch, apiFetchAllPages } from '../../api';
@@ -28,6 +30,10 @@ type ImportSummary = {
   unresolvedCheckerNames: string[];
   rowsMissingInstaller: number;
   warnings: string[];
+  customerRows?: number;
+  duplicateCustomerRows?: number;
+  existingCustomers?: number;
+  missingPhone?: number;
 };
 
 type PreviewResponse = {
@@ -48,6 +54,7 @@ type ImportResult = {
   skippedMissingParty: number;
   missingInstallDate: number;
   alreadyImported?: boolean;
+  customerResults?: Array<{ name: string; outcome: 'created' | 'reused' }>;
 };
 
 type QualityIssue = {
@@ -71,6 +78,7 @@ const numberFormatter = new Intl.NumberFormat('vi-VN');
 export function DataImportPage() {
   const queryClient = useQueryClient();
   const [file, setFile] = useState<File | null>(null);
+  const [importKind, setImportKind] = useState<'machines' | 'customers'>('machines');
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -90,6 +98,7 @@ export function DataImportPage() {
     try {
       const body = new FormData();
       body.append('file', file);
+      body.append('kind', importKind);
       const response = await apiFetch<PreviewResponse>('/data-imports/preview', { method: 'POST', body });
       setPreview(response);
     } catch (caught) {
@@ -218,19 +227,27 @@ export function DataImportPage() {
         </Card>
 
         <Card className="grid gap-4 p-5">
-          <div className="flex items-start gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start gap-3">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-primary/10 text-primary"><FileSpreadsheet size={20} /></span>
             <div>
-              <h2 className="text-base font-semibold text-[#202124]">Chọn tệp Excel</h2>
-              <p className="mt-1 text-sm leading-6 text-[#667085]">Hỗ trợ các sheet Siêu âm, Xét nghiệm và Máy khác. Hệ thống xem trước serial trùng, giữ tên kỹ sư lịch sử và lưu model theo đúng nội dung Excel, không tự tạo model trong danh mục.</p>
+              <h2 className="text-base font-semibold text-[#202124]">{importKind === 'customers' ? 'Chọn tệp khách hàng' : 'Chọn tệp Excel'}</h2>
+              <p className="mt-1 text-sm leading-6 text-[#667085]">{importKind === 'customers' ? 'Nhập danh sách hồ sơ khách hàng từ sheet Excel. Tệp cần có cột Tên khách hàng; các cột khác như điện thoại, email, mã số thuế, tỉnh thành, địa chỉ và người liên hệ là tùy chọn.' : 'Hỗ trợ các sheet Siêu âm, Xét nghiệm và Máy khác. Hệ thống xem trước serial trùng, giữ tên kỹ sư lịch sử và lưu model theo đúng nội dung Excel, không tự tạo model trong danh mục.'}</p>
             </div>
+            </div>
+            <label className="grid gap-1 text-xs font-medium text-muted-foreground">Loại dữ liệu
+              <NativeSelect className="h-10 min-w-48 rounded-md border border-input bg-background px-3 text-sm text-foreground" value={importKind} onChange={(event) => { setImportKind(event.target.value as 'machines' | 'customers'); setFile(null); setPreview(null); setResult(null); setAcknowledged(false); }}>
+                <option value="machines">Máy và đầu dò</option>
+                <option value="customers">Khách hàng</option>
+              </NativeSelect>
+            </label>
           </div>
 
           <label className="grid min-h-32 cursor-pointer place-items-center gap-2 rounded-lg border border-dashed border-border bg-muted/30 p-5 text-center transition hover:border-primary/50 hover:bg-muted/50 focus-within:ring-2 focus-within:ring-ring/30">
             <Upload className="text-primary" size={22} />
-            <span className="text-sm font-semibold text-foreground">{file?.name || 'Chọn tệp .xlsx từ máy tính'}</span>
+            <span className="text-sm font-semibold text-foreground">{file?.name || (importKind === 'customers' ? 'Chọn tệp khách hàng .xlsx' : 'Chọn tệp .xlsx từ máy tính')}</span>
             <span className="text-xs text-muted-foreground">Dung lượng tối đa 15 MB</span>
-            <input
+            <Input
               accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
               className="sr-only"
               onChange={(event) => {
@@ -263,10 +280,17 @@ export function DataImportPage() {
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              {preview.summary.customerRows !== undefined ? <>
+                <SummaryCard icon={<Users size={17} />} label="Dòng khách hàng" value={preview.summary.customerRows} />
+                <SummaryCard icon={<Users size={17} />} label="Khách hàng đã có" value={preview.summary.existingCustomers ?? 0} />
+                <SummaryCard icon={<AlertTriangle size={17} />} label="Nhóm trùng trong file" value={preview.summary.duplicateCustomerRows ?? 0} warning={(preview.summary.duplicateCustomerRows ?? 0) > 0} />
+                <SummaryCard icon={<AlertTriangle size={17} />} label="Thiếu số điện thoại" value={preview.summary.missingPhone ?? 0} warning={(preview.summary.missingPhone ?? 0) > 0} />
+              </> : <>
               <SummaryCard icon={<Users size={17} />} label="Tên khách hàng nhận diện được" value={preview.summary.distinctCustomerNames} />
               <SummaryCard icon={<Box size={17} />} label="Dòng máy" value={preview.summary.machineRows} />
               <SummaryCard icon={<Box size={17} />} label="Đầu dò" value={preview.summary.probeRows} />
               <SummaryCard icon={<AlertTriangle size={17} />} label="Nhóm serial máy trùng" value={preview.summary.duplicateMachineSerialGroups} warning={preview.summary.duplicateMachineSerialGroups > 0} />
+              </>}
             </div>
 
             {preview.summary.warnings.length ? (
@@ -279,8 +303,8 @@ export function DataImportPage() {
             )}
 
             <label className="flex items-start gap-2 rounded-md border border-border bg-muted/30 p-3 text-sm leading-5 text-foreground">
-              <input checked={acknowledged} className="mt-0.5 accent-[#8d1825]" onChange={(event) => setAcknowledged(event.target.checked)} type="checkbox" />
-              <span>Tôi đã xem cảnh báo. Serial đã tồn tại hoặc bị trùng trong file sẽ được bỏ qua; dữ liệu hiện có không bị ghi đè.</span>
+              <Input checked={acknowledged} className="mt-0.5 accent-[#8d1825]" onChange={(event) => setAcknowledged(event.target.checked)} type="checkbox" />
+              <span>Tôi đã xem cảnh báo. Bản ghi khách hàng trùng sẽ được ghép; dữ liệu hiện có không bị ghi đè.</span>
             </label>
             <div className="flex flex-wrap justify-end gap-2">
               <Button disabled={!acknowledged || busy} onClick={() => void commitImport()} type="button">
@@ -294,7 +318,7 @@ export function DataImportPage() {
         {result ? (
           <Card className="grid gap-3 border-emerald-200 bg-emerald-50/60 p-5 text-emerald-950">
             <h2 className="flex items-center gap-2 text-base font-semibold text-[#166534]"><CheckCircle2 size={19} />Đã nhập dữ liệu</h2>
-            <p className="text-sm leading-5 text-[#14532d]">Khách hàng và thiết bị đã được tạo trong dữ liệu chính. Mở danh sách tương ứng để xem hồ sơ vừa nhập.</p>
+            <p className="text-sm leading-5 text-[#14532d]">{importKind === 'customers' ? 'Danh sách khách hàng đã được xử lý.' : 'Khách hàng và thiết bị đã được tạo trong dữ liệu chính.'} Mở danh sách tương ứng để xem hồ sơ.</p>
             <div className="grid gap-2 text-sm text-[#14532d] sm:grid-cols-2 xl:grid-cols-3">
               <p>Khách hàng mới: <strong>{numberFormatter.format(result.createdCustomers)}</strong> · Đã ghép: <strong>{numberFormatter.format(result.reusedCustomers)}</strong></p>
               <p>Máy mới: <strong>{numberFormatter.format(result.createdMachines)}</strong></p>
@@ -303,6 +327,14 @@ export function DataImportPage() {
               <p>Serial máy bỏ qua: <strong>{numberFormatter.format(result.skippedDuplicateMachines)}</strong></p>
               <p>Đầu dò bỏ qua: <strong>{numberFormatter.format(result.skippedProbeSerials)}</strong></p>
             </div>
+            {result.customerResults?.length ? (
+              <div className="overflow-hidden rounded-md border border-emerald-200 bg-white">
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-b border-emerald-100 bg-emerald-50/70 px-3 py-2 text-xs font-semibold text-emerald-900"><span>Khách hàng</span><span>Kết quả</span></div>
+                <ul className="max-h-72 divide-y divide-emerald-100 overflow-y-auto">
+                  {result.customerResults.map((customer, index) => <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 text-sm" key={`${customer.name}-${index}`}><span className="break-words">{customer.name}</span><span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${customer.outcome === 'created' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'}`}>{customer.outcome === 'created' ? 'Đã tạo' : 'Đã ghép'}</span></li>)}
+                </ul>
+              </div>
+            ) : null}
             <div className="flex flex-wrap gap-2">
               <Button asChild><Link to="/customers">Mở danh sách khách hàng</Link></Button>
               <Button asChild variant="outline"><Link to="/technical-machines?installState=INSTALLED">Mở hồ sơ máy</Link></Button>

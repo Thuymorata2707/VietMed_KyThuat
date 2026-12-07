@@ -200,7 +200,7 @@ export class MaintenanceService {
           await this.notificationsService.createForAdmins({
             title: 'Phiếu bảo trì chờ phê duyệt',
             message: `Phiếu bảo trì ${maintenance.code} đã được trình phê duyệt.`,
-            href: '/service-tickets',
+            href: '/my-tasks?area=approval',
             entityType: 'Maintenance',
             entityId: maintenance.id,
             createdById: actor.id,
@@ -862,7 +862,7 @@ export class MaintenanceService {
         .createForAdmins({
           title: 'Phiếu bảo trì chờ phê duyệt',
           message: `Phiếu ${updatedMaintenance.code} đã hoàn tất.`,
-          href: '/service-tickets',
+          href: '/my-tasks?area=approval',
           entityType: 'Maintenance',
           entityId: updatedMaintenance.id,
           createdById: actor.id,

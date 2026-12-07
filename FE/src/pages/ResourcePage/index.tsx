@@ -1,3 +1,6 @@
+import { DataTable } from '@/components/DataTable';
+import { PaginationBar } from '@/components/DataListControls';
+import { Input } from '@/components/ui/input';
 import { Edit3, Search } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { ReactNode, useEffect, useMemo, useState } from 'react';
@@ -78,7 +81,7 @@ export function ResourcePage({
       <div className="flex min-w-0 items-center justify-between gap-3.5 max-sm:flex-col max-sm:items-stretch">
         <div className="flex min-h-11 max-w-[520px] flex-1 items-center gap-2.5 rounded-lg border border-[#e5e5e5] bg-white px-3 text-[#666666] transition focus-within:-translate-y-px focus-within:border-[#18181b] focus-within:shadow-[0_0_0_3px_rgba(24,24,27,0.12)] max-sm:max-w-none">
           <Search size={18} />
-          <input
+          <Input
             className="min-w-0 flex-1 border-0 text-[#1f1f1f] outline-none"
             disabled={config.searchEnabled === false}
             onChange={(event) => setQuery(event.target.value)}
@@ -95,7 +98,7 @@ export function ResourcePage({
       {error ? <Notice message={error} /> : null}
 
       <div className="overflow-x-auto rounded-lg border border-[#e5e5e5] bg-white shadow-[0_1px_2px_rgba(24,24,27,0.04)] transition hover:border-[#d7e0eb] hover:shadow-[0_12px_30px_rgba(24,24,27,0.06)]">
-        <table className="w-full min-w-[760px] border-collapse">
+        <DataTable className="w-full min-w-[760px] border-collapse">
           <thead>
             <tr>
               {config.columns.map((column) => (
@@ -150,30 +153,18 @@ export function ResourcePage({
               </tr>
             ) : null}
           </tbody>
-        </table>
+        </DataTable>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#e5e5e5] bg-white px-3 py-2 text-sm font-semibold text-[#666666]">
-        <span>Trang {meta?.page ?? page}/{totalPages}</span>
-        <div className="flex gap-2">
-          <button
-            className="secondary-button compact"
-            disabled={loading || page <= 1}
-            onClick={() => setPage((current) => Math.max(1, current - 1))}
-            type="button"
-          >
-            Trước
-          </button>
-          <button
-            className="secondary-button compact"
-            disabled={loading || page >= totalPages}
-            onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
-            type="button"
-          >
-            Sau
-          </button>
-        </div>
-      </div>
+      <PaginationBar
+        count={totalRows}
+        itemLabel="bản ghi"
+        loading={loading}
+        onPageChange={setPage}
+        page={meta?.page ?? page}
+        pageSize={meta?.limit ?? pageSize}
+        totalPages={totalPages}
+      />
     </PageFrame>
   );
 }

@@ -1,3 +1,5 @@
+import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
 import { AlertTriangle, BookOpenCheck, Boxes, ClipboardCheck, Clock3, FileText, Loader2, MessageCircle, PackageCheck, Pencil, Plus, Search, ShieldCheck, Trash2, Wrench, X } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormEvent, ReactNode, useDeferredValue, useEffect, useMemo, useState } from 'react';
@@ -426,16 +428,16 @@ export function KnowledgeBasePage({ user }: { user: ApiUser }) {
 
             <div className="grid max-h-[calc(92dvh-150px)] gap-4 overflow-y-auto p-5 md:grid-cols-2">
               <Field label="Tiêu đề">
-                <input className="form-input" onChange={(event) => setForm({ ...form, title: event.target.value })} required value={form.title} />
+                <Input className="form-input" onChange={(event) => setForm({ ...form, title: event.target.value })} required value={form.title} />
               </Field>
               <Field label="Model / dòng máy">
-                <input className="form-input" onChange={(event) => setForm({ ...form, modelHint: event.target.value })} value={form.modelHint} />
+                <Input className="form-input" onChange={(event) => setForm({ ...form, modelHint: event.target.value })} value={form.modelHint} />
               </Field>
               <Field label="Nhóm phụ trách">
-                <input className="form-input" onChange={(event) => setForm({ ...form, ownerTeam: event.target.value })} value={form.ownerTeam} />
+                <Input className="form-input" onChange={(event) => setForm({ ...form, ownerTeam: event.target.value })} value={form.ownerTeam} />
               </Field>
               <Field label="Ưu tiên hiển thị (tùy chọn)">
-                <input
+                <Input
                   className="form-input"
                   onChange={(event) => setForm({ ...form, sortOrder: event.target.value })}
                   placeholder="Để trống nếu không cần sắp xếp riêng"
@@ -444,19 +446,19 @@ export function KnowledgeBasePage({ user }: { user: ApiUser }) {
                 />
               </Field>
               <Field label="Chủ đề">
-                <select className="form-input" onChange={(event) => setForm({ ...form, category: event.target.value as KnowledgeArticleCategory })} value={form.category}>
+                <NativeSelect className="form-input" onChange={(event) => setForm({ ...form, category: event.target.value as KnowledgeArticleCategory })} value={form.category}>
                   {categoryOptions.map((category) => (
                     <option key={category} value={category}>{categoryMeta[category].label}</option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
               {canApprove ? (
                 <Field label="Trạng thái">
-                  <select className="form-input" onChange={(event) => setForm({ ...form, status: event.target.value as KnowledgeArticleStatus })} value={form.status}>
+                  <NativeSelect className="form-input" onChange={(event) => setForm({ ...form, status: event.target.value as KnowledgeArticleStatus })} value={form.status}>
                     {statusOptions.map((status) => (
                       <option key={status} value={status}>{statusLabel(status)}</option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </Field>
               ) : (
                 <div className="rounded-2xl border border-[#f4ddb5] bg-[#fff9ed] p-4 text-sm text-[#805000]">
@@ -464,25 +466,25 @@ export function KnowledgeBasePage({ user }: { user: ApiUser }) {
                 </div>
               )}
               <Field className="md:col-span-2" label="Tóm tắt">
-                <textarea className="form-input min-h-[76px]" onChange={(event) => setForm({ ...form, summary: event.target.value })} value={form.summary} />
+                <Textarea className="form-input min-h-[76px]" onChange={(event) => setForm({ ...form, summary: event.target.value })} value={form.summary} />
               </Field>
               <Field label="Tags">
-                <textarea className="form-input min-h-[110px]" onChange={(event) => setForm({ ...form, tagsText: event.target.value })} value={form.tagsText} />
+                <Textarea className="form-input min-h-[110px]" onChange={(event) => setForm({ ...form, tagsText: event.target.value })} value={form.tagsText} />
               </Field>
               <Field label="Dấu hiệu nhận biết">
-                <textarea className="form-input min-h-[110px]" onChange={(event) => setForm({ ...form, symptomsText: event.target.value })} value={form.symptomsText} />
+                <Textarea className="form-input min-h-[110px]" onChange={(event) => setForm({ ...form, symptomsText: event.target.value })} value={form.symptomsText} />
               </Field>
               <Field label="Quy trình xử lý">
-                <textarea className="form-input min-h-[170px]" onChange={(event) => setForm({ ...form, stepsText: event.target.value })} required value={form.stepsText} />
+                <Textarea className="form-input min-h-[170px]" onChange={(event) => setForm({ ...form, stepsText: event.target.value })} required value={form.stepsText} />
               </Field>
               <Field label="Checklist cần mang">
-                <textarea className="form-input min-h-[170px]" onChange={(event) => setForm({ ...form, checklistText: event.target.value })} value={form.checklistText} />
+                <Textarea className="form-input min-h-[170px]" onChange={(event) => setForm({ ...form, checklistText: event.target.value })} value={form.checklistText} />
               </Field>
               <Field className="md:col-span-2" label="Ghi chú">
-                <textarea className="form-input min-h-[90px]" onChange={(event) => setForm({ ...form, note: event.target.value })} value={form.note} />
+                <Textarea className="form-input min-h-[90px]" onChange={(event) => setForm({ ...form, note: event.target.value })} value={form.note} />
               </Field>
               <Field className="md:col-span-2" label="Nội dung dài thêm">
-                <textarea className="form-input min-h-[120px]" onChange={(event) => setForm({ ...form, content: event.target.value })} value={form.content} />
+                <Textarea className="form-input min-h-[120px]" onChange={(event) => setForm({ ...form, content: event.target.value })} value={form.content} />
               </Field>
             </div>
 

@@ -35,6 +35,7 @@ export type WeeklyReportQuick = {
 };
 
 export type WorkReviewFields = {
+  assignments?: Array<{ engineerId: string; isLead?: boolean; engineer?: { id: string; fullName?: string | null; email?: string | null } }>;
   reviewStatus?: WorkReviewStatus | null;
   reviewNote?: string | null;
   reviewedAt?: string | null;
@@ -73,6 +74,16 @@ export type TaskMachine = {
     manufacturer?: string | null;
     productCategory?: string | null;
   } | null;
+  accessories?: Array<{
+    id?: string | null;
+    componentAccessoryId?: string | null;
+    code?: string | null;
+    name?: string | null;
+    quantity?: number | null;
+    serialNumber?: string | null;
+    description?: string | null;
+    note?: string | null;
+  }>;
 };
 
 export type RepairTask = WorkReviewFields & {
@@ -226,7 +237,6 @@ export type InstallationTask = WorkReviewFields & {
   receiverPosition?: string | null;
   receiverPhone?: string | null;
   installedDeviceItems?: InstallationDeviceItem[];
-  assignments?: Array<{ engineerId: string; isLead?: boolean; engineer?: { id: string; fullName?: string | null; email?: string | null } }>;
   deviceCondition?: string | null;
   deviceConditionNote?: string | null;
   installedBy?: {

@@ -30,6 +30,11 @@ import { RequestUser } from '../common/request-user.type';
 import { normalizeCustomerName, normalizePhone } from '../common/normalize-phone';
 import { normalizeCodeSegment } from '../common/code-format';
 import { sequenceCode } from '../common/sequence-code';
+import {
+  assertSerialNumbersAvailable,
+  claimAccessorySerialNumber,
+  claimMachineSerialNumber,
+} from '../machines/serial-number-availability';
 import { PrismaService } from '../prisma/prisma.service';
 
 type Party = {
@@ -64,6 +69,8 @@ type ImportedMachine = {
 };
 
 type ParsedWorkbook = { machines: ImportedMachine[]; skippedRows: number };
+type ImportedCustomer = { name: string; phone: string; email: string; taxCode: string; province: string; address: string; contactName: string; contactPhone: string; contactEmail: string; contactPosition: string };
+type ParsedCustomers = { kind: 'customers'; customers: ImportedCustomer[] };
 
 // Map legacy province names (including common spreadsheet variants) to the
 // current province master list. Keep this explicit so ambiguous values stay unset.
@@ -357,7 +364,7 @@ export class DataImportsService {
     };
   }
 
-  async preview(file: Express.Multer.File, actor: RequestUser) {
+  async preview(file: Express.Multer.File, actor: RequestUser, kind: 'machines' | 'customers' = 'machines') {
     const hash = createHash('sha256').update(file.buffer).digest('hex');
     const workbook = new ExcelJS.Workbook();
     try {
@@ -365,6 +372,8 @@ export class DataImportsService {
     } catch {
       throw new BadRequestException('Không đọc được tệp Excel. Hãy tải lên tệp .xlsx hợp lệ.');
     }
+
+    if (kind === 'customers') return this.previewCustomers(file, workbook, hash, actor);
 
     const parsed = parseWorkbook(workbook);
     if (!parsed.machines.length) {
@@ -468,9 +477,11 @@ export class DataImportsService {
     if (!claimed.count) throw new ConflictException('Phiên nhập đã được một người khác xác nhận.');
 
     try {
-      const parsed = JSON.parse(batch.previewData) as ParsedWorkbook;
+      const parsed = JSON.parse(batch.previewData) as ParsedWorkbook | ParsedCustomers;
       const result = await this.prisma.$transaction(
-        (tx) => this.writeImportedData(tx, parsed, actor),
+        (tx) => 'kind' in parsed && parsed.kind === 'customers'
+          ? this.writeImportedCustomers(tx, parsed.customers, actor)
+          : this.writeImportedData(tx, parsed as ParsedWorkbook, actor),
         { maxWait: 15000, timeout: 120000 },
       );
       await this.prisma.dataImportBatch.update({
@@ -486,6 +497,72 @@ export class DataImportsService {
       });
       throw new BadRequestException(`Nhập dữ liệu chưa hoàn tất: ${message}`);
     }
+  }
+
+  private async previewCustomers(file: Express.Multer.File, workbook: ExcelJS.Workbook, hash: string, actor: RequestUser) {
+    const sheet = workbook.worksheets.find((item) => item.rowCount > 1);
+    if (!sheet) throw new BadRequestException('Tệp không có sheet chứa danh sách khách hàng.');
+    const header = sheet.getRow(1);
+    const headerKey = (value: unknown) => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/đ/g, 'd').replace(/[^a-z0-9]/g, '');
+    const columns = new Map<string, number>();
+    header.eachCell((cell, index) => columns.set(headerKey(cell.text || cell.value), index));
+    const findColumn = (...names: string[]) => names.map(headerKey).map((name) => columns.get(name)).find((value) => value !== undefined);
+    const fields = {
+      name: findColumn('Tên khách hàng', 'Tên đơn vị', 'Khách hàng', 'Tên'), phone: findColumn('Số điện thoại', 'Điện thoại', 'Phone'),
+      email: findColumn('Email', 'Email khách hàng'), taxCode: findColumn('Mã số thuế', 'MST', 'Tax code'),
+      province: findColumn('Tỉnh thành', 'Tỉnh/Thành phố', 'Tỉnh'), address: findColumn('Địa chỉ', 'Địa chỉ khách hàng'),
+      contactName: findColumn('Người liên hệ', 'Tên người liên hệ', 'Liên hệ'), contactPhone: findColumn('Điện thoại liên hệ', 'SĐT liên hệ'),
+      contactEmail: findColumn('Email liên hệ'), contactPosition: findColumn('Chức vụ liên hệ', 'Chức vụ'),
+    };
+    if (fields.name === undefined) throw new BadRequestException('Không tìm thấy cột Tên khách hàng (hoặc Tên đơn vị) ở dòng đầu.');
+    const cell = (row: ExcelJS.Row, index?: number) => index === undefined ? '' : String(row.getCell(index).text || row.getCell(index).value || '').trim();
+    const customers: ImportedCustomer[] = [];
+    for (let rowIndex = 2; rowIndex <= sheet.rowCount; rowIndex += 1) {
+      const row = sheet.getRow(rowIndex);
+      const name = cell(row, fields.name);
+      if (!name) continue;
+      customers.push({ name, phone: cell(row, fields.phone), email: cell(row, fields.email), taxCode: cell(row, fields.taxCode), province: cell(row, fields.province), address: cell(row, fields.address), contactName: cell(row, fields.contactName), contactPhone: cell(row, fields.contactPhone), contactEmail: cell(row, fields.contactEmail), contactPosition: cell(row, fields.contactPosition) });
+    }
+    if (!customers.length) throw new BadRequestException('Không tìm thấy dòng khách hàng có tên hợp lệ.');
+    const existing = await this.prisma.customer.findMany({ select: { name: true, phone: true } });
+    const existingKeys = new Set(existing.map((row) => `${normalizeCustomerName(row.name)}|${normalizePhone(row.phone) || ''}`));
+    const keys = customers.map((row) => `${normalizeCustomerName(row.name)}|${normalizePhone(row.phone) || ''}`);
+    const duplicateCustomerKeys = duplicateKeys(keys);
+    const summary = { sourceFileName: safeFilename(file.originalname), customerRows: customers.length, duplicateCustomerRows: duplicateCustomerKeys.size, existingCustomers: [...new Set(keys)].filter((key) => existingKeys.has(key)).length, missingPhone: customers.filter((row) => !row.phone).length, warnings: [] as string[] };
+    if (summary.duplicateCustomerRows) summary.warnings.push('Có khách hàng trùng tên và số điện thoại trong file; mỗi hồ sơ chỉ được xử lý một lần.');
+    if (summary.existingCustomers) summary.warnings.push('Khách hàng đã có cùng tên và số điện thoại sẽ được ghép, không ghi đè dữ liệu hiện tại.');
+    const batch = await this.prisma.dataImportBatch.create({ data: { sourceFileName: summary.sourceFileName, fileHash: hash, status: DataImportBatchStatus.PREVIEW, previewData: JSON.stringify({ kind: 'customers', customers }), summary: summary as unknown as Prisma.InputJsonObject, createdById: actor.id }, select: { id: true, status: true, createdAt: true } });
+    return { batchId: batch.id, status: batch.status, createdAt: batch.createdAt, summary };
+  }
+
+  private async writeImportedCustomers(tx: Prisma.TransactionClient, rows: ImportedCustomer[], actor: RequestUser) {
+    const existing = await tx.customer.findMany({ select: { id: true, name: true, phone: true, regionId: true, importReviewRegionId: true } });
+    const existingByKey = new Map(existing.map((row) => [`${normalizeCustomerName(row.name)}|${normalizePhone(row.phone) || ''}`, row]));
+    const existingKeys = new Set(existing.map((row) => `${normalizeCustomerName(row.name)}|${normalizePhone(row.phone) || ''}`));
+    const seen = new Set<string>();
+    const customerResults: Array<{ name: string; outcome: 'created' | 'reused' }> = [];
+    let createdCustomers = 0;
+    let reusedCustomers = 0;
+    for (const row of rows) {
+      const key = `${normalizeCustomerName(row.name)}|${normalizePhone(row.phone) || ''}`;
+      if (seen.has(key) || existingKeys.has(key)) {
+        const matched = existingByKey.get(key);
+        if (matched && !matched.regionId && matched.importReviewRegionId === actor.regionId && actor.regionId) {
+          await tx.customer.update({ where: { id: matched.id }, data: { regionId: actor.regionId } });
+          matched.regionId = actor.regionId;
+        }
+        reusedCustomers += 1;
+        customerResults.push({ name: row.name.trim(), outcome: 'reused' });
+        continue;
+      }
+      seen.add(key);
+      const province = row.province.trim();
+      const provinceRecord = province ? await tx.province.findFirst({ where: { name: { equals: province } }, select: { id: true, name: true } }) : null;
+      await tx.customer.create({ data: { name: row.name.trim(), customerType: inferCustomerType(row.name), status: CustomerStatus.ACTIVE, salesChannel: CustomerSalesChannel.DIRECT, phone: normalizePhone(row.phone), email: row.email || null, taxCode: row.taxCode || null, province: province || null, provinceId: provinceRecord?.id ?? null, address: row.address || null, fullAddress: [row.address, province].filter(Boolean).join(', ') || null, contactPerson: row.contactName || null, contactPhone: normalizePhone(row.contactPhone), contactEmail: row.contactEmail || null, contactPosition: row.contactPosition || null, regionId: actor.regionId, importReviewRegionId: actor.regionId } });
+      customerResults.push({ name: row.name.trim(), outcome: 'created' });
+      createdCustomers += 1;
+    }
+    return { createdCustomers, reusedCustomers, customerResults, createdMachines: 0, createdProbes: 0, createdInstallationHistory: 0, createdInventoryMovements: 0, skippedDuplicateMachines: 0, skippedProbeSerials: 0, skippedMissingParty: 0, missingInstallDate: 0 };
   }
 
   private async writeImportedData(tx: Prisma.TransactionClient, parsed: ParsedWorkbook, actor: RequestUser) {
@@ -575,6 +652,7 @@ export class DataImportsService {
           status: CustomerStatus.ACTIVE,
           salesChannel: input.role === 'dealer' ? null : dealerId ? CustomerSalesChannel.DEALER : CustomerSalesChannel.DIRECT,
           dealerId: dealerId ?? null,
+          regionId: actor.regionId,
           importReviewRegionId: actor.regionId,
           phone: normalizePhone(input.party.phone),
           contactPerson: contact?.name || null,
@@ -585,7 +663,6 @@ export class DataImportsService {
           provinceId: resolveImportedProvinceId(input.party.province, provinceIdByName),
           address: input.party.address || null,
           fullAddress: [input.party.address, input.party.province].filter(Boolean).join(', ') || null,
-          regionId: null,
           contacts: contacts.length ? { create: contacts.map((item, index) => ({ ...item, isPrimary: index === 0 })) } : undefined,
         },
         select: { id: true, name: true, phone: true, customerType: true, dealerId: true, provinceId: true },
@@ -660,11 +737,26 @@ export class DataImportsService {
       });
     }
 
+    await assertSerialNumbersAvailable(tx, [
+      ...machineRowsToCreate.map((machine) => ({
+        serialNumber: machine.serialNumber,
+        kind: 'máy' as const,
+      })),
+      ...usableMachines.flatMap((row) =>
+        row.accessories.map((accessory) => ({
+          serialNumber: accessory.serialNumber,
+          kind: 'phụ kiện' as const,
+        })),
+      ),
+    ]);
     if (machineRowsToCreate.length) await tx.machine.createMany({ data: machineRowsToCreate });
     const createdSerials = machineRowsToCreate.map((row) => String(row.serialNumber));
     const createdMachines = createdSerials.length
       ? await tx.machine.findMany({ where: { serialNumber: { in: createdSerials } }, select: { id: true, serialNumber: true, customerId: true, installedById: true } })
       : [];
+    for (const machine of createdMachines) {
+      await claimMachineSerialNumber(tx, machine.serialNumber, machine.id);
+    }
     const machineBySerial = new Map(createdMachines.map((machine) => [normalizeSerial(machine.serialNumber), machine]));
     const probeInputs: Prisma.MachineAccessoryCreateManyInput[] = [];
     const accessorySerialCounts = countKeys(parsed.machines.flatMap((row) => row.accessories.map((item) => normalizeSerial(item.serialNumber))));
@@ -686,7 +778,19 @@ export class DataImportsService {
         probeInputs.push({ machineId: machine.id, code: accessory.code, name: accessory.code, serialNumber, quantity: 1 });
       }
     }
-    if (probeInputs.length) await tx.machineAccessory.createMany({ data: probeInputs });
+    if (probeInputs.length) {
+      await tx.machineAccessory.createMany({ data: probeInputs });
+      const importedAccessories = await tx.machineAccessory.findMany({
+        where: {
+          machineId: { in: [...new Set(probeInputs.map((item) => item.machineId))] },
+          serialNumber: { in: [...new Set(probeInputs.map((item) => item.serialNumber).filter((value): value is string => Boolean(value)))] },
+        },
+        select: { id: true, serialNumber: true },
+      });
+      for (const accessory of importedAccessories) {
+        await claimAccessorySerialNumber(tx, accessory.serialNumber, accessory.id);
+      }
+    }
 
     const installations: Prisma.MachineInstallationCreateManyInput[] = [];
     const movements: Prisma.MachineInventoryMovementCreateManyInput[] = [];

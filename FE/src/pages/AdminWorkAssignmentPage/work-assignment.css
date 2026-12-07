@@ -39,7 +39,7 @@
   height: 38px;
   flex: 0 0 auto;
   place-items: center;
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   background: #f7e9ea;
   color: #8d1825;
 }
@@ -49,7 +49,7 @@
   height: 32px;
   flex: 0 0 auto;
   place-items: center;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: #f4f2ef;
   color: #383838;
   font-size: 14px;
@@ -66,11 +66,11 @@
   gap: 14px;
 }
 .dispatch-page .dispatch-workspace.is-approval { grid-template-columns: minmax(0, 1fr); }
-.dispatch-page .dispatch-queue-card { min-width: 0; border-radius: 11px; }
+.dispatch-page .dispatch-queue-card { min-width: 0; border-radius: var(--radius-lg); }
 .dispatch-page .dispatch-queue-card > div:first-child { gap: 12px; padding: 14px 16px; }
 .dispatch-page .dispatch-queue-card h2 { font-size: 16px; letter-spacing: -.01em; }
 .dispatch-page .dispatch-search-grid { gap: 8px; }
-.dispatch-page .dispatch-search-grid.is-dispatch { grid-template-columns: minmax(260px, 1fr) 180px 220px; }
+.dispatch-page .dispatch-search-grid.is-dispatch { grid-template-columns: minmax(240px, 1fr) 150px minmax(180px, 210px) minmax(120px, 150px); }
 .dispatch-page .dispatch-search-grid.is-approval { grid-template-columns: minmax(260px, 1fr) 190px; }
 .dispatch-page .dispatch-date-heading {
   min-height: 40px;
@@ -89,11 +89,11 @@
   gap: 10px 12px;
   border-color: #e9e6e2;
   border-left-width: 3px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 12px;
   box-shadow: none;
 }
-.dispatch-page .dispatch-work-row > :first-child { width: 34px; height: 34px; border-radius: 8px; }
+.dispatch-page .dispatch-work-row > :first-child { width: 34px; height: 34px; border-radius: var(--radius-md); }
 .dispatch-page .dispatch-work-row > :nth-child(2) { gap: 4px; }
 .dispatch-page .dispatch-work-row h2 { color: #292929; font-size: 14px; font-weight: 650; line-height: 1.35; }
 .dispatch-page .dispatch-work-row [class*="text-[13px]"] { font-size: 11px; }
@@ -132,7 +132,7 @@
 }
 
 @media (max-width: 1100px) {
-  .dispatch-page .dispatch-search-grid.is-dispatch { grid-template-columns: minmax(220px, 1fr) repeat(2, minmax(160px, 200px)); }
+  .dispatch-page .dispatch-search-grid.is-dispatch { grid-template-columns: minmax(220px, 1fr) repeat(2, minmax(130px, 180px)) minmax(120px, 150px); }
   .dispatch-page .dispatch-workspace { grid-template-columns: minmax(0, 1fr); }
   .dispatch-page .dispatch-load-card { position: static; }
 }

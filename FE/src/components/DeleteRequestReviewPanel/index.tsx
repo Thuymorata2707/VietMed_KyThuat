@@ -5,7 +5,7 @@ type DeleteRequestReviewPanelProps = {
   reason?: string;
 };
 
-const sidePanelClass = 'rounded-[24px] border border-[#e4e4e7] bg-white/95 p-5 shadow-[0_8px_24px_rgba(24,24,27,0.05)]';
+const sidePanelClass = 'rounded-xl border border-[#e4e4e7] bg-white/95 p-5 shadow-[0_8px_24px_rgba(24,24,27,0.05)]';
 const eyebrowClass = 'text-xs font-bold uppercase tracking-[0.16em] text-[#18181b]';
 const sectionTitleClass = 'text-lg font-bold leading-tight text-[#1f1f1f]';
 

@@ -1,3 +1,6 @@
+import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
 import { ArrowLeft, Camera, ChevronDown, ChevronUp, ImagePlus, Loader2, Plus, Save, X } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
@@ -881,11 +884,11 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
               <div className="grid gap-5 md:grid-cols-2">
                 <label className={labelClass}>
                   Mã phiếu
-                  <input className={fieldClass} disabled value={ticketPreviewCode || 'Đang sinh mã...'} />
+                  <Input className={fieldClass} disabled value={ticketPreviewCode || 'Đang sinh mã...'} />
                 </label>
                 <label className={labelClass}>
                   Loại phiếu
-                  <select
+                  <NativeSelect
                     className={fieldClass}
                     disabled={Boolean(fixedKind)}
                     onChange={(event) => {
@@ -902,7 +905,7 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
                     <option value="maintenance">Bảo trì</option>
                     <option value="installation">Lắp đặt</option>
                     <option value="demo">Demo / dùng thử</option>
-                  </select>
+                  </NativeSelect>
                 </label>
                 {role === 'admin' ? <fieldset className={`${labelClass} md:col-span-2`}>
                   <legend>Kỹ sư tham gia <span className="text-[#9a1b2e]">*</span></legend>
@@ -911,7 +914,8 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
                       const checked = form.engineerIds.includes(engineer.id);
                       return (
                         <label key={engineer.id} className="flex min-h-11 items-center gap-3 rounded-xl border border-[#e4e4e7] bg-white px-3 py-2 text-sm font-medium">
-                          <input
+                          <Input
+                            className="!h-4 !min-h-4 !w-4 !p-0 shrink-0 accent-[#8d1825]"
                             checked={checked}
                             disabled={loading}
                             onChange={() => {
@@ -922,7 +926,7 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
                             }}
                             type="checkbox"
                           />
-                          <span>{engineer.fullName || engineer.email}</span>
+                          <span className="min-w-0 flex-1 leading-5">{engineer.fullName || engineer.email}</span>
                         </label>
                       );
                     })}
@@ -949,20 +953,27 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
                     {showQuickCustomer ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
                   </button>
                   {kind === 'installation' ? (
-                    <button
-                      className="secondary-button compact"
-                      onClick={() => {
-                        if (!showPlannedInstallationMachine && form.machineId) {
-                          updateForm({ machineId: '', deviceName: '', modelName: '', machineModelId: '', serialNumber: '' });
-                        }
-                        setShowPlannedInstallationMachine(!showPlannedInstallationMachine);
-                      }}
-                      type="button"
-                    >
-                      <Plus size={16} />
-                      Khai báo máy chính
-                      {showPlannedInstallationMachine ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-                    </button>
+                    <>
+                      <button
+                        className="secondary-button compact"
+                        onClick={() => {
+                          if (!showPlannedInstallationMachine && form.machineId) {
+                            updateForm({ machineId: '', deviceName: '', modelName: '', machineModelId: '', serialNumber: '' });
+                          }
+                          setShowPlannedInstallationMachine(!showPlannedInstallationMachine);
+                        }}
+                        type="button"
+                      >
+                        <Plus size={16} />
+                        Khai báo máy chính
+                        {showPlannedInstallationMachine ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                      </button>
+                      <button className="secondary-button compact" onClick={() => setShowQuickMachine((value) => !value)} type="button">
+                        <Plus size={16} />
+                        Thêm máy vào kho
+                        {showQuickMachine ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                      </button>
+                    </>
                   ) : (
                     <button className="secondary-button compact" onClick={() => setShowQuickMachine((value) => !value)} type="button">
                       <Plus size={16} />
@@ -998,9 +1009,9 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
                 {selectedCustomer?.contacts?.length ? (
                     <label className={labelClass}>
                       Người liên hệ cho phiếu
-                      <select className={fieldClass} onChange={(event) => applyCustomerContact(event.target.value)} value={form.customerContactId}>
+                      <NativeSelect className={fieldClass} onChange={(event) => applyCustomerContact(event.target.value)} value={form.customerContactId}>
                         {selectedCustomer.contacts.map((contact) => <option key={contact.id} value={contact.id}>{contact.name}{contact.position ? ` · ${contact.position}` : ''}{contact.isPrimary ? ' (Chính)' : ''}</option>)}
-                      </select>
+                      </NativeSelect>
                     </label>
                 ) : null}
 
@@ -1099,11 +1110,11 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
                   <ModelDeviceSelect form={form} models={visibleMachineModels} updateForm={updateForm} />
                   <label className={labelClass}>
                     Tên thiết bị dự kiến
-                    <input className={fieldClass} onChange={(event) => updateForm({ deviceName: event.target.value })} placeholder="Tự điền theo model, có thể sửa" value={form.deviceName} />
+                    <Input className={fieldClass} onChange={(event) => updateForm({ deviceName: event.target.value })} placeholder="Tự điền theo model, có thể sửa" value={form.deviceName} />
                   </label>
                   <label className={labelClass}>
                     S/N (nếu đã biết)
-                    <input className={fieldClass} onChange={(event) => updateForm({ serialNumber: event.target.value })} value={form.serialNumber} />
+                    <Input className={fieldClass} onChange={(event) => updateForm({ serialNumber: event.target.value })} value={form.serialNumber} />
                   </label>
                 </div>
               ) : null}
@@ -1151,7 +1162,7 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
                       {!item.sourceMachineId ? <>
                       <label className={labelClass}>
                         Model
-                        <select className={fieldClass} onChange={(event) => {
+                        <NativeSelect className={fieldClass} onChange={(event) => {
                           const model = visibleMachineModels.find((option) => option.id === event.target.value);
                           updateInstallationDeviceItem(index, {
                             model: model?.name || model?.displayName || model?.code || '',
@@ -1162,10 +1173,10 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
                         }} value={modelIdByName(visibleMachineModels, item.model)}>
                           <option value="">Chọn model</option>
                           {visibleMachineModels.map((model) => <option key={model.id} value={model.id}>{model.code || model.displayName || model.name}</option>)}
-                        </select>
+                        </NativeSelect>
                       </label>
-                      <label className={labelClass}>Tên thiết bị<input className={fieldClass} onChange={(event) => updateInstallationDeviceItem(index, { itemName: event.target.value })} value={item.itemName} /></label>
-                      <label className={labelClass}>S/N nếu đã biết<input autoComplete="off" className={fieldClass} onChange={(event) => updateInstallationDeviceItem(index, { serialNumber: event.target.value })} value={item.serialNumber} /></label>
+                      <label className={labelClass}>Tên thiết bị<Input className={fieldClass} onChange={(event) => updateInstallationDeviceItem(index, { itemName: event.target.value })} value={item.itemName} /></label>
+                      <label className={labelClass}>S/N nếu đã biết<Input autoComplete="off" className={fieldClass} onChange={(event) => updateInstallationDeviceItem(index, { serialNumber: event.target.value })} value={item.serialNumber} /></label>
                       </> : null}
                     </div>
                   ))}
@@ -1182,7 +1193,7 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
                 />
               ) : null}
 
-              {showQuickMachine && kind !== 'installation' ? (
+              {showQuickMachine ? (
                 <QuickMachinePanel
                   creating={creatingMachine}
                   customerName={customerNameForSummary(undefined, customers, form.customerId)}
@@ -1198,6 +1209,24 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
                 />
               ) : null}
             </div>
+              {role === 'admin' && kind === 'repair' ? (
+                <div className={panelClass}>
+                  <div className="mb-4">
+                    <span className={eyebrowClass}>Thông tin sự cố</span>
+                    <h3 className={sectionTitleClass}>Mô tả lỗi cần sửa chữa</h3>
+                  </div>
+                  <label className={wideLabelClass}>
+                    Mô tả lỗi/sự cố <span className="text-[#9a1b2e]">*</span>
+                    <Textarea
+                      className={textareaClass}
+                      onChange={(event) => updateForm({ description: event.target.value })}
+                      placeholder="Mô tả hiện tượng, thời điểm phát sinh và ảnh hưởng đến hoạt động của thiết bị"
+                      required
+                      value={form.description}
+                    />
+                  </label>
+                </div>
+              ) : null}
               {role === 'engineer' ? (
                 <div className={panelClass}>
                   <div className="mb-5 grid grid-cols-[34px_minmax(0,1fr)] gap-3">
@@ -1211,7 +1240,7 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
                     {kind !== 'installation' ? (
                       <label className={wideLabelClass}>
                         Tiêu đề công việc
-                        <input className={fieldClass} onChange={(event) => updateForm({ title: event.target.value })} value={form.title} />
+                        <Input className={fieldClass} onChange={(event) => updateForm({ title: event.target.value })} value={form.title} />
                       </label>
                     ) : null}
                     {kind === 'repair' ? (
@@ -1286,7 +1315,7 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
             />
           ) : null}
 
-          <div className="rounded-[22px] border border-[#e4e4e7] bg-[#f4f4f5] p-3 shadow-[0_16px_40px_rgba(24,24,27,0.08)]">
+          <div className="rounded-xl border border-[#e4e4e7] bg-[#f4f4f5] p-3 shadow-[0_16px_40px_rgba(24,24,27,0.08)]">
             <div className="grid gap-2 sm:grid-cols-2 min-[1320px]:grid-cols-1">
               <button className="secondary-button" onClick={currentStep === 'setup' ? () => navigate(backHref) : goBackStep} type="button">
                 {currentStep === 'setup' ? 'Hủy' : 'Quay lại bước trước'}
@@ -1294,7 +1323,7 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
               {currentStep === 'records' ? (
                 <button className="primary-button" disabled={saving || loading} type="submit">
                   {saving ? <Loader2 className="spin-icon" size={17} /> : <Save size={17} />}
-      {saving ? 'Đang tạo' : role === 'admin' ? 'Tạo và phân công phiếu' : 'Trình phê duyệt'}
+      {saving ? 'Đang tạo' : role === 'admin' ? kind === 'repair' && !form.machineId ? 'Tạo phiếu, bổ sung máy sau' : 'Tạo và phân công phiếu' : 'Trình phê duyệt'}
                 </button>
               ) : (
                 <button className="primary-button" disabled={loading} onClick={goToRecordsStep} type="button">
@@ -1316,88 +1345,88 @@ function RepairRequestFields({ form, models, updateForm }: { form: TicketForm; m
     <>
       <label className={labelClass}>
         Mức ưu tiên
-        <select className={fieldClass} onChange={(event) => updateForm({ priority: event.target.value })} value={form.priority}>
+        <NativeSelect className={fieldClass} onChange={(event) => updateForm({ priority: event.target.value })} value={form.priority}>
           <option value="LOW">Thấp</option>
           <option value="NORMAL">Bình thường</option>
           <option value="HIGH">Cao</option>
           <option value="URGENT">Khẩn cấp</option>
-        </select>
+        </NativeSelect>
       </label>
       <DateInput className={labelClass} label="Ngày báo lỗi" onChange={(value) => updateForm({ reportedAt: value })} value={form.reportedAt} />
       <label className={labelClass}>
         Đơn vị sử dụng
-        <input className={fieldClass} onChange={(event) => updateForm({ usingDepartment: event.target.value })} value={form.usingDepartment} />
+        <Input className={fieldClass} onChange={(event) => updateForm({ usingDepartment: event.target.value })} value={form.usingDepartment} />
       </label>
       <label className={labelClass}>
         Người đại diện
-        <input className={fieldClass} onChange={(event) => updateForm({ representative: event.target.value })} value={form.representative} />
+        <Input className={fieldClass} onChange={(event) => updateForm({ representative: event.target.value })} value={form.representative} />
       </label>
       <label className={labelClass}>
         Chức vụ
-        <input className={fieldClass} onChange={(event) => updateForm({ representativePosition: event.target.value })} value={form.representativePosition} />
+        <Input className={fieldClass} onChange={(event) => updateForm({ representativePosition: event.target.value })} value={form.representativePosition} />
       </label>
       <label className={labelClass}>
         Số điện thoại
-        <input className={fieldClass} onChange={(event) => updateForm({ contactPhone: event.target.value })} value={form.contactPhone} />
+        <Input className={fieldClass} onChange={(event) => updateForm({ contactPhone: event.target.value })} value={form.contactPhone} />
       </label>
       <label className={labelClass}>
         Thời hạn bảo hành
-        <select className={fieldClass} onChange={(event) => updateForm({ warrantyStatus: event.target.value })} value={form.warrantyStatus}>
+        <NativeSelect className={fieldClass} onChange={(event) => updateForm({ warrantyStatus: event.target.value })} value={form.warrantyStatus}>
           <option value="IN_WARRANTY">Còn bảo hành</option>
           <option value="OUT_OF_WARRANTY">Hết bảo hành</option>
-        </select>
+        </NativeSelect>
       </label>
       <label className={labelClass}>
         Thời hạn bảo hành
-        <input className={fieldClass} onChange={(event) => updateForm({ warrantyTerm: event.target.value })} value={form.warrantyTerm} />
+        <Input className={fieldClass} onChange={(event) => updateForm({ warrantyTerm: event.target.value })} value={form.warrantyTerm} />
       </label>
       <label className={wideLabelClass}>
         Địa chỉ
-        <input className={fieldClass} onChange={(event) => updateForm({ address: event.target.value })} value={form.address} />
+        <Input className={fieldClass} onChange={(event) => updateForm({ address: event.target.value })} value={form.address} />
       </label>
       <ModelDeviceSelect form={form} models={models} updateForm={updateForm} />
       <label className={labelClass}>
         S/N
-        <input className={fieldClass} onChange={(event) => updateForm({ serialNumber: event.target.value })} value={form.serialNumber} />
+        <Input className={fieldClass} onChange={(event) => updateForm({ serialNumber: event.target.value })} value={form.serialNumber} />
       </label>
       <label className={wideLabelClass}>
         Mô tả lỗi <span className="text-[#9a1b2e]">*</span>
-        <textarea className={textareaClass} onChange={(event) => updateForm({ description: event.target.value })} required value={form.description} />
+        <Textarea className={textareaClass} onChange={(event) => updateForm({ description: event.target.value })} required value={form.description} />
       </label>
       <label className={wideLabelClass}>
         Tình trạng lúc nhận
-        <textarea className={textareaClass} onChange={(event) => updateForm({ conditionAssessment: event.target.value })} value={form.conditionAssessment} />
+        <Textarea className={textareaClass} onChange={(event) => updateForm({ conditionAssessment: event.target.value })} value={form.conditionAssessment} />
       </label>
       <div className="md:col-span-2">
         <MachineAccessoryEditor mode={accessoryMode} onChange={(receivedAccessories) => updateForm({ receivedAccessories })} value={form.receivedAccessories} />
       </div>
       <label className={wideLabelClass}>
         Nguyên nhân sơ bộ
-        <textarea className={textareaClass} onChange={(event) => updateForm({ preliminaryCause: event.target.value })} value={form.preliminaryCause} />
+        <Textarea className={textareaClass} onChange={(event) => updateForm({ preliminaryCause: event.target.value })} value={form.preliminaryCause} />
       </label>
       <label className={wideLabelClass}>
         Phương pháp sửa chữa <span className="text-[#9a1b2e]">*</span>
-        <textarea className={textareaClass} onChange={(event) => updateForm({ repairMethod: event.target.value })} value={form.repairMethod} />
+        <Textarea className={textareaClass} onChange={(event) => updateForm({ repairMethod: event.target.value })} value={form.repairMethod} />
       </label>
       <label className={wideLabelClass}>
         Hư hỏng, biện pháp khắc phục và chi phí
-        <textarea className={textareaClass} onChange={(event) => updateForm({ repairCostItems: event.target.value })} value={form.repairCostItems} />
+        <Textarea className={textareaClass} onChange={(event) => updateForm({ repairCostItems: event.target.value })} value={form.repairCostItems} />
       </label>
       <label className={labelClass}>
         Tổng chi phí sửa chữa
-        <input className={fieldClass} onChange={(event) => updateForm({ totalRepairCost: event.target.value })} value={form.totalRepairCost} />
+        <Input className={fieldClass} onChange={(event) => updateForm({ totalRepairCost: event.target.value })} value={form.totalRepairCost} />
       </label>
       <label className={labelClass}>
         Chi phí bằng chữ
-        <input className={fieldClass} onChange={(event) => updateForm({ repairCostInWords: event.target.value })} value={form.repairCostInWords} />
+        <Input className={fieldClass} onChange={(event) => updateForm({ repairCostInWords: event.target.value })} value={form.repairCostInWords} />
       </label>
       <label className={wideLabelClass}>
         Kết quả xử lý <span className="text-[#9a1b2e]">*</span>
-        <textarea className={textareaClass} onChange={(event) => updateForm({ resultNote: event.target.value })} value={form.resultNote} />
+        <Textarea className={textareaClass} onChange={(event) => updateForm({ resultNote: event.target.value })} value={form.resultNote} />
       </label>
       <label className={wideLabelClass}>
         Phản hồi khách hàng
-        <textarea className={textareaClass} onChange={(event) => updateForm({ customerFeedback: event.target.value })} value={form.customerFeedback} />
+        <Textarea className={textareaClass} onChange={(event) => updateForm({ customerFeedback: event.target.value })} value={form.customerFeedback} />
       </label>
     </>
   );
@@ -1440,51 +1469,51 @@ function MaintenanceRequestFields({ form, models, updateForm }: { form: TicketFo
     <>
       <label className={labelClass}>
         Loại bảo trì
-        <select className={fieldClass} onChange={(event) => updateForm({ maintenanceType: event.target.value })} value={form.maintenanceType}>
+        <NativeSelect className={fieldClass} onChange={(event) => updateForm({ maintenanceType: event.target.value })} value={form.maintenanceType}>
           <option value="PERIODIC">Định kỳ</option>
           <option value="WARRANTY">Bảo hành</option>
           <option value="CONTRACT">Hợp đồng</option>
           <option value="INTERNAL">Nội bộ</option>
           <option value="OTHER">Khác</option>
-        </select>
+        </NativeSelect>
       </label>
       <DateInput className={labelClass} label="Ngày bảo trì" onChange={(value) => updateForm({ scheduledDate: value })} value={form.scheduledDate} />
       <DateInput className={labelClass} label="Lịch tiếp theo" onChange={(value) => updateForm({ nextDueDate: value })} value={form.nextDueDate} />
       <label className={labelClass}>
         Đơn vị sử dụng
-        <input className={fieldClass} onChange={(event) => updateForm({ usingDepartment: event.target.value })} value={form.usingDepartment} />
+        <Input className={fieldClass} onChange={(event) => updateForm({ usingDepartment: event.target.value })} value={form.usingDepartment} />
       </label>
       <label className={labelClass}>
         Người đại diện
-        <input className={fieldClass} onChange={(event) => updateForm({ representative: event.target.value })} value={form.representative} />
+        <Input className={fieldClass} onChange={(event) => updateForm({ representative: event.target.value })} value={form.representative} />
       </label>
       <label className={labelClass}>
         Số điện thoại
-        <input className={fieldClass} onChange={(event) => updateForm({ contactPhone: event.target.value })} value={form.contactPhone} />
+        <Input className={fieldClass} onChange={(event) => updateForm({ contactPhone: event.target.value })} value={form.contactPhone} />
       </label>
       <label className={wideLabelClass}>
         Địa chỉ
-        <input className={fieldClass} onChange={(event) => updateForm({ address: event.target.value })} value={form.address} />
+        <Input className={fieldClass} onChange={(event) => updateForm({ address: event.target.value })} value={form.address} />
       </label>
       <ModelDeviceSelect form={form} models={models} updateForm={updateForm} />
       <label className={labelClass}>
         S/N
-        <input className={fieldClass} onChange={(event) => updateForm({ serialNumber: event.target.value })} value={form.serialNumber} />
+        <Input className={fieldClass} onChange={(event) => updateForm({ serialNumber: event.target.value })} value={form.serialNumber} />
       </label>
       <label className={wideLabelClass}>
         Checklist công việc <span className="text-[#9a1b2e]">*</span>
-        <textarea className={textareaClass} onChange={(event) => updateForm({ checklist: event.target.value })} value={form.checklist} />
+        <Textarea className={textareaClass} onChange={(event) => updateForm({ checklist: event.target.value })} value={form.checklist} />
       </label>
       <div className="md:col-span-2">
         <MachineAccessoryEditor mode={accessoryMode} onChange={(receivedAccessories) => updateForm({ receivedAccessories })} value={form.receivedAccessories} />
       </div>
       <label className={wideLabelClass}>
         Ghi chú bảo trì
-        <textarea className={textareaClass} onChange={(event) => updateForm({ description: event.target.value })} value={form.description} />
+        <Textarea className={textareaClass} onChange={(event) => updateForm({ description: event.target.value })} value={form.description} />
       </label>
       <label className={wideLabelClass}>
         Kết quả bảo trì <span className="text-[#9a1b2e]">*</span>
-        <textarea className={textareaClass} onChange={(event) => updateForm({ resultNote: event.target.value })} value={form.resultNote} />
+        <Textarea className={textareaClass} onChange={(event) => updateForm({ resultNote: event.target.value })} value={form.resultNote} />
       </label>
     </>
   );
@@ -1497,7 +1526,7 @@ function ModelDeviceSelect({ form, models, updateForm }: { form: TicketForm; mod
     <div className="grid gap-3 md:col-span-2">
       <label className={wideLabelClass}>
         Model
-        <select
+        <NativeSelect
           className={fieldClass}
           onChange={(event) => {
             const model = models.find((option) => option.id === event.target.value);
@@ -1516,7 +1545,7 @@ function ModelDeviceSelect({ form, models, updateForm }: { form: TicketForm; mod
               {model.code || model.displayName || model.name}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </label>
       <ModelInfoFields model={selectedModel} />
     </div>
@@ -1569,7 +1598,7 @@ function InstallationFields({
           <ModelDeviceSelect form={form} models={models} updateForm={updateForm} />
           <label className={labelClass}>
             S/N máy chính
-            <input className={fieldClass} onChange={(event) => updateForm({ serialNumber: event.target.value })} value={form.serialNumber} />
+            <Input className={fieldClass} onChange={(event) => updateForm({ serialNumber: event.target.value })} value={form.serialNumber} />
           </label>
         </>
       )}
@@ -1607,7 +1636,7 @@ function InstallationFields({
             </div>
           ) : null}
           {form.installedDeviceItems.map((item, index) => (
-            <div className="rounded-[18px] border border-[#dbe6f3] bg-[#fbfdff] p-3" key={index}>
+            <div className="rounded-xl border border-[#dbe6f3] bg-[#fbfdff] p-3" key={index}>
               <div className="mb-3 flex items-center justify-between gap-3">
                 <strong className="text-sm text-[#172033]">Thiết bị {index + 1}</strong>
                 <button className="secondary-button compact" onClick={() => removeDeviceItem(index)} type="button">
@@ -1649,7 +1678,7 @@ function InstallationFields({
                 />
                 <label className={labelClass}>
                   Model
-                  <select
+                  <NativeSelect
                     className={fieldClass}
                     onChange={(event) => {
                       const model = models.find((option) => option.id === event.target.value);
@@ -1667,24 +1696,24 @@ function InstallationFields({
                         {modelLabel(model)}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </label>
                 <label className={labelClass}>
                   Tên sản phẩm
-                  <input className={fieldClass} onChange={(event) => updateDeviceItem(index, { itemName: event.target.value })} value={item.itemName} />
+                  <Input className={fieldClass} onChange={(event) => updateDeviceItem(index, { itemName: event.target.value })} value={item.itemName} />
                 </label>
                 <label className={labelClass}>
                   S/N
-                  <input className={fieldClass} onChange={(event) => updateDeviceItem(index, { serialNumber: event.target.value })} value={item.serialNumber} />
+                  <Input className={fieldClass} onChange={(event) => updateDeviceItem(index, { serialNumber: event.target.value })} value={item.serialNumber} />
                 </label>
                 <DateInput className={labelClass} label="NSX" onChange={(value) => updateDeviceItem(index, { manufactureDate: value })} value={item.manufactureDate} />
                 <label className={labelClass}>
                   Số lượng
-                  <input className={fieldClass} min={1} onChange={(event) => updateDeviceItem(index, { quantity: Number(event.target.value) || 1 })} type="number" value={item.quantity} />
+                  <Input className={fieldClass} min={1} onChange={(event) => updateDeviceItem(index, { quantity: Number(event.target.value) || 1 })} type="number" value={item.quantity} />
                 </label>
                 <label className={labelClass}>
                   Bảo hành
-                  <input className={fieldClass} onChange={(event) => updateDeviceItem(index, { warrantyPeriod: event.target.value })} value={item.warrantyPeriod} />
+                  <Input className={fieldClass} onChange={(event) => updateDeviceItem(index, { warrantyPeriod: event.target.value })} value={item.warrantyPeriod} />
                 </label>
                 <div className="md:col-span-2 xl:col-span-3">
                   <MachineAccessoryEditor
@@ -1700,7 +1729,8 @@ function InstallationFields({
                       const checked = item.engineerIds.includes(engineer.id);
                       return (
                         <label key={engineer.id} className="flex items-center gap-2 rounded-lg border border-[#e4e4e7] bg-white px-3 py-2 text-xs font-medium">
-                          <input
+                          <Input
+                            className="!h-4 !min-h-4 !w-4 !p-0 shrink-0 accent-[#8d1825]"
                             checked={checked}
                             onChange={() => updateDeviceItem(index, {
                               engineerIds: checked ? item.engineerIds.filter((id) => id !== engineer.id) : [...item.engineerIds, engineer.id],
@@ -1722,54 +1752,54 @@ function InstallationFields({
         <h3 className="text-base font-bold text-[#172033] md:col-span-2">Thông tin bàn giao</h3>
         <label className={wideLabelClass}>
           Địa chỉ lắp đặt
-          <input className={fieldClass} onChange={(event) => updateForm({ receiverInstallAddress: event.target.value })} required value={form.receiverInstallAddress} />
+          <Input className={fieldClass} onChange={(event) => updateForm({ receiverInstallAddress: event.target.value })} required value={form.receiverInstallAddress} />
         </label>
         <label className={wideLabelClass}>
           Ghi chú địa chỉ
-          <input className={fieldClass} onChange={(event) => updateForm({ addressNote: event.target.value })} value={form.addressNote} />
+          <Input className={fieldClass} onChange={(event) => updateForm({ addressNote: event.target.value })} value={form.addressNote} />
         </label>
         <label className={labelClass}>
           Người nhận
-          <input className={fieldClass} onChange={(event) => updateForm({ receiverRepresentative: event.target.value })} required value={form.receiverRepresentative} />
+          <Input className={fieldClass} onChange={(event) => updateForm({ receiverRepresentative: event.target.value })} required value={form.receiverRepresentative} />
         </label>
         <label className={labelClass}>
           Chức vụ người nhận
-          <input className={fieldClass} onChange={(event) => updateForm({ receiverPosition: event.target.value })} value={form.receiverPosition} />
+          <Input className={fieldClass} onChange={(event) => updateForm({ receiverPosition: event.target.value })} value={form.receiverPosition} />
         </label>
         <label className={labelClass}>
           Điện thoại
-          <input className={fieldClass} onChange={(event) => updateForm({ receiverPhone: event.target.value })} required value={form.receiverPhone} />
+          <Input className={fieldClass} onChange={(event) => updateForm({ receiverPhone: event.target.value })} required value={form.receiverPhone} />
         </label>
         <label className={labelClass}>
           Người lắp đặt
-          <input className={fieldClass} onChange={(event) => updateForm({ handoverInstallerName: event.target.value })} required value={form.handoverInstallerName} />
+          <Input className={fieldClass} onChange={(event) => updateForm({ handoverInstallerName: event.target.value })} required value={form.handoverInstallerName} />
         </label>
         <label className={labelClass}>
           Chức vụ người lắp
-          <input className={fieldClass} onChange={(event) => updateForm({ handoverInstallerPosition: event.target.value })} value={form.handoverInstallerPosition} />
+          <Input className={fieldClass} onChange={(event) => updateForm({ handoverInstallerPosition: event.target.value })} value={form.handoverInstallerPosition} />
         </label>
         <label className={labelClass}>
           Phương tiện
-          <input className={fieldClass} onChange={(event) => updateForm({ handoverVehicle: event.target.value })} value={form.handoverVehicle} />
+          <Input className={fieldClass} onChange={(event) => updateForm({ handoverVehicle: event.target.value })} value={form.handoverVehicle} />
         </label>
         <DateInput className={labelClass} label="Ngày đi" onChange={(value) => updateForm({ handoverDepartureDate: value })} value={form.handoverDepartureDate} />
         <label className={labelClass}>
           Tình trạng máy
-          <select className={fieldClass} onChange={(event) => updateForm({ deviceCondition: event.target.value })} value={form.deviceCondition}>
+          <NativeSelect className={fieldClass} onChange={(event) => updateForm({ deviceCondition: event.target.value })} value={form.deviceCondition}>
             <option value="NEW_100">Mới 100%</option>
             <option value="OTHER">Khác</option>
-          </select>
+          </NativeSelect>
         </label>
         {form.deviceCondition === 'OTHER' ? (
           <label className={wideLabelClass}>
             Chi tiết tình trạng
-            <input className={fieldClass} onChange={(event) => updateForm({ deviceConditionNote: event.target.value })} value={form.deviceConditionNote} />
+            <Input className={fieldClass} onChange={(event) => updateForm({ deviceConditionNote: event.target.value })} value={form.deviceConditionNote} />
           </label>
         ) : null}
       </div>
       <label className={wideLabelClass}>
         Ghi chú lắp đặt
-        <textarea className={textareaClass} onChange={(event) => updateForm({ description: event.target.value })} value={form.description} />
+        <Textarea className={textareaClass} onChange={(event) => updateForm({ description: event.target.value })} value={form.description} />
       </label>
     </>
   );
@@ -1789,14 +1819,14 @@ function QuickCustomerPanel({
   updateForm: (patch: Partial<QuickCustomerForm>) => void;
 }) {
   return (
-    <div className="mt-4 grid min-w-0 gap-5 rounded-[20px] border border-[#dbe6f3] bg-[#fbfdff] p-4 shadow-[0_12px_30px_rgba(15,23,42,0.04)] md:grid-cols-2">
+    <div className="mt-4 grid min-w-0 gap-5 rounded-xl border border-[#dbe6f3] bg-[#fbfdff] p-4 shadow-[0_12px_30px_rgba(15,23,42,0.04)] md:grid-cols-2">
       <label className={labelClass}>
         Tên khách hàng
-        <input className={fieldClass} onChange={(event) => updateForm({ name: event.target.value })} value={form.name} />
+        <Input className={fieldClass} onChange={(event) => updateForm({ name: event.target.value })} value={form.name} />
       </label>
       <label className={labelClass}>
         Tỉnh/Thành
-        <select
+        <NativeSelect
           className={fieldClass}
           onChange={(event) => {
             const province = provinces.find((item) => item.id === event.target.value);
@@ -1811,7 +1841,7 @@ function QuickCustomerPanel({
               {[province.name, province.branch?.name || 'Chưa phân chi nhánh'].join(' · ')}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </label>
       <div className="grid min-w-0 gap-4 md:col-span-2 md:grid-cols-3">
         <VietnamAddressSelects
@@ -1824,15 +1854,15 @@ function QuickCustomerPanel({
       </div>
       <label className={`${labelClass} md:col-span-2`}>
         Ghi chú địa chỉ
-        <input className={fieldClass} onChange={(event) => updateForm({ addressNote: event.target.value })} value={form.addressNote} />
+        <Input className={fieldClass} onChange={(event) => updateForm({ addressNote: event.target.value })} value={form.addressNote} />
       </label>
       <label className={labelClass}>
         Người liên hệ
-        <input className={fieldClass} onChange={(event) => updateForm({ contactPerson: event.target.value })} value={form.contactPerson} />
+        <Input className={fieldClass} onChange={(event) => updateForm({ contactPerson: event.target.value })} value={form.contactPerson} />
       </label>
       <label className={labelClass}>
         Số điện thoại
-        <input className={fieldClass} onChange={(event) => updateForm({ phone: event.target.value })} value={form.phone} />
+        <Input className={fieldClass} onChange={(event) => updateForm({ phone: event.target.value })} value={form.phone} />
       </label>
       <div className="md:col-span-2 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#dbe6f3] bg-white px-4 py-3 text-sm font-semibold text-[#667985]">
         <span className="min-w-0 flex-1 truncate">{buildFullVietnamAddress(form) || 'Chưa có địa chỉ'}</span>
@@ -1879,7 +1909,7 @@ function QuickMachinePanel({
       </div>
       <label className={`${labelClass} md:col-span-2`}>
         Model
-        <select
+        <NativeSelect
           className={fieldClass}
           onChange={(event) => {
             const model = models.find((item) => item.id === event.target.value);
@@ -1897,18 +1927,18 @@ function QuickMachinePanel({
               {modelLabel(model)}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </label>
       {selectedModel ? (
         <>
           <ModelInfoFields className="md:col-span-2" model={selectedModel} />
           <label className={labelClass}>
             Serial Number
-            <input className={fieldClass} onChange={(event) => updateForm({ serialNumber: event.target.value })} value={form.serialNumber} />
+            <Input className={fieldClass} onChange={(event) => updateForm({ serialNumber: event.target.value })} value={form.serialNumber} />
           </label>
           <label className={labelClass}>
             Mã máy
-            <input className={fieldClass} disabled value={previewCode || 'Đang sinh mã...'} />
+            <Input className={fieldClass} disabled value={previewCode || 'Đang sinh mã...'} />
           </label>
           <div className={`${labelClass} rounded-2xl border border-[#dbe6f3] bg-white px-3 py-2.5`}>
             Khách hàng
@@ -1959,7 +1989,7 @@ function ModelGridSelect({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <label className="grid min-w-[240px] flex-1 gap-2 text-sm font-semibold text-[#333333]">
           Model
-          <input
+          <Input
             className={fieldClass}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Tìm model"
@@ -2043,26 +2073,26 @@ function CreateAttachmentsPanel({
       <div className="grid gap-3">
         <label className={labelClass}>
           Loại tài liệu
-          <select className={fieldClass} onChange={(event) => onChange({ ...draft, type: event.target.value as AttachmentType })} value={draft.type}>
+          <NativeSelect className={fieldClass} onChange={(event) => onChange({ ...draft, type: event.target.value as AttachmentType })} value={draft.type}>
             {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-          </select>
+          </NativeSelect>
         </label>
         <label className={labelClass}>
           Tên hiển thị
-          <input className={fieldClass} onChange={(event) => onChange({ ...draft, title: event.target.value })} value={draft.title} />
+          <Input className={fieldClass} onChange={(event) => onChange({ ...draft, title: event.target.value })} value={draft.title} />
         </label>
         <label className={labelClass}>
           Ghi chú
-          <textarea className={`${textareaClass} !min-h-20`} onChange={(event) => onChange({ ...draft, description: event.target.value })} value={draft.description} />
+          <Textarea className={`${textareaClass} !min-h-20`} onChange={(event) => onChange({ ...draft, description: event.target.value })} value={draft.description} />
         </label>
         <div className="flex flex-wrap gap-2">
           <label className="secondary-button compact cursor-pointer">
             <Camera size={16} /> Chụp ảnh
-            <input accept="image/*" capture="environment" className="sr-only" onChange={(event) => { appendFiles(event.currentTarget.files); event.currentTarget.value = ''; }} type="file" />
+            <Input accept="image/*" capture="environment" className="sr-only" onChange={(event) => { appendFiles(event.currentTarget.files); event.currentTarget.value = ''; }} type="file" />
           </label>
           <label className="secondary-button compact cursor-pointer">
             <ImagePlus size={16} /> Tải ảnh/tài liệu
-            <input accept="image/*,.pdf,.doc,.docx,.xls,.xlsx" className="sr-only" multiple onChange={(event) => { appendFiles(event.currentTarget.files); event.currentTarget.value = ''; }} type="file" />
+            <Input accept="image/*,.pdf,.doc,.docx,.xls,.xlsx" className="sr-only" multiple onChange={(event) => { appendFiles(event.currentTarget.files); event.currentTarget.value = ''; }} type="file" />
           </label>
         </div>
         {draft.files.length ? (

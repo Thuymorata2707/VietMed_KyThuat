@@ -1,3 +1,5 @@
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Camera, ImageOff, Loader2, Save, ShieldCheck, UserRound } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { ApiUser, apiFetch } from '../../api';
@@ -102,7 +104,7 @@ export function AccountSettingsPage({ user, onUserUpdated }: AccountSettingsPage
       <form className="grid grid-cols-[minmax(260px,300px)_minmax(0,1fr)] items-start gap-x-5 gap-y-4 max-[1120px]:grid-cols-1" onSubmit={handleSubmit}>
         <Card className="sticky top-[88px] grid gap-4 p-5 shadow-none max-[1120px]:static">
           <div className="grid grid-cols-[38px_minmax(0,1fr)] items-start gap-3">
-            <span className="flex h-[38px] w-[38px] items-center justify-center rounded-[10px] bg-[#f4f4f5] text-[#18181b]">
+            <span className="flex h-[38px] w-[38px] items-center justify-center rounded-md bg-[#f4f4f5] text-[#18181b]">
               <ShieldCheck size={18} />
             </span>
             <div>
@@ -128,7 +130,7 @@ export function AccountSettingsPage({ user, onUserUpdated }: AccountSettingsPage
           <label className="grid gap-2 text-sm font-medium text-[#333333] [&_svg]:text-[#18181b]">
             <Camera size={17} />
             URL ảnh đại diện
-            <input
+            <Input
               className="min-h-[42px] w-full rounded-lg border border-[#d6d6d6] bg-white px-3 text-[#1f1f1f] outline-none focus:border-[#18181b] focus:shadow-[0_0_0_3px_rgba(24,24,27,0.12)]"
               onChange={(event) => updateField('photoUrl', event.target.value)}
               placeholder="https://..."
@@ -141,7 +143,7 @@ export function AccountSettingsPage({ user, onUserUpdated }: AccountSettingsPage
         <Card className="col-start-2 grid gap-5 p-5 shadow-none max-[1120px]:col-auto">
           <div className="grid gap-3">
             <div className="grid grid-cols-[38px_minmax(0,1fr)] items-start gap-3 border-b border-[#eeeeee] pb-3">
-              <UserRound className="h-[38px] w-[38px] rounded-[10px] border border-[#eeeeee] bg-[#fafafa] p-[9px] text-[#18181b]" size={18} />
+              <UserRound className="h-[38px] w-[38px] rounded-md border border-[#eeeeee] bg-[#fafafa] p-[9px] text-[#18181b]" size={18} />
               <div>
                 <h2 className="text-lg font-semibold text-[#1f1f1f]">Thông tin cá nhân</h2>
               </div>
@@ -150,7 +152,7 @@ export function AccountSettingsPage({ user, onUserUpdated }: AccountSettingsPage
             <div className="grid grid-cols-2 gap-x-4 gap-y-4 max-[760px]:grid-cols-1 [&_input]:h-10 [&_input]:w-full [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-background [&_input]:px-3 [&_input]:text-sm [&_input]:text-foreground [&_input]:outline-none [&_input:focus-visible]:ring-2 [&_input:focus-visible]:ring-ring/30 [&_label]:grid [&_label]:min-w-0 [&_label]:gap-2 [&_label]:text-sm [&_label]:font-medium [&_label]:text-foreground">
               <label>
                 Họ và tên
-                <input
+                <Input
                   onChange={(event) => updateField('fullName', event.target.value)}
                   required
                   value={form.fullName}
@@ -159,7 +161,7 @@ export function AccountSettingsPage({ user, onUserUpdated }: AccountSettingsPage
 
               <label>
                 Tên đăng nhập
-                <input
+                <Input
                   onChange={(event) => updateField('username', event.target.value)}
                   placeholder="nguyenvana"
                   value={form.username}
@@ -168,7 +170,7 @@ export function AccountSettingsPage({ user, onUserUpdated }: AccountSettingsPage
 
               <label>
                 Email đăng nhập
-                <input
+                <Input
                   onChange={(event) => updateField('email', event.target.value)}
                   required
                   type="email"
@@ -178,12 +180,12 @@ export function AccountSettingsPage({ user, onUserUpdated }: AccountSettingsPage
 
               <label>
                 Số điện thoại
-                <input onChange={(event) => updateField('phone', event.target.value)} value={form.phone} />
+                <Input onChange={(event) => updateField('phone', event.target.value)} value={form.phone} />
               </label>
 
               <label>
                 Đổi mật khẩu
-                <input
+                <Input
                   autoComplete="new-password"
                   minLength={15}
                   onChange={(event) => updateField('password', event.target.value)}
@@ -198,7 +200,7 @@ export function AccountSettingsPage({ user, onUserUpdated }: AccountSettingsPage
           {canEditEngineerProfile ? (
             <div className="grid gap-4 border-t border-[#e9eef5] pt-4">
               <div className="grid grid-cols-[38px_minmax(0,1fr)] items-start gap-3 border-b border-[#eeeeee] pb-3">
-                <UserRound className="h-[38px] w-[38px] rounded-[10px] border border-[#eeeeee] bg-[#fafafa] p-[9px] text-[#18181b]" size={18} />
+                <UserRound className="h-[38px] w-[38px] rounded-md border border-[#eeeeee] bg-[#fafafa] p-[9px] text-[#18181b]" size={18} />
                 <div>
                 <h2 className="text-lg font-semibold text-[#1f1f1f]">Hồ sơ kỹ sư</h2>
                 </div>
@@ -207,22 +209,22 @@ export function AccountSettingsPage({ user, onUserUpdated }: AccountSettingsPage
             <div className="grid grid-cols-2 items-start gap-x-4 gap-y-4 max-[760px]:grid-cols-1 [&_input]:h-10 [&_input]:w-full [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-background [&_input]:px-3 [&_input]:text-sm [&_input]:text-foreground [&_input]:outline-none [&_input:focus-visible]:ring-2 [&_input:focus-visible]:ring-ring/30 [&_select]:h-10 [&_select]:w-full [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-background [&_select]:px-3 [&_select]:text-sm [&_select]:text-foreground [&_select]:outline-none [&_select:focus-visible]:ring-2 [&_select:focus-visible]:ring-ring/30 [&_textarea]:min-h-28 [&_textarea]:w-full [&_textarea]:resize-y [&_textarea]:rounded-md [&_textarea]:border [&_textarea]:border-input [&_textarea]:bg-background [&_textarea]:px-3 [&_textarea]:py-2.5 [&_textarea]:text-sm [&_textarea]:text-foreground [&_textarea]:outline-none [&_textarea:focus-visible]:ring-2 [&_textarea:focus-visible]:ring-ring/30 [&_label]:grid [&_label]:min-w-0 [&_label]:gap-2 [&_label]:text-sm [&_label]:font-medium [&_label]:text-foreground [&_fieldset]:min-w-0 [&_fieldset]:rounded-md [&_fieldset]:border-border [&_fieldset]:px-4 [&_fieldset]:py-3">
                 <label>
                   Mã nhân sự
-                  <input onChange={(event) => updateField('employeeCode', event.target.value)} value={form.employeeCode} />
+                  <Input onChange={(event) => updateField('employeeCode', event.target.value)} value={form.employeeCode} />
                 </label>
 
                 <label>
                   Chức danh
-                  <input onChange={(event) => updateField('position', event.target.value)} value={form.position} />
+                  <Input onChange={(event) => updateField('position', event.target.value)} value={form.position} />
                 </label>
 
                 <label>
                   Phòng ban
-                  <input onChange={(event) => updateField('department', event.target.value)} value={form.department} />
+                  <Input onChange={(event) => updateField('department', event.target.value)} value={form.department} />
                 </label>
 
                 <label>
                   Số chứng chỉ
-                  <input onChange={(event) => updateField('certificateNo', event.target.value)} value={form.certificateNo} />
+                  <Input onChange={(event) => updateField('certificateNo', event.target.value)} value={form.certificateNo} />
                 </label>
 
                 <fieldset className="col-span-full grid grid-cols-2 gap-x-4 gap-y-2 bg-[#fafafa] max-[760px]:grid-cols-1">
@@ -232,7 +234,7 @@ export function AccountSettingsPage({ user, onUserUpdated }: AccountSettingsPage
                     { label: 'Xét nghiệm', value: 'LAB_TESTING' as const },
                   ].map((option) => (
                     <label className="!flex min-h-8 grid-cols-[18px_1fr] !items-center !gap-2" key={option.value}>
-                      <input
+                      <Input
                         className="!h-4 !min-h-4 !w-4 !p-0 accent-[#8d1825]"
                         checked={form.expertiseGroups.includes(option.value)}
                         onChange={(event) => updateField(
@@ -254,7 +256,7 @@ export function AccountSettingsPage({ user, onUserUpdated }: AccountSettingsPage
 
                 <label className="col-span-full">
                   Chuyên môn
-                  <textarea
+                  <Textarea
                     onChange={(event) => updateField('specialties', event.target.value)}
                     placeholder="Chuyên môn"
                     value={form.specialties}
@@ -263,7 +265,7 @@ export function AccountSettingsPage({ user, onUserUpdated }: AccountSettingsPage
 
                 <label className="col-span-full">
                   Ghi chú hồ sơ
-                  <textarea onChange={(event) => updateField('profileNote', event.target.value)} value={form.profileNote} />
+                  <Textarea onChange={(event) => updateField('profileNote', event.target.value)} value={form.profileNote} />
                 </label>
               </div>
             </div>

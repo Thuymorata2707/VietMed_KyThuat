@@ -1,3 +1,6 @@
+import { NativeSelect } from '@/components/ui/native-select';
+import { SearchField } from '@/components/DataListControls';
+import { Textarea } from '@/components/ui/textarea';
 import { Edit3, Headphones, Loader2, Plus, RefreshCw, Save, Search, Trash2, X } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
@@ -367,49 +370,49 @@ export function ApplicationSupportPage({ currentRole, user }: ApplicationSupport
           <div className="grid min-w-0 gap-5 md:grid-cols-2 lg:grid-cols-4">
             <label className={labelClass}>
               Ngày hỗ trợ
-              <input className={inputClass} onChange={(event) => updateForm({ supportedAt: event.target.value })} type="date" value={form.supportedAt} />
+              <Input className={inputClass} onChange={(event) => updateForm({ supportedAt: event.target.value })} type="date" value={form.supportedAt} />
             </label>
             <label className={labelClass}>
               Kênh
-              <select className={inputClass} onChange={(event) => updateForm({ channel: event.target.value as SupportChannel })} value={form.channel}>
+              <NativeSelect className={inputClass} onChange={(event) => updateForm({ channel: event.target.value as SupportChannel })} value={form.channel}>
                 {Object.entries(channelLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
+              </NativeSelect>
             </label>
             <label className={labelClass}>
               Loại việc
-              <select className={inputClass} onChange={(event) => updateForm({ workType: event.target.value as SupportWorkType })} value={form.workType}>
+              <NativeSelect className={inputClass} onChange={(event) => updateForm({ workType: event.target.value as SupportWorkType })} value={form.workType}>
                 {Object.entries(workTypeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
+              </NativeSelect>
             </label>
             <label className={labelClass}>
               Nhóm vấn đề
-              <select className={inputClass} onChange={(event) => updateForm({ issueCategory: event.target.value as SupportIssueCategory })} value={form.issueCategory}>
+              <NativeSelect className={inputClass} onChange={(event) => updateForm({ issueCategory: event.target.value as SupportIssueCategory })} value={form.issueCategory}>
                 {Object.entries(issueLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
+              </NativeSelect>
             </label>
             <label className={labelClass}>
               Trạng thái
-              <select className={inputClass} onChange={(event) => updateForm({ status: event.target.value as SupportStatus })} value={form.status}>
+              <NativeSelect className={inputClass} onChange={(event) => updateForm({ status: event.target.value as SupportStatus })} value={form.status}>
                 {Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
+              </NativeSelect>
             </label>
           </div>
 
           <div className="mt-5 grid min-w-0 gap-5 md:grid-cols-[minmax(0,1fr)_minmax(140px,200px)]">
             <label className={labelClass}>
               Lỗi/yêu cầu
-              <input className={inputClass} onChange={(event) => updateForm({ title: event.target.value })} placeholder="VD: Không gửi được kết quả qua LIS" value={form.title} />
+              <Input className={inputClass} onChange={(event) => updateForm({ title: event.target.value })} placeholder="VD: Không gửi được kết quả qua LIS" value={form.title} />
             </label>
             <label className={labelClass}>
               Thời lượng phút
-              <input className={inputClass} min={0} onChange={(event) => updateForm({ durationMinutes: event.target.value })} type="number" value={form.durationMinutes} />
+              <Input className={inputClass} min={0} onChange={(event) => updateForm({ durationMinutes: event.target.value })} type="number" value={form.durationMinutes} />
             </label>
           </div>
 
           <div className="mt-5 grid min-w-0 gap-5">
             <label className={labelClass}>
               Mô tả lỗi
-              <textarea className={`${inputClass} min-h-28 py-2.5`} onChange={(event) => updateForm({ issueDescription: event.target.value })} value={form.issueDescription} />
+              <Textarea className={`${inputClass} min-h-28 py-2.5`} onChange={(event) => updateForm({ issueDescription: event.target.value })} value={form.issueDescription} />
             </label>
           </div>
         </div>
@@ -426,7 +429,7 @@ export function ApplicationSupportPage({ currentRole, user }: ApplicationSupport
           <div className="grid min-w-0 gap-5 md:grid-cols-3">
             <label className={labelClass}>
               Khách hàng có sẵn
-              <select className={inputClass} onChange={(event) => {
+              <NativeSelect className={inputClass} onChange={(event) => {
                 const customer = options.customers.find((item) => item.id === event.target.value);
                 updateForm({
                   customerId: event.target.value,
@@ -437,17 +440,17 @@ export function ApplicationSupportPage({ currentRole, user }: ApplicationSupport
               }} value={form.customerId}>
                 <option value="">Không chọn</option>
                 {options.customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}
-              </select>
+              </NativeSelect>
             </label>
             <label className={labelClass}>
               Tên khách hàng/bệnh viện
-              <input className={inputClass} onChange={(event) => updateForm({ customerName: event.target.value })} value={form.customerName} />
+              <Input className={inputClass} onChange={(event) => updateForm({ customerName: event.target.value })} value={form.customerName} />
             </label>
             <label className={labelClass}>
               Người gọi / số điện thoại
               <div className="grid min-w-0 gap-2 sm:grid-cols-2">
-                <input className={inputClass} onChange={(event) => updateForm({ contactName: event.target.value })} placeholder="Người gọi" value={form.contactName} />
-                <input className={inputClass} onChange={(event) => updateForm({ contactPhone: event.target.value })} placeholder="Số ĐT" value={form.contactPhone} />
+                <Input className={inputClass} onChange={(event) => updateForm({ contactName: event.target.value })} placeholder="Người gọi" value={form.contactName} />
+                <Input className={inputClass} onChange={(event) => updateForm({ contactPhone: event.target.value })} placeholder="Số ĐT" value={form.contactPhone} />
               </div>
             </label>
           </div>
@@ -455,7 +458,7 @@ export function ApplicationSupportPage({ currentRole, user }: ApplicationSupport
           <div className="mt-5 grid min-w-0 gap-5 md:grid-cols-2">
             <label className={labelClass}>
               Máy
-              <select className={inputClass} onChange={(event) => {
+              <NativeSelect className={inputClass} onChange={(event) => {
                 const machine = options.machines.find((item) => item.id === event.target.value);
                 updateForm({
                   machineId: event.target.value,
@@ -464,18 +467,18 @@ export function ApplicationSupportPage({ currentRole, user }: ApplicationSupport
               }} value={form.machineId}>
                 <option value="">Không chọn</option>
                 {options.machines.map((machine) => <option key={machine.id} value={machine.id}>{machineLabel(machine)}</option>)}
-              </select>
+              </NativeSelect>
             </label>
             <label className={labelClass}>
               Model
-              <select className={inputClass} onChange={(event) => updateForm({ machineModelId: event.target.value })} value={form.machineModelId}>
+              <NativeSelect className={inputClass} onChange={(event) => updateForm({ machineModelId: event.target.value })} value={form.machineModelId}>
                 <option value="">Không chọn</option>
                 {options.models.map((model) => <option key={model.id} value={model.id}>{model.displayName || model.name || model.code}</option>)}
-              </select>
+              </NativeSelect>
             </label>
             <label className={`${labelClass} md:col-span-2`}>
               App/module
-              <input className={inputClass} onChange={(event) => updateForm({ appModule: event.target.value })} placeholder="VD: DICOM, Worklist, QC, LIS..." value={form.appModule} />
+              <Input className={inputClass} onChange={(event) => updateForm({ appModule: event.target.value })} placeholder="VD: DICOM, Worklist, QC, LIS..." value={form.appModule} />
             </label>
           </div>
         </div>
@@ -497,31 +500,31 @@ export function ApplicationSupportPage({ currentRole, user }: ApplicationSupport
               </div>
               <label className={labelClass}>
                 Hóa chất/kit
-                <input className={inputClass} onChange={(event) => updateForm({ reagentName: event.target.value })} value={form.reagentName} />
+                <Input className={inputClass} onChange={(event) => updateForm({ reagentName: event.target.value })} value={form.reagentName} />
               </label>
               <label className={labelClass}>
                 Lot
-                <input className={inputClass} onChange={(event) => updateForm({ reagentLot: event.target.value })} value={form.reagentLot} />
+                <Input className={inputClass} onChange={(event) => updateForm({ reagentLot: event.target.value })} value={form.reagentLot} />
               </label>
               <label className={labelClass}>
                 Hạn dùng
-                <input className={inputClass} onChange={(event) => updateForm({ reagentExpiry: event.target.value })} type="date" value={form.reagentExpiry} />
+                <Input className={inputClass} onChange={(event) => updateForm({ reagentExpiry: event.target.value })} type="date" value={form.reagentExpiry} />
               </label>
               <label className={labelClass}>
                 Assay/test
-                <input className={inputClass} onChange={(event) => updateForm({ assayName: event.target.value })} value={form.assayName} />
+                <Input className={inputClass} onChange={(event) => updateForm({ assayName: event.target.value })} value={form.assayName} />
               </label>
               <label className={`${labelClass} md:col-span-2`}>
                 Kết quả QC
-                <input className={inputClass} onChange={(event) => updateForm({ qcResult: event.target.value })} value={form.qcResult} />
+                <Input className={inputClass} onChange={(event) => updateForm({ qcResult: event.target.value })} value={form.qcResult} />
               </label>
               <label className={`${labelClass} md:col-span-2`}>
                 Kết quả calibration
-                <input className={inputClass} onChange={(event) => updateForm({ calibrationResult: event.target.value })} value={form.calibrationResult} />
+                <Input className={inputClass} onChange={(event) => updateForm({ calibrationResult: event.target.value })} value={form.calibrationResult} />
               </label>
               <label className={`${labelClass} md:col-span-2 lg:col-span-4`}>
                 Trạng thái LIS/HIS
-                <input className={inputClass} onChange={(event) => updateForm({ lisHisStatus: event.target.value })} value={form.lisHisStatus} />
+                <Input className={inputClass} onChange={(event) => updateForm({ lisHisStatus: event.target.value })} value={form.lisHisStatus} />
               </label>
             </div>
           ) : null}
@@ -529,27 +532,27 @@ export function ApplicationSupportPage({ currentRole, user }: ApplicationSupport
           <div className="grid min-w-0 gap-5 md:grid-cols-2">
             <label className={labelClass}>
               Cách khắc phục
-              <textarea className={`${inputClass} min-h-28 py-2.5`} onChange={(event) => updateForm({ resolution: event.target.value })} value={form.resolution} />
+              <Textarea className={`${inputClass} min-h-28 py-2.5`} onChange={(event) => updateForm({ resolution: event.target.value })} value={form.resolution} />
             </label>
             <label className={labelClass}>
               Tồn đọng
-              <textarea className={`${inputClass} min-h-28 py-2.5`} onChange={(event) => updateForm({ pending: event.target.value })} value={form.pending} />
+              <Textarea className={`${inputClass} min-h-28 py-2.5`} onChange={(event) => updateForm({ pending: event.target.value })} value={form.pending} />
             </label>
             <label className={`${labelClass} md:col-span-2`}>
               Việc tiếp theo
-              <textarea className={`${inputClass} min-h-20 py-2.5`} onChange={(event) => updateForm({ nextAction: event.target.value })} value={form.nextAction} />
+              <Textarea className={`${inputClass} min-h-20 py-2.5`} onChange={(event) => updateForm({ nextAction: event.target.value })} value={form.nextAction} />
             </label>
           </div>
 
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#eeeeee] pt-4">
             <div className="flex flex-wrap gap-3 text-sm font-semibold text-[#333333]">
               <label className="inline-flex items-center gap-2">
-                <input checked={form.followUpNeeded} onChange={(event) => updateForm({ followUpNeeded: event.target.checked })} type="checkbox" />
+                <Input checked={form.followUpNeeded} onChange={(event) => updateForm({ followUpNeeded: event.target.checked })} type="checkbox" />
                 Cần follow-up
               </label>
-              {form.followUpNeeded ? <input className={inputClass} onChange={(event) => updateForm({ followUpDate: event.target.value })} type="date" value={form.followUpDate} /> : null}
+              {form.followUpNeeded ? <Input className={inputClass} onChange={(event) => updateForm({ followUpDate: event.target.value })} type="date" value={form.followUpDate} /> : null}
               <label className="inline-flex items-center gap-2">
-                <input checked={form.knowledgeCandidate} onChange={(event) => updateForm({ knowledgeCandidate: event.target.checked })} type="checkbox" />
+                <Input checked={form.knowledgeCandidate} onChange={(event) => updateForm({ knowledgeCandidate: event.target.checked })} type="checkbox" />
                 Nên đưa vào tri thức
               </label>
             </div>
@@ -564,22 +567,19 @@ export function ApplicationSupportPage({ currentRole, user }: ApplicationSupport
 
       <Card className="overflow-hidden">
         <div className="grid gap-3 border-b border-border bg-muted/30 p-4 lg:grid-cols-[minmax(260px,1fr)_180px_190px_220px_auto]">
-          <label className="flex h-10 min-w-0 items-center gap-2 rounded-md border border-input bg-background px-3 text-muted-foreground">
-            <Search size={16} />
-            <Input className="h-auto min-w-0 flex-1 border-0 bg-transparent p-0 shadow-none focus-visible:ring-0" onChange={(event) => setSearch(event.target.value)} placeholder="Tìm khách hàng, số ĐT, lỗi, cách xử lý" value={search} />
-          </label>
-          <select className={inputClass} onChange={(event) => setWorkType(event.target.value as SupportWorkType | '')} value={workType}>
+          <SearchField ariaLabel="Tìm hồ sơ hỗ trợ" className="min-h-10" onChange={setSearch} onClear={() => setSearch('')} placeholder="Tìm khách hàng, số ĐT, lỗi, cách xử lý" value={search} />
+          <NativeSelect className={inputClass} onChange={(event) => setWorkType(event.target.value as SupportWorkType | '')} value={workType}>
             <option value="">Tất cả loại việc</option>
             {Object.entries(workTypeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-          <select className={inputClass} onChange={(event) => setStatus(event.target.value as SupportStatus | '')} value={status}>
+          </NativeSelect>
+          <NativeSelect className={inputClass} onChange={(event) => setStatus(event.target.value as SupportStatus | '')} value={status}>
             <option value="">Tất cả trạng thái</option>
             {Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-          <select className={inputClass} onChange={(event) => setIssueCategory(event.target.value as SupportIssueCategory | '')} value={issueCategory}>
+          </NativeSelect>
+          <NativeSelect className={inputClass} onChange={(event) => setIssueCategory(event.target.value as SupportIssueCategory | '')} value={issueCategory}>
             <option value="">Tất cả nhóm lỗi</option>
             {Object.entries(issueLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
+          </NativeSelect>
           <Button variant="outline" disabled={loading} onClick={() => void casesQuery.refetch()} type="button">
             {loading ? <Loader2 className="spin-icon" size={16} /> : <RefreshCw size={16} />}
             Làm mới

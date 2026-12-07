@@ -1,3 +1,5 @@
+import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
 import { ModelInfoFields } from '../ModelInfoFields';
 import { machineDisplayName, machineModelOptionLabel, machineProductName } from '../../utils/machineDisplayName';
 
@@ -46,6 +48,7 @@ type WorkMachineModelFieldsProps = {
     serialNumber?: string;
   }) => void;
   serialNumber: string;
+  serialRequired?: boolean;
 };
 
 export function WorkMachineModelFields({
@@ -60,6 +63,7 @@ export function WorkMachineModelFields({
   modelName,
   onChange,
   serialNumber,
+  serialRequired = false,
 }: WorkMachineModelFieldsProps) {
   const selectedModelId = machineModelId || modelIdByName(machineModels, modelName);
   const selectedModel = machineModels.find((model) => model.id === selectedModelId);
@@ -69,7 +73,7 @@ export function WorkMachineModelFields({
     <>
       <label className={`${labelClassName} md:col-span-2`}>
         Chọn máy đã lắp đặt
-        <select
+        <NativeSelect
           className={fieldClassName}
           onChange={(event) => {
             const machine = installedMachines.find((item) => item.id === event.target.value);
@@ -97,11 +101,11 @@ export function WorkMachineModelFields({
               {[machine.machineCode, machine.serialNumber ? `S/N ${machine.serialNumber}` : '', machine.modelName || machine.name].filter(Boolean).join(' - ')}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </label>
       <label className={labelClassName}>
         {lockedByMachine ? 'Model máy' : 'Model / tên thiết bị'}
-        <select
+        <NativeSelect
           className={fieldClassName}
           disabled={lockedByMachine}
           onChange={(event) => {
@@ -120,11 +124,11 @@ export function WorkMachineModelFields({
               {machineModelLabel(model)}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </label>
       <label className={labelClassName}>
         S/N máy
-        <input className={fieldClassName} onChange={(event) => onChange({ serialNumber: event.target.value })} value={serialNumber} />
+        <Input className={fieldClassName} onChange={(event) => onChange({ serialNumber: event.target.value })} required={serialRequired} value={serialNumber} />
       </label>
       <ModelInfoFields className="md:col-span-2" model={selectedModel} />
     </>

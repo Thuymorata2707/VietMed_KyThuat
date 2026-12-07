@@ -12,17 +12,19 @@ import {
   taskKindLabel,
   taskLocation,
   taskModelText,
+  reviewStatusLabel,
+  reviewStatusTone,
   taskSerialText,
   taskTitle,
   taskUpdateHref,
 } from '../utils';
 
 type EngineerTaskRowProps = {
-  onOpen: (task: EngineerTask) => void;
   task: EngineerTask;
+  onOpen: (task: EngineerTask) => void;
 };
 
-export function EngineerTaskRow({ onOpen, task }: EngineerTaskRowProps) {
+export function EngineerTaskRow({ task, onOpen }: EngineerTaskRowProps) {
   const actionHref = taskUpdateHref(task);
   const attention = taskAttention(task);
   const machine = task.machine?.machineCode || task.machine?.serialNumber || taskSerialText(task) || 'Chưa có mã máy';
@@ -51,15 +53,15 @@ export function EngineerTaskRow({ onOpen, task }: EngineerTaskRowProps) {
       <div className="engineer-task-row__body">
         <div className="engineer-task-row__facts">
           <span className="strong">{customer}</span>
-          <span>{model}</span>
-          <span>{machine}</span>
+          <span>{model} <span aria-hidden="true">·</span> Mã máy/S/N: {machine}</span>
         </div>
         {location ? <span className="engineer-task-row__location">{location}</span> : null}
       </div>
 
       <div className="engineer-task-row__status">
         <span className={`task-badge ${statusTone(task.status)}`}>{task.kind === 'installation' ? installationProgressLabel(task) : statusLabel(task.status)}</span>
-        <span className={`engineer-next-step ${attention.tone}`}>{attention.label}</span>
+        {task.reviewStatus && task.reviewStatus !== 'NOT_REQUIRED' ? <span className={`task-badge ${reviewStatusTone(task.reviewStatus)}`}>{reviewStatusLabel(task.reviewStatus)}</span> : null}
+        {!['COMPLETED', 'CANCELLED', 'INSTALLED'].includes(task.status) ? <span className={`engineer-next-step ${attention.tone}`}>{attention.label}</span> : null}
       </div>
 
       <div className="engineer-task-row__action">

@@ -1,3 +1,5 @@
+import { DataTable } from '@/components/DataTable';
+import { NativeSelect } from '@/components/ui/native-select';
 import { Download, FileText, Loader2, RefreshCw } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
@@ -163,10 +165,10 @@ export function EngineerPerformancePage({ currentRole, user }: EngineerPerforman
         {isAdmin ? (
           <label className="grid gap-1.5 text-sm font-semibold text-[#333333]">
             Kỹ sư
-            <select className={fieldClass} onChange={(event) => setEngineerId(event.target.value)} value={engineerId}>
+            <NativeSelect className={fieldClass} onChange={(event) => setEngineerId(event.target.value)} value={engineerId}>
               <option value="">Chọn kỹ sư</option>
               {engineers.map((engineer) => <option key={engineer.id} value={engineer.id}>{engineer.fullName || engineer.email}</option>)}
-            </select>
+            </NativeSelect>
           </label>
         ) : (
           <div className="grid content-end gap-1.5 text-sm">
@@ -201,7 +203,7 @@ export function EngineerPerformancePage({ currentRole, user }: EngineerPerforman
           <h2 className="font-semibold text-[#1f1f1f]">Khách hàng đang phụ trách</h2>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] border-collapse text-left text-sm">
+          <DataTable className="w-full min-w-[760px] border-collapse text-left text-sm">
             <thead className="bg-[#fafafa] text-xs font-semibold text-[#666666]"><tr>{['Mã khách', 'Khách hàng', 'Địa chỉ', 'Liên hệ', 'Số máy'].map((label) => <th className="border-b border-[#eeeeee] px-4 py-3" key={label}>{label}</th>)}</tr></thead>
             <tbody>
               {assignedCustomers.map((customer) => (
@@ -215,7 +217,7 @@ export function EngineerPerformancePage({ currentRole, user }: EngineerPerforman
               ))}
               {!loading && !assignedCustomers.length ? <tr><td className="px-4 py-8 text-center text-[#666666]" colSpan={5}>Kỹ sư chưa được phân công khách hàng.</td></tr> : null}
             </tbody>
-          </table>
+          </DataTable>
         </div>
         <div className="flex items-center justify-between border-t border-[#eeeeee] px-4 py-3 text-sm text-[#666666]">
           <span>{totalAssignedCustomers} khách hàng · Trang {customerPage}/{totalCustomerPages}</span>
@@ -232,7 +234,7 @@ export function EngineerPerformancePage({ currentRole, user }: EngineerPerforman
           <Link className="secondary-button compact" to={buildTechnicalReportHref(from, to, isAdmin ? engineerId : user.id, isAdmin)}><FileText size={15} />Phân tích kỹ thuật</Link>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[900px] border-collapse text-left text-sm">
+          <DataTable className="w-full min-w-[900px] border-collapse text-left text-sm">
             <thead className="bg-[#fafafa] text-xs font-semibold text-[#666666]"><tr>{['Ngày hoàn tất', 'Loại việc', 'Mã phiếu', 'Khách hàng', 'Máy/model', 'Kết quả'].map((label) => <th className="border-b border-[#eeeeee] px-4 py-3" key={label}>{label}</th>)}</tr></thead>
             <tbody>
               {activities.map((activity) => (
@@ -247,7 +249,7 @@ export function EngineerPerformancePage({ currentRole, user }: EngineerPerforman
               ))}
               {!loading && !activities.length ? <tr><td className="px-4 py-8 text-center text-[#666666]" colSpan={6}>Không có công việc hoàn tất trong kỳ này.</td></tr> : null}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       </section>
     </PageFrame>

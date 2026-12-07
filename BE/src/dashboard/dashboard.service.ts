@@ -75,6 +75,7 @@ type TechnicalTask = {
   completedAt?: Date | null;
   engineerId?: string | null;
   engineerName?: string | null;
+  engineerIds?: string[];
   customerId?: string | null;
   machineId?: string | null;
   productIndustryId?: string | null;
@@ -234,6 +235,7 @@ export class DashboardService {
                 completedAt: true,
                 engineer: { select: this.userSummarySelect() },
                 engineerId: true,
+                assignments: { select: { engineerId: true } },
                 customerId: true,
                 customer: { select: this.customerSummarySelect() },
                 machineId: true,
@@ -268,6 +270,7 @@ export class DashboardService {
                 completedAt: true,
                 engineer: { select: this.userSummarySelect() },
                 engineerId: true,
+                assignments: { select: { engineerId: true } },
                 customerId: true,
                 customer: { select: this.customerSummarySelect() },
                 machineId: true,
@@ -301,6 +304,7 @@ export class DashboardService {
                 installedAt: true,
                 installedBy: { select: this.userSummarySelect() },
                 installedById: true,
+                assignments: { select: { engineerId: true } },
                 customerId: true,
                 customer: { select: this.customerSummarySelect() },
                 machineId: true,
@@ -357,6 +361,7 @@ export class DashboardService {
                 returnedAt: true,
                 engineerId: true,
                 engineer: { select: this.userSummarySelect() },
+                assignments: { select: { engineerId: true } },
                 customerId: true,
                 customer: { select: { id: true } },
                 machineId: true,
@@ -405,6 +410,7 @@ export class DashboardService {
             engineerProfile: {
               select: {
                 expertiseGroup: true,
+                photoUrl: true,
               },
             },
           },
@@ -437,6 +443,7 @@ export class DashboardService {
         completedAt: item.completedAt,
         engineerId: item.engineerId,
         engineerName: item.engineer?.fullName || item.engineer?.email || null,
+        engineerIds: [item.engineerId, ...item.assignments.map((assignment) => assignment.engineerId)].filter((id): id is string => Boolean(id)),
         customerId: item.customerId || item.machine?.customerId || null,
         machineId: item.machineId,
         productIndustryId:
@@ -455,6 +462,7 @@ export class DashboardService {
         completedAt: item.completedAt,
         engineerId: item.engineerId,
         engineerName: item.engineer?.fullName || item.engineer?.email || null,
+        engineerIds: [item.engineerId, ...item.assignments.map((assignment) => assignment.engineerId)].filter((id): id is string => Boolean(id)),
         customerId: item.customerId || item.machine?.customerId || null,
         machineId: item.machineId,
         productIndustryId:
@@ -479,6 +487,7 @@ export class DashboardService {
           engineerId: item.installedById,
           engineerName:
             item.installedBy?.fullName || item.installedBy?.email || null,
+          engineerIds: [item.installedById, ...item.assignments.map((assignment) => assignment.engineerId)].filter((id): id is string => Boolean(id)),
           customerId: item.customerId,
           machineId: item.machineId,
           productIndustryId: productIndustry?.id || null,
@@ -494,6 +503,7 @@ export class DashboardService {
         completedAt: item.returnedAt,
         engineerId: item.engineerId,
         engineerName: item.engineer?.fullName || item.engineer?.email || null,
+        engineerIds: [item.engineerId, ...item.assignments.map((assignment) => assignment.engineerId)].filter((id): id is string => Boolean(id)),
         customerId: item.customerId || item.machine?.customerId || null,
         machineId: item.machineId,
         productIndustryId: item.machine?.businessLine?.productIndustry?.id || null,
@@ -556,7 +566,10 @@ export class DashboardService {
         completionRate,
       },
       typeCounts,
-      byEngineer: this.buildEngineerStatistics(tasks),
+      byEngineer: this.buildEngineerStatistics(tasks, engineers).map((engineer) => ({
+        ...engineer,
+        photoUrl: engineers.find((item) => item.id === engineer.engineerId)?.engineerProfile?.photoUrl ?? null,
+      })),
       byIndustry: this.buildIndustryStatistics(tasks),
       trend: this.buildDailyTrend(tasks, period.start, period.end),
     };
@@ -572,9 +585,11 @@ export class DashboardService {
     const businessLineId = query.businessLineId?.trim();
     const productIndustryId = query.productIndustryId?.trim();
     const installState = query.installState?.trim();
+    const inventoryStatus = query.inventoryStatus?.trim();
     const attention = query.attention?.trim();
     const accessScope = machineAccessWhere(user);
     const baseFilters: Prisma.MachineWhereInput[] = [];
+    const inventoryStatusFilters: Prisma.MachineWhereInput[] = [];
 
     if (search) {
       baseFilters.push({
@@ -629,7 +644,16 @@ export class DashboardService {
       });
     }
 
-    if (installState === 'INSTALLED') {
+    if (
+      inventoryStatus &&
+      Object.values(MachineInventoryStatus).includes(
+        inventoryStatus as MachineInventoryStatus,
+      )
+    ) {
+      inventoryStatusFilters.push({
+        inventoryStatus: inventoryStatus as MachineInventoryStatus,
+      });
+    } else if (installState === 'INSTALLED') {
       baseFilters.push({
         OR: [
           { inventoryStatus: 'INSTALLED' },
@@ -684,8 +708,14 @@ export class DashboardService {
       });
     }
 
+    const qaSampleFilter: Prisma.MachineWhereInput[] = [
+      { NOT: { serialNumber: { startsWith: 'QA-CHART-' } } },
+    ];
+    const machineScopeWhere: Prisma.MachineWhereInput = {
+      AND: [accessScope, ...qaSampleFilter],
+    };
     const filterWhere: Prisma.MachineWhereInput = {
-      AND: [accessScope, ...baseFilters],
+      AND: [machineScopeWhere, ...baseFilters, ...inventoryStatusFilters],
     };
     const selectedBusinessLineWhere: Prisma.MachineWhereInput =
       businessLineId === '__unassigned__'
@@ -696,10 +726,13 @@ export class DashboardService {
     const where: Prisma.MachineWhereInput = {
       AND: [filterWhere, selectedBusinessLineWhere],
     };
+    const inventorySummaryWhere: Prisma.MachineWhereInput = {
+      AND: [machineScopeWhere, ...baseFilters, selectedBusinessLineWhere],
+    };
 
     const [total, filteredTotal, businessLineCounts, inventoryStatusCounts, machines] =
       await Promise.all([
-        this.prisma.machine.count({ where: accessScope }),
+        this.prisma.machine.count({ where: machineScopeWhere }),
         this.prisma.machine.count({ where }),
         this.prisma.machine.groupBy({
           by: ['businessLineId'],
@@ -710,7 +743,7 @@ export class DashboardService {
         }),
         this.prisma.machine.groupBy({
           by: ['inventoryStatus'],
-          where,
+          where: inventorySummaryWhere,
           _count: { _all: true },
         }),
         this.prisma.machine.findMany({
@@ -1713,7 +1746,10 @@ export class DashboardService {
     return date;
   }
 
-  private buildEngineerStatistics(tasks: TechnicalTask[]) {
+  private buildEngineerStatistics(
+    tasks: TechnicalTask[],
+    engineers: Array<{ id: string; fullName: string; email: string; engineerProfile?: { photoUrl?: string | null } | null }>,
+  ) {
     const map = new Map<
       string,
       {
@@ -1734,10 +1770,12 @@ export class DashboardService {
     >();
 
     tasks.forEach((task) => {
-      const engineerId = task.engineerId || '__unassigned__';
+      const assignedEngineerIds = [...new Set(task.engineerIds?.length ? task.engineerIds : task.engineerId ? [task.engineerId] : [])];
+      const engineerIds = assignedEngineerIds.length ? assignedEngineerIds : ['__unassigned__'];
+      engineerIds.forEach((engineerId) => {
       const current = map.get(engineerId) ?? {
         engineerId,
-        engineerName: task.engineerName || 'Chưa phân kỹ sư',
+        engineerName: engineers.find((engineer) => engineer.id === engineerId)?.fullName || (engineerId === task.engineerId ? task.engineerName : null) || 'Chưa phân kỹ sư',
         total: 0,
         repair: 0,
         maintenance: 0,
@@ -1760,6 +1798,27 @@ export class DashboardService {
       if (task.customerId) current.customers.add(task.customerId);
       if (task.machineId) current.machines.add(task.machineId);
       map.set(engineerId, current);
+      });
+    });
+
+    engineers.forEach((engineer) => {
+      if (!map.has(engineer.id)) {
+        map.set(engineer.id, {
+          engineerId: engineer.id,
+          engineerName: engineer.fullName || engineer.email,
+          total: 0,
+          repair: 0,
+          maintenance: 0,
+          installation: 0,
+          demo: 0,
+          completed: 0,
+          open: 0,
+          waitingReview: 0,
+          overdue: 0,
+          customers: new Set<string>(),
+          machines: new Set<string>(),
+        });
+      }
     });
 
     return Array.from(map.values())

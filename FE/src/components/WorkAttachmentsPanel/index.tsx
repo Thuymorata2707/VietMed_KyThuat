@@ -1,3 +1,6 @@
+import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
 import { Download, Eye, Loader2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { AttachmentType, TaskAttachment } from '../../pages/EngineerTasksPage/types';
@@ -31,7 +34,7 @@ type WorkAttachmentsPanelProps = {
   uploading: boolean;
 };
 
-const sidePanelClass = 'rounded-[24px] border border-[#e4e4e7] bg-[#ffffff] p-5 shadow-[0_8px_24px_rgba(24,24,27,0.04)]';
+const sidePanelClass = 'rounded-xl border border-[#e4e4e7] bg-[#ffffff] p-5 shadow-[0_8px_24px_rgba(24,24,27,0.04)]';
 const eyebrowClass = 'text-xs font-bold uppercase tracking-[0.16em] text-[#18181b]';
 const sectionTitleClass = 'mt-1 text-lg font-bold leading-tight text-[#1f1f1f]';
 
@@ -164,25 +167,25 @@ export function WorkAttachmentsPanel({
       <div className="mt-4 grid min-w-0 gap-3 border-t border-[#eeeeee] pt-4">
         <label className={labelClassName}>
           Loại tài liệu
-          <select className={fieldClassName} onChange={(event) => onTypeChange(event.target.value as AttachmentType)} value={attachmentType}>
+          <NativeSelect className={fieldClassName} onChange={(event) => onTypeChange(event.target.value as AttachmentType)} value={attachmentType}>
             {options.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <label className={labelClassName}>
           Tên hiển thị
-          <input className={fieldClassName} onChange={(event) => onTitleChange(event.target.value)} placeholder={titlePlaceholder} value={attachmentTitle} />
+          <Input className={fieldClassName} onChange={(event) => onTitleChange(event.target.value)} placeholder={titlePlaceholder} value={attachmentTitle} />
         </label>
         <label className={labelClassName}>
           Ghi chú
-          <textarea className={`${descriptionClassName} min-h-24`} onChange={(event) => onDescriptionChange(event.target.value)} value={attachmentDescription} />
+          <Textarea className={`${descriptionClassName} min-h-24`} onChange={(event) => onDescriptionChange(event.target.value)} value={attachmentDescription} />
         </label>
         <label className={labelClassName}>
           File
-          <input
+          <Input
             accept="image/jpeg,image/png,image/webp,application/pdf"
             className="w-full min-w-0 rounded-2xl border border-dashed border-[#ded8d8] bg-[#ffffff] px-4 py-3 text-sm font-semibold text-[#333333]"
             multiple

@@ -62,7 +62,7 @@ export function WorkReportsPage({ currentRole, initialTab = 'calendar', user }: 
                 return (
                   <Button
                     aria-pressed={active}
-                    className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-[11px] px-3 text-sm font-bold transition ${
+                    className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-3 text-sm font-bold transition ${
                       active
                         ? 'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90'
                         : 'text-muted-foreground shadow-none hover:bg-background hover:text-foreground'

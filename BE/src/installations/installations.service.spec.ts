@@ -92,6 +92,7 @@ describe('InstallationsService.review', () => {
       reviewerId: actor.id,
     };
     const tx = {
+      serialNumberClaim: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
       machineInstallation: { update: jest.fn().mockResolvedValue(reviewed) },
       machine: {
         update: jest.fn(),

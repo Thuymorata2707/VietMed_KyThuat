@@ -160,6 +160,12 @@ export type CustomerMachine = {
   serialNumber?: string | null;
   name?: string | null;
   modelName?: string | null;
+  machineModel?: {
+    id?: string;
+    code?: string | null;
+    name?: string | null;
+    displayName?: string | null;
+  } | null;
   manufacturer?: string | null;
   productCategory?: string | null;
   status?: string | null;

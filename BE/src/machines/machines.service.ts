@@ -32,6 +32,13 @@ import {
   UpdateMachineDto,
 } from './dto/update-machine.dto';
 import { validateMachineState } from './machine-state.rules';
+import {
+  assertSerialNumbersAvailable,
+  claimAccessorySerialNumber,
+  claimMachineSerialNumber,
+  releaseAccessorySerialNumber,
+  releaseMachineSerialNumber,
+} from './serial-number-availability';
 
 @Injectable()
 export class MachinesService {
@@ -68,6 +75,13 @@ export class MachinesService {
       this.includeModelAccessoryTemplates(input.accessories ?? [], machineModel),
       machineModel?.id ?? null,
     );
+    await assertSerialNumbersAvailable(this.prisma, [
+      { serialNumber: input.serialNumber, kind: 'máy' },
+      ...accessoryInputs.map((accessory) => ({
+        serialNumber: accessory.serialNumber,
+        kind: 'phụ kiện' as const,
+      })),
+    ]);
 
     const status = input.status ?? MachineStatus.ACTIVE;
     const inventoryStatus =
@@ -119,6 +133,7 @@ export class MachinesService {
           },
           include: this.defaultInclude(),
         });
+        await claimMachineSerialNumber(tx, created.serialNumber, created.id);
 
         if (accessoryInputs.length) {
           await tx.machineAccessory.createMany({
@@ -127,6 +142,13 @@ export class MachinesService {
               machineId: created.id,
             })),
           });
+          const createdAccessories = await tx.machineAccessory.findMany({
+            where: { machineId: created.id, serialNumber: { not: null } },
+            select: { id: true, serialNumber: true },
+          });
+          for (const accessory of createdAccessories) {
+            await claimAccessorySerialNumber(tx, accessory.serialNumber, accessory.id);
+          }
         }
         await this.refreshMachineAccessoriesSnapshot(tx, created.id);
 
@@ -514,6 +536,7 @@ export class MachinesService {
         },
         include: this.machineAccessoriesInclude(),
       });
+      await claimAccessorySerialNumber(tx, created.serialNumber, created.id);
       await this.refreshMachineAccessoriesSnapshot(tx, machineId);
 
       await this.auditLogsService.create(
@@ -603,6 +626,10 @@ export class MachinesService {
         },
         include: this.machineAccessoriesInclude(),
       });
+      if (current.serialNumber !== updated.serialNumber) {
+        await releaseAccessorySerialNumber(tx, current.serialNumber, current.id);
+        await claimAccessorySerialNumber(tx, updated.serialNumber, updated.id);
+      }
       await this.refreshMachineAccessoriesSnapshot(tx, machineId);
 
       await this.auditLogsService.create(
@@ -644,6 +671,7 @@ export class MachinesService {
 
     await this.prisma.$transaction(async (tx) => {
       await tx.machineAccessory.delete({ where: { id: accessoryId } });
+      await releaseAccessorySerialNumber(tx, accessory.serialNumber, accessory.id);
       await this.refreshMachineAccessoriesSnapshot(tx, machineId);
 
       await this.auditLogsService.create(
@@ -834,6 +862,10 @@ export class MachinesService {
         },
         include: this.defaultInclude(),
       });
+      if (currentMachine.serialNumber !== updated.serialNumber) {
+        await releaseMachineSerialNumber(tx, currentMachine.serialNumber, id);
+        await claimMachineSerialNumber(tx, updated.serialNumber, id);
+      }
 
       if (accessoriesToSync !== undefined) {
         await this.syncMachineAccessories(
@@ -970,6 +1002,7 @@ export class MachinesService {
       await tx.machine.delete({
         where: { id },
       });
+      await releaseMachineSerialNumber(tx, machine.serialNumber, machine.id);
 
       await this.auditLogsService.create(
         {
@@ -1034,15 +1067,23 @@ export class MachinesService {
     serialNumber: string,
     currentMachineId?: string,
   ) {
-    const machine = await this.prisma.machine.findUnique({
-      where: {
+    const currentMachine = currentMachineId
+      ? await this.prisma.machine.findUnique({
+          where: { id: currentMachineId },
+          select: { serialNumber: true },
+        })
+      : null;
+    await assertSerialNumbersAvailable(this.prisma, [
+      {
         serialNumber: this.normalizeSerialNumber(serialNumber),
+        kind: 'máy',
+        allowedMachineId: currentMachineId,
+        ignoreLinkedReservations: Boolean(
+          currentMachineId &&
+            currentMachine?.serialNumber === this.normalizeSerialNumber(serialNumber),
+        ),
       },
-    });
-
-    if (machine && machine.id !== currentMachineId) {
-      throw new ConflictException('Serial number already exists');
-    }
+    ]);
   }
 
   private async ensureMachineCodeIsAvailable(
@@ -1173,10 +1214,6 @@ export class MachinesService {
         accessory.serialNumber,
       );
 
-      if (serialNumber) {
-        await this.ensureAccessorySerialNumberIsAvailable(serialNumber);
-      }
-
       const name = accessory.name?.trim() || componentAccessory?.name;
 
       if (!name) {
@@ -1256,6 +1293,11 @@ export class MachinesService {
     machineId: string,
     machineModelId: string | null,
     accessories: UpdateMachineAccessoryItemDto[],
+    options: {
+      installationId?: string;
+      installationCode?: string;
+      ignoreAccessoryClaims?: boolean;
+    } = {},
   ) {
     if (machineModelId) {
       const machineModel = await tx.machineModel.findUnique({
@@ -1275,12 +1317,34 @@ export class MachinesService {
       accessories = this.includeModelAccessoryTemplates(accessories, machineModel);
     }
 
+    const machine = await tx.machine.findUnique({
+      where: { id: machineId },
+      select: { serialNumber: true },
+    });
     const currentAccessories = await tx.machineAccessory.findMany({
       where: { machineId },
     });
     const currentById = new Map(
       currentAccessories.map((accessory) => [accessory.id, accessory]),
     );
+    await assertSerialNumbersAvailable(tx, [
+      {
+        serialNumber: machine?.serialNumber,
+        kind: 'máy',
+        allowedMachineId: machineId,
+        ignoreLinkedReservations: Boolean(machine?.serialNumber),
+      },
+      ...accessories.map((accessory) => ({
+        serialNumber: accessory.serialNumber,
+        kind: 'phụ kiện' as const,
+        accessoryId: 'id' in accessory ? accessory.id : undefined,
+        parentMachineId: machineId,
+        ignoreLinkedReservations: Boolean(
+          'id' in accessory &&
+            currentById.get(accessory.id)?.serialNumber === accessory.serialNumber,
+        ),
+      })),
+    ], options);
     const nextIds = new Set(
       accessories
         .map((accessory) => ('id' in accessory ? accessory.id : undefined))
@@ -1292,6 +1356,9 @@ export class MachinesService {
     );
 
     if (accessoriesToDelete.length) {
+      for (const accessory of accessoriesToDelete) {
+        await releaseAccessorySerialNumber(tx, accessory.serialNumber, accessory.id);
+      }
       await tx.machineAccessory.deleteMany({
         where: {
           machineId,
@@ -1311,12 +1378,19 @@ export class MachinesService {
           machineModelId,
         );
 
-        await tx.machineAccessory.create({
+        const createdAccessory = await tx.machineAccessory.create({
           data: {
             ...preparedAccessory,
             machineId,
           },
         });
+        await claimAccessorySerialNumber(
+          tx,
+          createdAccessory.serialNumber,
+          createdAccessory.id,
+          options.installationId,
+          { ignoreAccessoryClaims: options.ignoreAccessoryClaims },
+        );
         continue;
       }
 
@@ -1339,13 +1413,6 @@ export class MachinesService {
         accessory.serialNumber === undefined
           ? undefined
           : this.normalizeOptionalSerialNumber(accessory.serialNumber);
-
-      if (nextSerialNumber) {
-        await this.ensureAccessorySerialNumberIsAvailable(
-          nextSerialNumber,
-          accessoryId,
-        );
-      }
 
       const nextName =
         accessory.name?.trim() ||
@@ -1385,6 +1452,16 @@ export class MachinesService {
               : accessory.note?.trim() || null,
         },
       });
+      if (nextSerialNumber !== undefined && current.serialNumber !== nextSerialNumber) {
+        await releaseAccessorySerialNumber(tx, current.serialNumber, current.id);
+        await claimAccessorySerialNumber(
+          tx,
+          nextSerialNumber,
+          current.id,
+          options.installationId,
+          { ignoreAccessoryClaims: options.ignoreAccessoryClaims },
+        );
+      }
     }
   }
 
@@ -1586,13 +1663,23 @@ export class MachinesService {
     serialNumber: string,
     currentAccessoryId?: string,
   ) {
-    const accessory = await this.prisma.machineAccessory.findUnique({
-      where: { serialNumber },
-    });
-
-    if (accessory && accessory.id !== currentAccessoryId) {
-      throw new ConflictException('Accessory serial number already exists');
-    }
+    const currentAccessory = currentAccessoryId
+      ? await this.prisma.machineAccessory.findUnique({
+          where: { id: currentAccessoryId },
+          select: { machineId: true, serialNumber: true },
+        })
+      : null;
+    await assertSerialNumbersAvailable(this.prisma, [
+      {
+        serialNumber,
+        kind: 'phụ kiện',
+        accessoryId: currentAccessoryId,
+        parentMachineId: currentAccessory?.machineId,
+        ignoreLinkedReservations: Boolean(
+          currentAccessoryId && currentAccessory?.serialNumber === serialNumber,
+        ),
+      },
+    ]);
   }
 
   private normalizeSerialNumber(serialNumber: string): string {

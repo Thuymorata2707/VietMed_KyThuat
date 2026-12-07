@@ -250,6 +250,7 @@ function toVietnameseApiError(message: string, statusCode: number) {
   if (normalized.includes('limit must not be greater than')) return 'Số mục tải lên không được vượt quá giới hạn backend cho phép.';
   if (normalized.includes('unauthorized') || statusCode === 401) return 'Phiên đăng nhập đã hết hạn hoặc không hợp lệ.';
   if (normalized.includes('forbidden') || statusCode === 403) return 'Tài khoản không có quyền thực hiện thao tác này.';
+  if (statusCode === 409 && (normalized.includes('s/n') || normalized.includes('serial number'))) return message;
   if (statusCode === 409) return 'Dữ liệu bị trùng, vui lòng kiểm tra lại mã hoặc email.';
   if (statusCode >= 500) return 'Hệ thống đang gặp sự cố máy chủ. Vui lòng thử lại sau.';
 

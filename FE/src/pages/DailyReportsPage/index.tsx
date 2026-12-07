@@ -1,3 +1,5 @@
+import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
 import { CalendarDays, ChevronLeft, ChevronRight, ClipboardCheck, Loader2, Save, Send, Sparkles } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
@@ -9,6 +11,7 @@ import { PageFrame } from '../../components/PageFrame';
 import { queryKeys } from '../../lib/queryKeys';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
+import { EngineerAvatar } from '../../components/EngineerAvatar';
 
 type DailyReportsPageProps = {
   currentRole: RoleName;
@@ -135,6 +138,7 @@ export function DailyReportsPage({ currentRole, user }: DailyReportsPageProps) {
   const report = reportQuery.data?.report ?? null;
   const suggested = reportQuery.data?.suggested ?? null;
   const reportStatus = report?.status ?? 'DRAFT';
+  const selectedEngineer = engineers.find((engineer) => engineer.id === selectedEngineerId);
   const canEdit = !isAdmin && (reportStatus === 'DRAFT' || reportStatus === 'NEEDS_REVISION');
   const hasReportContent = Boolean(summary.trim() || pending.trim() || proposal.trim());
   const canSubmit = canEdit && !reportQuery.isFetching && hasReportContent;
@@ -237,7 +241,7 @@ export function DailyReportsPage({ currentRole, user }: DailyReportsPageProps) {
           <div>
             <span className="text-xs font-medium text-muted-foreground">Ngày báo cáo</span>
             <h2 className="mt-1 text-xl font-semibold text-foreground">{formatDate(reportDate)}</h2>
-            <span className="mt-1 inline-flex w-fit items-center rounded-md bg-muted px-2 py-1 text-xs font-semibold text-muted-foreground">{isAdmin ? selectedEngineerName(engineers, selectedEngineerId) : user.fullName || user.email}</span>
+            <span className="mt-2 inline-flex max-w-full items-center gap-2 rounded-full border border-[#eee5e1] bg-[#fffaf8] py-1 pl-1 pr-3 text-xs font-semibold text-[#52525b]"><EngineerAvatar className="size-7 text-[9px]" name={isAdmin ? selectedEngineer?.fullName || selectedEngineer?.email || 'Kỹ sư' : user.fullName || user.email} photoUrl={isAdmin ? selectedEngineer?.engineerProfile?.photoUrl : user.engineerProfile?.photoUrl} /><span className="truncate">{isAdmin ? selectedEngineerName(engineers, selectedEngineerId) : user.fullName || user.email}</span></span>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => setReportDate(toDateInput(addDays(new Date(`${reportDate}T00:00:00`), -1)))} type="button">
@@ -259,11 +263,11 @@ export function DailyReportsPage({ currentRole, user }: DailyReportsPageProps) {
           {isAdmin ? (
             <label className="grid min-w-[280px] gap-1.5 text-sm font-medium text-[#333333]">
               Kỹ sư
-              <select className="min-h-10 rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/30" onChange={(event) => setSelectedEngineerId(event.target.value)} value={selectedEngineerId}>
+              <NativeSelect className="min-h-10 rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/30" onChange={(event) => setSelectedEngineerId(event.target.value)} value={selectedEngineerId}>
                 {engineers.map((engineer) => (
                   <option key={engineer.id} value={engineer.id}>{engineer.fullName || engineer.email}</option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
           ) : null}
 
@@ -317,15 +321,15 @@ export function DailyReportsPage({ currentRole, user }: DailyReportsPageProps) {
       <section className="grid gap-4 rounded-xl border border-[#e8e3df] bg-white p-4 shadow-none sm:p-5 md:grid-cols-2">
         <label className="grid gap-2 text-sm font-medium text-[#333333] md:col-span-2">
           Công việc kỹ thuật đã thực hiện
-          <textarea className="min-h-36 rounded-md border border-[#ded9d5] bg-white px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus-visible:border-[#bb5964] focus-visible:ring-2 focus-visible:ring-[#991b2b]/15 disabled:bg-[#f7f5f3]" disabled={!canEdit} onChange={(event) => setSummary(event.target.value)} value={summary} />
+          <Textarea className="min-h-36 rounded-md border border-[#ded9d5] bg-white px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus-visible:border-[#bb5964] focus-visible:ring-2 focus-visible:ring-[#991b2b]/15 disabled:bg-[#f7f5f3]" disabled={!canEdit} onChange={(event) => setSummary(event.target.value)} value={summary} />
         </label>
         <label className="grid gap-2 text-sm font-medium text-[#333333]">
           Tồn đọng, rủi ro, lịch hẹn lại
-          <textarea className="min-h-28 rounded-md border border-[#ded9d5] bg-white px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus-visible:border-[#bb5964] focus-visible:ring-2 focus-visible:ring-[#991b2b]/15 disabled:bg-[#f7f5f3]" disabled={!canEdit} onChange={(event) => setPending(event.target.value)} value={pending} />
+          <Textarea className="min-h-28 rounded-md border border-[#ded9d5] bg-white px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus-visible:border-[#bb5964] focus-visible:ring-2 focus-visible:ring-[#991b2b]/15 disabled:bg-[#f7f5f3]" disabled={!canEdit} onChange={(event) => setPending(event.target.value)} value={pending} />
         </label>
         <label className="grid gap-2 text-sm font-medium text-[#333333]">
           Vật tư, đề xuất hỗ trợ, bài học kinh nghiệm
-          <textarea className="min-h-28 rounded-md border border-[#ded9d5] bg-white px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus-visible:border-[#bb5964] focus-visible:ring-2 focus-visible:ring-[#991b2b]/15 disabled:bg-[#f7f5f3]" disabled={!canEdit} onChange={(event) => setProposal(event.target.value)} value={proposal} />
+          <Textarea className="min-h-28 rounded-md border border-[#ded9d5] bg-white px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus-visible:border-[#bb5964] focus-visible:ring-2 focus-visible:ring-[#991b2b]/15 disabled:bg-[#f7f5f3]" disabled={!canEdit} onChange={(event) => setProposal(event.target.value)} value={proposal} />
         </label>
       </section>
     </PageFrame>

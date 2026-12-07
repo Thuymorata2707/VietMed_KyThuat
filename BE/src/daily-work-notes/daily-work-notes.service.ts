@@ -418,6 +418,11 @@ export class DailyWorkNotesService {
           fullName: true,
           role: true,
           region: true,
+          engineerProfile: {
+            select: {
+              photoUrl: true,
+            },
+          },
         },
       },
       reviewer: {

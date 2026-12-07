@@ -1,4 +1,8 @@
-import { ArrowLeft, ImageOff, Loader2, PackagePlus, Pencil, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react';
+import { DataTable } from '@/components/DataTable';
+import { PaginationBar, SearchField } from '@/components/DataListControls';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
+import { ArrowLeft, ImageOff, LayoutGrid, List, Loader2, PackagePlus, Pencil, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
@@ -14,6 +18,7 @@ import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import { queryKeys } from '../../lib/queryKeys';
+import './portal.css';
 
 type ExpertiseGroup = 'IMAGING' | 'LAB_TESTING' | 'PHYSIOTHERAPY' | 'ICU';
 
@@ -117,7 +122,8 @@ export function ProductCatalogPortalPage({ user }: { user: ApiUser }) {
   const [query, setQuery] = useState('');
   const [pendingDelete, setPendingDelete] = useState<MachineModel | null>(null);
   const [stockFilter, setStockFilter] = useState<'all' | 'in-stock' | 'empty'>('all');
-  const [selectedIndustryId, setSelectedIndustryId] = useState(() => searchParams.get('industry') ?? '');
+  const [selectedIndustryId, setSelectedIndustryId] = useState(() => searchParams.get('industry') ?? 'all');
+  const [catalogView, setCatalogView] = useState<'grid' | 'table'>('grid');
   const industries = catalogQuery.data?.industries ?? [];
   const models = catalogQuery.data?.models ?? [];
   const stockByModel = catalogQuery.data?.stockByModel ?? {};
@@ -142,16 +148,20 @@ export function ProductCatalogPortalPage({ user }: { user: ApiUser }) {
     const hasStock = stockFilter === 'all' || (stockFilter === 'in-stock' ? item.stock.inStock > 0 : item.stock.inStock === 0);
     return hasStock && (namedMatch || hasMatchingModels);
   });
-  const selectedIndustry = matchingIndustries.find((item) => item.id === selectedIndustryId) ?? matchingIndustries[0] ?? null;
+  const selectedIndustry = selectedIndustryId === 'all' ? null : matchingIndustries.find((item) => item.id === selectedIndustryId) ?? matchingIndustries[0] ?? null;
   const selectedIndustryGroup = visibleIndustries.find((industry) => industry.id === selectedIndustry?.id)?.expertiseGroup;
   const filteredModels = useMemo(() => sortModelsForIndustry(visibleModels.filter((model) => {
-    if (model.businessLine?.productIndustry?.id !== selectedIndustry?.id) return false;
+    if (selectedIndustryId !== 'all' && model.businessLine?.productIndustry?.id !== selectedIndustry?.id) return false;
     const matchesQuery = !keyword || [model.code, model.name, model.displayName, model.manufacturer, model.productLine, model.businessLine?.name, model.businessLine?.productIndustry?.name]
       .filter(Boolean).some((value) => String(value).toLocaleLowerCase('vi').includes(keyword));
     const stock = stockByModel[model.id] ?? { inStock: 0, total: 0 };
     const matchesStock = stockFilter === 'all' || (stockFilter === 'in-stock' ? stock.inStock > 0 : stock.inStock === 0);
     return matchesQuery && matchesStock;
-  }), selectedIndustryGroup), [keyword, selectedIndustry?.id, selectedIndustryGroup, stockByModel, stockFilter, visibleModels]);
+  }), selectedIndustryGroup), [keyword, selectedIndustry?.id, selectedIndustryGroup, selectedIndustryId, stockByModel, stockFilter, visibleModels]);
+  const catalogTotals = useMemo(() => visibleModels.reduce((totals, model) => {
+    const stock = stockByModel[model.id] ?? { inStock: 0, total: 0 };
+    return { models: totals.models + 1, machines: totals.machines + stock.total, inStock: totals.inStock + stock.inStock };
+  }, { models: 0, machines: 0, inStock: 0 }), [stockByModel, visibleModels]);
   return (
     <PageFrame>
       <EquipmentAreaNav active="catalog" />
@@ -160,13 +170,20 @@ export function ProductCatalogPortalPage({ user }: { user: ApiUser }) {
         canAddProduct={canAddProduct}
         loading={loading}
         onAddModel={() => {
-          if (selectedIndustry) {
-            navigate(`/product-catalog/industries/${selectedIndustry.id}?addModel=1&returnToCatalog=1`);
+          const targetIndustry = selectedIndustry ?? visibleIndustries[0];
+          if (targetIndustry) {
+            navigate(`/product-catalog/industries/${targetIndustry.id}?addModel=1&returnToCatalog=1`);
           }
         }}
         onRefresh={() => void catalogQuery.refetch()}
-        selectedIndustryAvailable={Boolean(selectedIndustry)}
+        selectedIndustryAvailable={visibleIndustries.length > 0}
       />
+      <section aria-label="Tổng quan danh mục" className="catalog-metrics">
+        <CatalogMetric label="Tổng model" value={catalogTotals.models} detail="Trong danh mục" tone="primary" />
+        <CatalogMetric label="Tổng số máy" value={catalogTotals.machines} detail="Đã ghi nhận trong hệ thống" />
+        <CatalogMetric label="Sẵn sàng" value={catalogTotals.inStock} detail="Máy đang có trong kho" tone="success" />
+        <CatalogMetric label="Ngành hàng" value={visibleIndustries.length} detail="Nhóm thiết bị y tế" />
+      </section>
       {error ? <Notice message={error} /> : null}
 
       {loading ? <CatalogLoading label="Đang tải ngành hàng" /> : null}
@@ -182,6 +199,8 @@ export function ProductCatalogPortalPage({ user }: { user: ApiUser }) {
           stockFilter={stockFilter}
           canAddProduct={canAddProduct}
           canDeleteModel={canDeleteModel}
+          catalogView={catalogView}
+          onCatalogViewChange={setCatalogView}
           onIndustryChange={setSelectedIndustryId}
           onDeleteModel={setPendingDelete}
           deletingModel={deleteModelMutation.isPending ? deleteModelMutation.variables : undefined}
@@ -193,9 +212,13 @@ export function ProductCatalogPortalPage({ user }: { user: ApiUser }) {
 
       {pendingDelete ? <ConfirmDeleteModel model={pendingDelete} loading={deleteModelMutation.isPending} onCancel={() => setPendingDelete(null)} onConfirm={() => deleteModelMutation.mutate(pendingDelete.id, { onSuccess: () => setPendingDelete(null) })} /> : null}
 
-      {!loading && matchingIndustries.length === 0 ? <CatalogEmpty label="Chưa có thiết bị phù hợp với lựa chọn này." /> : null}
+      {!loading && !filteredModels.length ? <CatalogEmpty label="Chưa có thiết bị phù hợp với lựa chọn này." /> : null}
     </PageFrame>
   );
+}
+
+function CatalogMetric({ label, value, detail, tone = 'neutral' }: { label: string; value: number; detail: string; tone?: 'neutral' | 'primary' | 'success' }) {
+  return <article className={`catalog-metric catalog-metric-${tone}`}><span>{label}</span><strong>{value.toLocaleString('vi-VN')}</strong><small>{detail}</small></article>;
 }
 
 export function ProductIndustryModelsPage({ user }: { user: ApiUser }) {
@@ -444,6 +467,7 @@ export function ProductIndustryModelsPage({ user }: { user: ApiUser }) {
           onDeleteModel={setPendingDelete}
           onOpenModel={openModelDetail}
           stockByModel={stockByModel}
+          view="table"
         />
       ) : null}
 
@@ -535,9 +559,11 @@ function CatalogPortalHero({
 function CatalogBrowser({
   canAddProduct,
   canDeleteModel,
+  catalogView,
   industries,
   models,
   onDeleteModel,
+  onCatalogViewChange,
   onIndustryChange,
   onOpenModel,
   onQueryChange,
@@ -551,6 +577,8 @@ function CatalogBrowser({
 }: {
   canAddProduct: boolean;
   canDeleteModel: boolean;
+  catalogView: 'grid' | 'table';
+  onCatalogViewChange: (value: 'grid' | 'table') => void;
   industries: Array<{ id: string; name: string; expertise: string; modelCount: number; stock: ModelStock }>;
   models: MachineModel[];
   onDeleteModel: (model: MachineModel) => void;
@@ -572,17 +600,14 @@ function CatalogBrowser({
   ];
   return (
     <Card className="overflow-hidden shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/30 p-3 sm:p-4">
-        <label className="relative min-w-[220px] flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#667085]" size={16} />
-          <Input className="h-10 w-full pl-9" onChange={(event) => onQueryChange(event.target.value)} placeholder="Tìm tên thiết bị, model hoặc hãng" value={query} />
-        </label>
-        <div aria-label="Lọc theo tình trạng kho" className="flex flex-wrap gap-1 rounded-md border border-border bg-background p-1">
+      <div className="catalog-controls">
+        <SearchField ariaLabel="Tìm thiết bị" className="min-w-[220px] flex-1" onChange={onQueryChange} onClear={() => onQueryChange('')} placeholder="Tìm tên thiết bị, model hoặc hãng" value={query} />
+        <div aria-label="Lọc theo tình trạng kho" className="catalog-segmented">
           {filters.map((item) => {
             const active = stockFilter === item.value;
             return (
               <Button
-                className={active ? 'shadow-none' : 'border-0 bg-transparent text-muted-foreground'}
+                className={active ? 'catalog-filter-active' : 'catalog-filter-idle'}
                 key={item.value}
                 onClick={() => onStockFilterChange(item.value)}
                 size="sm"
@@ -595,26 +620,22 @@ function CatalogBrowser({
           })}
         </div>
       </div>
-
-      <div className="grid min-h-[480px] min-[1800px]:grid-cols-[minmax(210px,0.72fr)_minmax(0,2fr)]">
-        <nav aria-label="Ngành hàng thiết bị" className="flex flex-wrap gap-2 border-b border-border bg-muted/30 p-3 min-[1800px]:block min-[1800px]:space-y-1 min-[1800px]:border-b-0 min-[1800px]:border-r min-[1800px]:p-3">
-          <p className="hidden px-2 pb-2 pt-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground min-[1800px]:block">Ngành hàng</p>
+      <div className="catalog-industry-strip" aria-label="Lọc theo ngành hàng">
+          <button className={`catalog-industry-chip ${selectedIndustryId === 'all' ? 'is-active' : ''}`} onClick={() => onIndustryChange('all')} type="button">Tất cả ngành hàng</button>
           {industries.map((item) => {
             const active = selectedIndustryId === item.id;
-            return <Button aria-pressed={active} className={`min-w-max justify-between gap-3 text-left min-[1800px]:w-full ${active ? '' : 'font-normal text-muted-foreground'}`} key={item.id} onClick={() => onIndustryChange(item.id)} type="button" variant={active ? 'default' : 'outline'}>
-              <span className="truncate">{item.name}</span><span className={`text-xs tabular-nums ${active ? 'text-primary-foreground/80' : 'text-muted-foreground'}`}>{item.modelCount}</span>
-            </Button>;
+            return <button aria-pressed={active} className={`catalog-industry-chip ${active ? 'is-active' : ''}`} key={item.id} onClick={() => onIndustryChange(item.id)} type="button"><span>{item.name}</span><small>{item.modelCount}</small></button>;
           })}
-        </nav>
-        <div className="min-w-0 p-3 sm:p-5">
-          {selectedIndustry ? <>
-            <div className="mb-4 flex flex-wrap items-end justify-between gap-3 border-b border-[#edf0ed] pb-4">
-              <div><span className="text-xs font-semibold uppercase tracking-[0.08em] text-[#7a8580]">{selectedIndustry.expertise}</span><h2 className="mt-1 text-xl font-semibold tracking-[-0.025em] text-[#202124]">{selectedIndustry.name}</h2></div>
-              <div className="text-sm text-[#667085]">{models.length} model · {selectedIndustry.stock.inStock} máy còn kho</div>
-            </div>
-            {models.length ? <CatalogModelTable canAddProduct={canAddProduct} canDeleteModel={canDeleteModel} catalogSearch={`${selectedIndustryId}:${query}:${stockFilter}`} deletingModel={deletingModel} models={models} onDeleteModel={onDeleteModel} onOpenModel={onOpenModel} stockByModel={stockByModel} /> : <p className="rounded-xl bg-[#f8faf9] px-4 py-8 text-center text-sm text-[#667085]">Không có model phù hợp trong ngành hàng này.</p>}
-          </> : <p className="py-16 text-center text-sm text-[#667085]">Không có ngành hàng phù hợp.</p>}
-        </div>
+      </div>
+      <div className="catalog-list-heading">
+        <div><span>{selectedIndustry?.expertise || 'DANH MỤC THIẾT BỊ'}</span><h2>{selectedIndustry?.name || 'Tất cả sản phẩm'}</h2></div>
+        <div className="catalog-list-meta"><span>{models.length} model</span><div className="catalog-view-toggle" aria-label="Kiểu hiển thị">
+          <button aria-label="Xem dạng thẻ" aria-pressed={catalogView === 'grid'} onClick={() => onCatalogViewChange('grid')} type="button"><LayoutGrid size={16} /></button>
+          <button aria-label="Xem dạng bảng" aria-pressed={catalogView === 'table'} onClick={() => onCatalogViewChange('table')} type="button"><List size={17} /></button>
+        </div></div>
+      </div>
+      <div className="catalog-model-area">
+        {models.length ? <CatalogModelTable canAddProduct={canAddProduct} canDeleteModel={canDeleteModel} catalogSearch={`${selectedIndustryId}:${query}:${stockFilter}`} deletingModel={deletingModel} models={models} onDeleteModel={onDeleteModel} onOpenModel={onOpenModel} stockByModel={stockByModel} view={catalogView} /> : <p className="py-16 text-center text-sm text-[#667085]">Không có model phù hợp.</p>}
       </div>
     </Card>
   );
@@ -629,6 +650,7 @@ function CatalogModelTable({
   onDeleteModel,
   onOpenModel,
   stockByModel,
+  view,
 }: {
   canAddProduct: boolean;
   canDeleteModel: boolean;
@@ -638,6 +660,7 @@ function CatalogModelTable({
   onDeleteModel: (model: MachineModel) => void;
   onOpenModel: (modelId: string) => void;
   stockByModel: Record<string, ModelStock>;
+  view: 'grid' | 'table';
 }) {
   const [page, setPage] = useState(1);
   const pageSize = 10;
@@ -654,7 +677,7 @@ function CatalogModelTable({
   }, [totalPages]);
 
   return (
-    <Card className="overflow-hidden shadow-sm">
+    <div className={view === 'grid' ? 'catalog-card-grid' : 'catalog-table-wrap'}>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/30 px-4 py-3">
         <div>
           <span className="text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground">Danh sách model</span>
@@ -664,7 +687,7 @@ function CatalogModelTable({
           {models.length} model
         </span>
       </div>
-      <div className="grid gap-2 p-3 min-[1400px]:hidden">
+      {view === 'grid' ? <div className="catalog-grid">
         {pagedModels.map((model) => {
           const stock = stockByModel[model.id] ?? { inStock: 0, total: 0 };
           return <article className="grid gap-3 rounded-md border border-border bg-card p-3 transition hover:border-primary/30 hover:bg-muted/20" key={model.id}>
@@ -684,9 +707,8 @@ function CatalogModelTable({
             </div>
           </article>;
         })}
-      </div>
-      <div className="hidden w-full overflow-hidden min-[1400px]:block">
-        <table className="w-full border-collapse text-left">
+      </div> : <div className="w-full overflow-auto">
+        <DataTable className="w-full border-collapse text-left">
           <thead className="bg-[#f8faf9] text-[11px] font-semibold uppercase tracking-[0.06em] text-[#667085]">
             <tr className="border-b border-[#e4e4e7]">
               <th className="px-4 py-3">Model</th>
@@ -713,8 +735,8 @@ function CatalogModelTable({
               />
             ))}
           </tbody>
-        </table>
-      </div>
+        </DataTable>
+      </div>}
       <TablePager
         disabled={false}
         label="model"
@@ -724,7 +746,7 @@ function CatalogModelTable({
         totalPages={totalPages}
         onPageChange={setPage}
       />
-    </Card>
+    </div>
   );
 }
 
@@ -745,23 +767,7 @@ function TablePager({
   totalPages: number;
   onPageChange: (page: number) => void;
 }) {
-  const first = total ? (page - 1) * pageSize + 1 : 0;
-  const last = Math.min(total, page * pageSize);
-
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/30 px-4 py-3 text-sm font-medium text-muted-foreground">
-      <span>{total ? `${first}-${last}/${total} ${label}` : `0 ${label}`}</span>
-      <div className="flex items-center gap-2">
-        <Button size="sm" variant="outline" disabled={disabled || page <= 1} onClick={() => onPageChange(Math.max(1, page - 1))} type="button">
-          Trước
-        </Button>
-        <span>Trang {page}/{totalPages}</span>
-        <Button size="sm" variant="outline" disabled={disabled || page >= totalPages} onClick={() => onPageChange(Math.min(totalPages, page + 1))} type="button">
-          Sau
-        </Button>
-      </div>
-    </div>
-  );
+  return <PaginationBar count={total} itemLabel={label} loading={disabled} onPageChange={onPageChange} page={page} pageSize={pageSize} totalPages={totalPages} />;
 }
 
 function CatalogModelRow({
@@ -893,10 +899,10 @@ function AddModelModal({
 
         <div className="mt-5 grid gap-4 md:grid-cols-2">
           <ModelFormField label="Ngành hàng">
-            <select className="form-input" onChange={(event) => onIndustryChange(event.target.value)} value={industryId}>
+            <NativeSelect className="form-input" onChange={(event) => onIndustryChange(event.target.value)} value={industryId}>
               <option value="">Chọn ngành hàng</option>
               {industries.map((industry) => <option key={industry.id} value={industry.id}>{industry.name}</option>)}
-            </select>
+            </NativeSelect>
           </ModelFormField>
 
           {businessLines.length === 0 ? (
@@ -908,28 +914,28 @@ function AddModelModal({
           </div>
         ) : (
             <ModelFormField label="Nhóm sản phẩm / thương hiệu">
-              <select className="form-input" onChange={(event) => onChange('businessLineId', event.target.value)} value={form.businessLineId}>
+              <NativeSelect className="form-input" onChange={(event) => onChange('businessLineId', event.target.value)} value={form.businessLineId}>
                 <option value="">Chọn nhóm thuộc {selectedIndustryName}</option>
                 {businessLines.map((line) => (
                   <option key={line.id} value={line.id}>
                     {[line.name, line.manufacturer, productCategoryLabel(line.productCategory)].filter(Boolean).join(' · ')}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </ModelFormField>
           )}
 
           <ModelFormField label="Model">
-              <input className="form-input uppercase" onChange={(event) => onChange('code', event.target.value)} placeholder="VD: X-CUBE 50" value={form.code} />
+              <Input className="form-input uppercase" onChange={(event) => onChange('code', event.target.value)} placeholder="VD: X-CUBE 50" value={form.code} />
             </ModelFormField>
             <ModelFormField label="Tên sản phẩm">
-              <input className="form-input" onChange={(event) => onChange('name', event.target.value)} placeholder="VD: Máy siêu âm X-CUBE 50" value={form.name} />
+              <Input className="form-input" onChange={(event) => onChange('name', event.target.value)} placeholder="VD: Máy siêu âm X-CUBE 50" value={form.name} />
             </ModelFormField>
             <ModelFormField label="Tên hiển thị">
-              <input className="form-input" onChange={(event) => onChange('displayName', event.target.value)} placeholder="Không bắt buộc" value={form.displayName} />
+              <Input className="form-input" onChange={(event) => onChange('displayName', event.target.value)} placeholder="Không bắt buộc" value={form.displayName} />
             </ModelFormField>
             <ModelFormField label="Dòng máy / series (tuỳ chọn)">
-              <input className="form-input" onChange={(event) => onChange('productLine', event.target.value)} placeholder="VD: X-CUBE, BC, HD, Lumipulse, WTS" value={form.productLine} />
+              <Input className="form-input" onChange={(event) => onChange('productLine', event.target.value)} placeholder="VD: X-CUBE, BC, HD, Lumipulse, WTS" value={form.productLine} />
             </ModelFormField>
             <div className="grid gap-2 rounded-md border border-border bg-muted/30 p-4 text-sm md:col-span-2">
               <strong className="text-foreground">Thông tin kế thừa từ nhóm sản phẩm</strong>
@@ -943,7 +949,7 @@ function AddModelModal({
             </div>
             <label className="grid gap-2 text-sm font-bold text-[#333333] md:col-span-2">
               Ghi chú
-              <textarea className="min-h-24 rounded-md border border-input bg-background px-3 py-2.5 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/30" onChange={(event) => onChange('note', event.target.value)} placeholder="Quy cách đóng gói, kích thước..." value={form.note} />
+              <Textarea className="min-h-24 rounded-md border border-input bg-background px-3 py-2.5 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/30" onChange={(event) => onChange('note', event.target.value)} placeholder="Quy cách đóng gói, kích thước..." value={form.note} />
             </label>
         </div>
 
@@ -988,7 +994,7 @@ function ConfirmDeleteModel({ model, loading, onCancel, onConfirm }: { model: Ma
 
 function CatalogLoading({ label }: { label: string }) {
   return (
-    <div className="rounded-[28px] border border-dashed border-[#e4e4e7] bg-[#fafafa] p-8 text-center text-sm font-semibold text-[#666666]">
+    <div className="rounded-xl border border-dashed border-[#e4e4e7] bg-[#fafafa] p-8 text-center text-sm font-semibold text-[#666666]">
       <Loader2 className="spin-icon mx-auto mb-2" size={20} />
       {label}
     </div>
@@ -996,7 +1002,7 @@ function CatalogLoading({ label }: { label: string }) {
 }
 
 function CatalogEmpty({ label }: { label: string }) {
-  return <div className="rounded-[28px] border border-dashed border-[#e4e4e7] bg-[#fafafa] p-8 text-center text-sm text-[#666666]">{label}</div>;
+  return <div className="rounded-xl border border-dashed border-[#e4e4e7] bg-[#fafafa] p-8 text-center text-sm text-[#666666]">{label}</div>;
 }
 
 function ModelImage({ model, large = false }: { model?: MachineModel | null; large?: boolean }) {

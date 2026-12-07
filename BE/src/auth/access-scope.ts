@@ -25,6 +25,13 @@ export function machineAccessWhere(
     return {
       OR: [
         { customer: { regionId: user.regionId } },
+        { installedBy: { regionId: user.regionId } },
+        { primaryEngineer: { regionId: user.regionId } },
+        {
+          installations: {
+            some: { installedBy: { regionId: user.regionId } },
+          },
+        },
         {
           AND: [
             { customerId: null },
@@ -67,7 +74,12 @@ export function customerAccessWhere(
   }
 
   if (isAdmin(user) || isManager(user)) {
-    return { regionId: user.regionId };
+    return {
+      OR: [
+        { regionId: user.regionId },
+        { AND: [{ regionId: null }, { importReviewRegionId: user.regionId }] },
+      ],
+    };
   }
 
   if (isEngineer(user)) {
@@ -97,7 +109,9 @@ export function repairAccessWhere(user?: RequestUser): Prisma.RepairWhereInput {
     return {
       OR: [
         { customer: { regionId: user.regionId } },
+        { customer: { regionId: null, importReviewRegionId: user.regionId } },
         { machine: { customer: { regionId: user.regionId } } },
+        { machine: { customer: { regionId: null, importReviewRegionId: user.regionId } } },
         {
           AND: [
             { customerId: null },
@@ -142,7 +156,9 @@ export function maintenanceAccessWhere(
     return {
       OR: [
         { customer: { regionId: user.regionId } },
+        { customer: { regionId: null, importReviewRegionId: user.regionId } },
         { machine: { customer: { regionId: user.regionId } } },
+        { machine: { customer: { regionId: null, importReviewRegionId: user.regionId } } },
         {
           AND: [
             { customerId: null },
@@ -183,7 +199,12 @@ export function installationAccessWhere(
   }
 
   if (isAdmin(user) || isManager(user)) {
-    return { customer: { regionId: user.regionId } };
+    return {
+      OR: [
+        { customer: { regionId: user.regionId } },
+        { customer: { regionId: null, importReviewRegionId: user.regionId } },
+      ],
+    };
   }
 
   if (isEngineer(user)) {

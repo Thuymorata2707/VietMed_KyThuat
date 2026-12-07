@@ -1,3 +1,5 @@
+import { DataTable } from '@/components/DataTable';
+import { PaginationBar, SearchField } from '@/components/DataListControls';
 import { Loader2, Plus, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
@@ -107,7 +109,7 @@ export function AdminRolesPage() {
 
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/30 p-4">
-          <Input className="max-w-sm" onChange={(event) => setQuery(event.target.value)} placeholder="Tìm vai trò" value={query} />
+          <SearchField ariaLabel="Tìm vai trò" className="w-full max-w-sm" onChange={setQuery} onClear={() => setQuery('')} placeholder="Tìm vai trò" value={query} />
           <Button onClick={openCreateModal} type="button">
             <Plus size={17} />
             Thêm vai trò
@@ -115,7 +117,7 @@ export function AdminRolesPage() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] border-collapse">
+          <DataTable className="w-full min-w-[640px] border-collapse">
             <thead>
               <tr>
                 <th className="border-b border-[#eeeeee] px-3.5 py-[13px] text-left text-xs font-medium text-[#666666]">Vai trò</th>
@@ -156,7 +158,7 @@ export function AdminRolesPage() {
                 </tr>
               ) : null}
             </tbody>
-          </table>
+          </DataTable>
         </div>
         <TablePager
           disabled={loading}
@@ -183,7 +185,7 @@ export function AdminRolesPage() {
             <form className="admin-role-form" onSubmit={handleSubmit}>
               <label>
                 Tên vai trò
-                <input onChange={(event) => setName(event.target.value)} required value={name} />
+                <Input onChange={(event) => setName(event.target.value)} required value={name} />
               </label>
               <div className="modal-actions">
                 <Button variant="outline" onClick={closeModal} type="button">
@@ -216,23 +218,7 @@ function TablePager({
   totalPages: number;
   onPageChange: (page: number) => void;
 }) {
-  const first = total ? (page - 1) * pageSize + 1 : 0;
-  const last = Math.min(total, page * pageSize);
-
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#eeeeee] bg-[#fafafa] px-4 py-3 text-sm font-medium text-[#666666]">
-      <span>{total ? `${first}-${last}/${total} vai trò` : '0 vai trò'}</span>
-      <div className="flex items-center gap-2">
-        <button className="secondary-button compact" disabled={disabled || page <= 1} onClick={() => onPageChange(Math.max(1, page - 1))} type="button">
-          Trước
-        </button>
-        <span>Trang {page}/{totalPages}</span>
-        <button className="secondary-button compact" disabled={disabled || page >= totalPages} onClick={() => onPageChange(Math.min(totalPages, page + 1))} type="button">
-          Sau
-        </button>
-      </div>
-    </div>
-  );
+  return <PaginationBar count={total} itemLabel="vai trò" loading={disabled} onPageChange={onPageChange} page={page} pageSize={pageSize} totalPages={totalPages} />;
 }
 
 function formatDate(value: string) {

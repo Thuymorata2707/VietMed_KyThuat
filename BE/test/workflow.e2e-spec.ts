@@ -97,6 +97,9 @@ const runWorkflowE2e = process.env.RUN_WORKFLOW_E2E === 'true';
       await prisma.demoLoan.deleteMany({ where: { id: { in: demoLoanIds } } });
     }
     if (createdIds.installationId) {
+      await prisma.serialNumberClaim.deleteMany({
+        where: { ownerKind: 'INSTALLATION', ownerId: createdIds.installationId },
+      });
       await prisma.warrantyCard.deleteMany({
         where: { installationId: createdIds.installationId },
       });
@@ -105,6 +108,18 @@ const runWorkflowE2e = process.env.RUN_WORKFLOW_E2E === 'true';
       });
     }
     if (createdIds.machineId) {
+      const accessoryIds = await prisma.machineAccessory.findMany({
+        where: { machineId: createdIds.machineId },
+        select: { id: true },
+      });
+      await prisma.serialNumberClaim.deleteMany({
+        where: {
+          OR: [
+            { ownerKind: 'MACHINE', ownerId: createdIds.machineId },
+            { ownerKind: 'ACCESSORY', ownerId: { in: accessoryIds.map((item) => item.id) } },
+          ],
+        },
+      });
       await prisma.machineInventoryMovement.deleteMany({
         where: { machineId: createdIds.machineId },
       });
@@ -114,6 +129,9 @@ const runWorkflowE2e = process.env.RUN_WORKFLOW_E2E === 'true';
       await prisma.machine.deleteMany({ where: { id: createdIds.machineId } });
     }
     if (createdIds.demoMachineId) {
+      await prisma.serialNumberClaim.deleteMany({
+        where: { ownerKind: 'MACHINE', ownerId: createdIds.demoMachineId },
+      });
       await prisma.machineInventoryMovement.deleteMany({
         where: { machineId: createdIds.demoMachineId },
       });

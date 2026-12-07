@@ -1,3 +1,5 @@
+import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
 import vietnamAdministrativeUnits from '../config/vietnamAdministrativeUnits.json';
 import { vietnamProvinceOptions } from '../config/vietnamProvinces';
 
@@ -52,39 +54,39 @@ export function VietnamAddressSelects({
       {showProvince ? (
         <label className={labelClass}>
           Tỉnh/Thành
-          <select className={fieldClass} onChange={(event) => onChange({ district: '', locality: '', province: event.target.value, ward: '' })} value={selectedProvince?.name ?? value.province ?? ''}>
+          <NativeSelect className={fieldClass} onChange={(event) => onChange({ district: '', locality: '', province: event.target.value, ward: '' })} value={selectedProvince?.name ?? value.province ?? ''}>
             <option value="">Chọn tỉnh/thành</option>
             {vietnamProvinceOptions.map((province) => (
               <option key={String(province.code ?? province.name)} value={province.name}>
                 {province.name}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
       ) : null}
 
       <label className={labelClass}>
         Phường/Xã/Đặc khu
-        <select className={fieldClass} disabled={!selectedProvince || wards.length === 0} onChange={(event) => onChange({ district: '', locality: '', ward: event.target.value })} value={wards.some((ward) => cleanUnitName(ward.name) === cleanUnitName(value.ward)) ? cleanUnitName(value.ward) : ''}>
+        <NativeSelect className={fieldClass} disabled={!selectedProvince || wards.length === 0} onChange={(event) => onChange({ district: '', locality: '', ward: event.target.value })} value={wards.some((ward) => cleanUnitName(ward.name) === cleanUnitName(value.ward)) ? cleanUnitName(value.ward) : ''}>
           <option value="">{!selectedProvince ? 'Chọn tỉnh/thành trước' : wards.length ? 'Chọn phường/xã/đặc khu' : 'Chưa có dữ liệu phường/xã'}</option>
           {wards.map((ward) => (
             <option key={ward.code} value={cleanUnitName(ward.name)}>
               {cleanUnitName(ward.name)}
             </option>
           ))}
-        </select>
+        </NativeSelect>
         {value.ward && !wards.some((ward) => cleanUnitName(ward.name) === cleanUnitName(value.ward)) ? <span className="text-xs font-medium text-[#9a6b36]">Địa chỉ cũ: {value.ward}.</span> : null}
       </label>
 
       <label className={labelClass}>
         Thôn/Ấp/Tổ dân phố/Khu phố
-        <input className={fieldClass} onChange={(event) => onChange({ locality: event.target.value })} placeholder="VD: Tổ 5, Khu phố 2" value={value.locality ?? ''} />
+        <Input className={fieldClass} onChange={(event) => onChange({ locality: event.target.value })} placeholder="VD: Tổ 5, Khu phố 2" value={value.locality ?? ''} />
       </label>
 
       {showStreet ? (
         <label className={labelClass}>
           Số nhà / đường
-          <input className={fieldClass} onChange={(event) => onChange({ address: event.target.value })} placeholder="VD: 71/2 đường Phương Canh" value={value.address ?? ''} />
+          <Input className={fieldClass} onChange={(event) => onChange({ address: event.target.value })} placeholder="VD: 71/2 đường Phương Canh" value={value.address ?? ''} />
         </label>
       ) : null}
     </>

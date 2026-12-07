@@ -4,7 +4,7 @@ import { Slot } from 'radix-ui';
 import { cn } from '@/lib/utils';
 
 const buttonVariants = cva(
-  'inline-flex min-h-10 shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-[10px] border text-sm font-medium outline-none transition-[background-color,border-color,color,box-shadow,transform] active:translate-y-px focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:pointer-events-none disabled:cursor-wait disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
+  'inline-flex min-h-10 shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full border text-sm font-medium outline-none transition-[background-color,border-color,color,box-shadow,transform] duration-200 ease-out hover:-translate-y-px active:translate-y-px active:scale-[0.985] focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 disabled:transform-none [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
   {
     variants: {
       variant: {
@@ -18,8 +18,8 @@ const buttonVariants = cva(
       },
       size: {
         default: '',
-        sm: 'min-h-8 rounded-md px-3 text-xs',
-        lg: 'min-h-10 rounded-md px-6',
+        sm: 'min-h-8 px-3 text-xs',
+        lg: 'min-h-10 px-6',
       },
     },
     defaultVariants: {
@@ -37,7 +37,7 @@ export type ButtonProps = React.ComponentProps<'button'> &
 export function Button({ asChild = false, className, size, variant, ...props }: ButtonProps) {
   const Comp = asChild ? Slot.Root : 'button';
 
-  return <Comp className={cn(buttonVariants({ className, size, variant }))} {...props} />;
+  return <Comp className={cn(buttonVariants({ className, size, variant }), 'rounded-full')} {...props} />;
 }
 
 export { buttonVariants };

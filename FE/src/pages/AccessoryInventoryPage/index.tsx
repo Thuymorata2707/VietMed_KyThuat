@@ -1,3 +1,6 @@
+import { DataTable } from '@/components/DataTable';
+import { PaginationBar, SearchField } from '@/components/DataListControls';
+import { NativeSelect } from '@/components/ui/native-select';
 import { ChevronLeft, ChevronRight, Download, Eye, Loader2, PenLine, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Dispatch, FormEvent, SetStateAction, useEffect, useId, useMemo, useState } from 'react';
@@ -497,8 +500,8 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
                 <section className="grid gap-3">
                   <div className="flex items-center gap-2"><span className="grid size-7 place-items-center rounded-full bg-[#f8eaec] text-sm font-bold text-[#8b1e2d]">1</span><h3 className="text-sm font-semibold text-[#344054]">Thông tin phiếu</h3></div>
                   <div className="grid gap-3 md:grid-cols-3">
-                    <label className={fieldLabelClass}>Loại phiếu<select className={fieldClass} onChange={(event) => { const type = event.target.value as StockMovementType; setSelectedEngineer(null); setForm((current) => ({ ...current, type, purpose: type === 'IMPORT' ? 'PURCHASE' : 'OTHER', assignedEngineerId: '' })); }} value={form.type}>{movementTypes.map((type) => <option key={type} value={type}>{movementTypeLabel(type)}</option>)}</select></label>
-                    {form.type === 'EXPORT' ? <label className={fieldLabelClass}>Mục đích xuất<select className={fieldClass} onChange={(event) => { setSelectedEngineer(null); setForm((current) => ({ ...current, purpose: event.target.value as StockMovementPurpose, assignedEngineerId: '' })); }} value={form.purpose}>{exportPurposes.map((purpose) => <option key={purpose} value={purpose}>{movementPurposeLabel(purpose)}</option>)}</select></label> : null}
+                    <label className={fieldLabelClass}>Loại phiếu<NativeSelect className={fieldClass} onChange={(event) => { const type = event.target.value as StockMovementType; setSelectedEngineer(null); setForm((current) => ({ ...current, type, purpose: type === 'IMPORT' ? 'PURCHASE' : 'OTHER', assignedEngineerId: '' })); }} value={form.type}>{movementTypes.map((type) => <option key={type} value={type}>{movementTypeLabel(type)}</option>)}</NativeSelect></label>
+                    {form.type === 'EXPORT' ? <label className={fieldLabelClass}>Mục đích xuất<NativeSelect className={fieldClass} onChange={(event) => { setSelectedEngineer(null); setForm((current) => ({ ...current, purpose: event.target.value as StockMovementPurpose, assignedEngineerId: '' })); }} value={form.purpose}>{exportPurposes.map((purpose) => <option key={purpose} value={purpose}>{movementPurposeLabel(purpose)}</option>)}</NativeSelect></label> : null}
                     <DateInput label="Ngày phát sinh" onChange={(value) => setForm((current) => ({ ...current, occurredAt: value }))} value={form.occurredAt} />
                   </div>
                 </section>
@@ -551,20 +554,20 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
         ) : null}
 
         {activeTab === 'stock' ? (
-        <section className="grid gap-3 rounded-[24px] bg-white p-4 shadow-[inset_0_0_0_1px_rgba(24,24,27,0.07),0_12px_30px_rgba(24,24,27,0.05)]">
+        <section className="grid gap-3 rounded-xl bg-white p-4 shadow-[inset_0_0_0_1px_rgba(24,24,27,0.07),0_12px_30px_rgba(24,24,27,0.05)]">
           <div className="grid gap-3 min-[900px]:grid-cols-[minmax(0,1fr)_auto] min-[900px]:items-end">
             <label className="operation-filter-field">
               <span>Tìm tồn kho</span>
-              <input onChange={(event) => { setSearch(event.target.value); setListPage(1); }} placeholder="Mã phụ kiện, tên, model..." value={search} />
+              <Input onChange={(event) => { setSearch(event.target.value); setListPage(1); }} placeholder="Mã phụ kiện, tên, model..." value={search} />
             </label>
             <Button disabled={!stockRows.length} onClick={() => exportStockCsv(stockRows)} type="button" variant="outline">
               <Download size={16} />
               Xuất CSV
             </Button>
           </div>
-          <div className="overflow-hidden rounded-[20px] border border-[#eef0f3]">
+          <div className="overflow-hidden rounded-xl border border-[#eef0f3]">
             <div className="overflow-x-auto">
-              <table className="responsive-data-table w-full min-w-[980px] text-left text-sm">
+              <DataTable className="responsive-data-table w-full min-w-[980px] text-left text-sm">
                 <thead className="bg-[#fafafa] text-xs uppercase text-[#667085]">
                   <tr>
                     <th className="border-b border-[#eef0f3] px-4 py-3">Phụ kiện</th>
@@ -598,7 +601,7 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </DataTable>
             </div>
             <InventoryPager page={stockQuery.data?.meta.page ?? listPage} pageSize={stockQuery.data?.meta.limit ?? 20} total={stockQuery.data?.meta.total ?? 0} totalPages={stockQuery.data?.meta.totalPages ?? 1} disabled={stockQuery.isFetching} onPageChange={setListPage} />
           </div>
@@ -621,17 +624,17 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
         {activeTab === 'catalog' ? <InventoryPager page={stockQuery.data?.meta.page ?? listPage} pageSize={stockQuery.data?.meta.limit ?? 20} total={stockQuery.data?.meta.total ?? 0} totalPages={stockQuery.data?.meta.totalPages ?? 1} disabled={stockQuery.isFetching} onPageChange={setListPage} /> : null}
 
         {activeTab === 'history' ? (
-        <section className="grid gap-3 rounded-[24px] bg-white p-4 shadow-[inset_0_0_0_1px_rgba(24,24,27,0.07),0_12px_30px_rgba(24,24,27,0.05)]">
+        <section className="grid gap-3 rounded-xl bg-white p-4 shadow-[inset_0_0_0_1px_rgba(24,24,27,0.07),0_12px_30px_rgba(24,24,27,0.05)]">
           <label className="operation-filter-field">
             <span>Tìm lịch sử phát sinh</span>
             <span className="relative block min-w-0">
               <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#8a8f99]" size={16} />
-              <input className="pl-9" onChange={(event) => setMovementSearch(event.target.value)} placeholder="Mã phiếu, S/N, máy, khách..." value={movementSearch} />
+              <Input className="pl-9" onChange={(event) => setMovementSearch(event.target.value)} placeholder="Mã phiếu, S/N, máy, khách..." value={movementSearch} />
             </span>
           </label>
           <div className="grid gap-2 sm:grid-cols-2">
-            <label className={fieldLabelClass}>Loại phát sinh<select className={fieldClass} onChange={(event) => setMovementTypeFilter(event.target.value)} value={movementTypeFilter}><option value="">Tất cả</option>{movementTypes.map((type) => <option key={type} value={type}>{movementTypeLabel(type)}</option>)}</select></label>
-            <label className={fieldLabelClass}>Mục đích<select className={fieldClass} onChange={(event) => setMovementPurposeFilter(event.target.value)} value={movementPurposeFilter}><option value="">Tất cả</option>{['PURCHASE', ...exportPurposes].map((purpose) => <option key={purpose} value={purpose}>{movementPurposeLabel(purpose as StockMovementPurpose)}</option>)}</select></label>
+            <label className={fieldLabelClass}>Loại phát sinh<NativeSelect className={fieldClass} onChange={(event) => setMovementTypeFilter(event.target.value)} value={movementTypeFilter}><option value="">Tất cả</option>{movementTypes.map((type) => <option key={type} value={type}>{movementTypeLabel(type)}</option>)}</NativeSelect></label>
+            <label className={fieldLabelClass}>Mục đích<NativeSelect className={fieldClass} onChange={(event) => setMovementPurposeFilter(event.target.value)} value={movementPurposeFilter}><option value="">Tất cả</option>{['PURCHASE', ...exportPurposes].map((purpose) => <option key={purpose} value={purpose}>{movementPurposeLabel(purpose as StockMovementPurpose)}</option>)}</NativeSelect></label>
           </div>
           <div className="grid gap-2">
             {movementsQuery.isLoading ? <div className="py-10 text-center text-sm font-semibold text-[#667085]">Đang tải lịch sử kho</div> : null}
@@ -732,7 +735,7 @@ function AccessoryReportSection({
           <div className="grid w-full gap-2 sm:w-auto sm:grid-cols-[160px_160px_130px]">
             <DateInput label="Từ ngày" onChange={onFromChange} value={from} />
             <DateInput label="Đến ngày" onChange={onToChange} value={to} />
-            <label className={fieldLabelClass}>Gom theo<select className={fieldClass} onChange={(event) => onGroupByChange(event.target.value as 'day' | 'month' | 'year')} value={groupBy}><option value="day">Ngày</option><option value="month">Tháng</option><option value="year">Năm</option></select></label>
+            <label className={fieldLabelClass}>Gom theo<NativeSelect className={fieldClass} onChange={(event) => onGroupByChange(event.target.value as 'day' | 'month' | 'year')} value={groupBy}><option value="day">Ngày</option><option value="month">Tháng</option><option value="year">Năm</option></NativeSelect></label>
           </div>
         </div>
         <dl className="grid gap-3 border-t border-[#eef0f3] pt-3 sm:grid-cols-3">
@@ -759,29 +762,18 @@ function AccessoryReportSection({
             <span className="text-xs text-[#667085] sm:text-right">Bán {formatMoney(period.salesRevenue)} · {formatQuantity(total)} đơn vị</span>
           </div>; })}</div>
         )}
-        {report?.byAccessory.length ? <div className="overflow-x-auto rounded-xl border border-[#e8ebef]"><table className="w-full min-w-[720px] text-left text-sm"><thead className="bg-[#f7f7f6] text-xs uppercase text-[#667085]"><tr><th className="px-3 py-3">Phụ kiện</th><th className="px-3 py-3">Đã nhập</th><th className="px-3 py-3">Đã xuất</th><th className="px-3 py-3">Doanh thu bán</th><th className="px-3 py-3">Chi phí bảo hành</th></tr></thead><tbody>{report.byAccessory.map((item) => <tr className="border-t border-[#eef0f3]" key={item.id}><td className="px-3 py-3"><strong className="block text-[#202124]">{item.name}</strong><span className="text-xs text-[#667085]">{item.code}</span></td><td className="px-3 py-3">{formatQuantity(item.importedQuantity)} {item.unit}</td><td className="px-3 py-3">{formatQuantity(item.exportedQuantity)} {item.unit}</td><td className="px-3 py-3">{formatMoney(item.salesRevenue)}</td><td className="px-3 py-3">{formatMoney(item.warrantyCost)}</td></tr>)}</tbody></table></div> : null}
+        {report?.byAccessory.length ? <div className="overflow-x-auto rounded-xl border border-[#e8ebef]"><DataTable className="w-full min-w-[720px] text-left text-sm"><thead className="bg-[#f7f7f6] text-xs uppercase text-[#667085]"><tr><th className="px-3 py-3">Phụ kiện</th><th className="px-3 py-3">Đã nhập</th><th className="px-3 py-3">Đã xuất</th><th className="px-3 py-3">Doanh thu bán</th><th className="px-3 py-3">Chi phí bảo hành</th></tr></thead><tbody>{report.byAccessory.map((item) => <tr className="border-t border-[#eef0f3]" key={item.id}><td className="px-3 py-3"><strong className="block text-[#202124]">{item.name}</strong><span className="text-xs text-[#667085]">{item.code}</span></td><td className="px-3 py-3">{formatQuantity(item.importedQuantity)} {item.unit}</td><td className="px-3 py-3">{formatQuantity(item.exportedQuantity)} {item.unit}</td><td className="px-3 py-3">{formatMoney(item.salesRevenue)}</td><td className="px-3 py-3">{formatMoney(item.warrantyCost)}</td></tr>)}</tbody></DataTable></div> : null}
       </Card>
       <Card className="grid gap-4 p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold text-[#202124]">Linh kiện đã thay theo kỹ sư</h3></div><Button onClick={toggleSalesSummary} type="button" variant="outline">{showSalesSummary ? 'Ẩn chi tiết' : 'Xem chi tiết'}</Button></div>
-        {showSalesSummary ? <><div className="grid gap-2 sm:grid-cols-[160px_160px_auto]"><DateInput label="Từ ngày" onChange={onUsedPartsFromChange} value={usedPartsFrom} /><DateInput label="Đến ngày" onChange={onUsedPartsToChange} value={usedPartsTo} /><Button className="self-end" disabled={usedPartsLoading} onClick={onRefreshUsedParts} type="button" variant="outline">{usedPartsLoading ? <Loader2 className="spin-icon" size={16} /> : <RefreshCw size={16} />}Cập nhật</Button></div><div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4"><InventoryMetric label="Linh kiện đã thay" value={formatQuantity(usedPartsSummary?.totals.parts ?? 0)} /><InventoryMetric label="Doanh thu" value={formatMoney(usedPartsSummary?.totals.totalRevenue ?? 0)} /><InventoryMetric label="Giá vốn" value={formatMoney(usedPartsSummary?.totals.totalCost ?? 0)} /><InventoryMetric label="Lãi gộp" value={formatMoney(usedPartsSummary?.totals.grossProfit ?? 0)} /></div>{usedPartsSummary?.byEngineer.length ? <div className="overflow-x-auto rounded-xl border border-[#e8ebef]"><table className="w-full min-w-[620px] text-left text-sm"><thead className="bg-[#f7f7f6] text-xs uppercase text-[#667085]"><tr><th className="px-3 py-3">Kỹ sư</th><th className="px-3 py-3">Số lượng</th><th className="px-3 py-3">Doanh thu</th><th className="px-3 py-3">Giá vốn</th><th className="px-3 py-3">Lãi gộp</th></tr></thead><tbody>{usedPartsSummary.byEngineer.map((engineer) => <tr className="border-t border-[#eef0f3]" key={engineer.engineerId}><td className="px-3 py-3 font-semibold">{engineer.engineerName}</td><td className="px-3 py-3">{formatQuantity(engineer.quantity)}</td><td className="px-3 py-3">{formatMoney(engineer.totalRevenue)}</td><td className="px-3 py-3">{formatMoney(engineer.totalCost)}</td><td className="px-3 py-3">{formatMoney(engineer.grossProfit)}</td></tr>)}</tbody></table></div> : <div className="text-sm text-[#667085]">Chưa có dữ liệu linh kiện thay trong kỳ.</div>}</> : null}
+        {showSalesSummary ? <><div className="grid gap-2 sm:grid-cols-[160px_160px_auto]"><DateInput label="Từ ngày" onChange={onUsedPartsFromChange} value={usedPartsFrom} /><DateInput label="Đến ngày" onChange={onUsedPartsToChange} value={usedPartsTo} /><Button className="self-end" disabled={usedPartsLoading} onClick={onRefreshUsedParts} type="button" variant="outline">{usedPartsLoading ? <Loader2 className="spin-icon" size={16} /> : <RefreshCw size={16} />}Cập nhật</Button></div><div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4"><InventoryMetric label="Linh kiện đã thay" value={formatQuantity(usedPartsSummary?.totals.parts ?? 0)} /><InventoryMetric label="Doanh thu" value={formatMoney(usedPartsSummary?.totals.totalRevenue ?? 0)} /><InventoryMetric label="Giá vốn" value={formatMoney(usedPartsSummary?.totals.totalCost ?? 0)} /><InventoryMetric label="Lãi gộp" value={formatMoney(usedPartsSummary?.totals.grossProfit ?? 0)} /></div>{usedPartsSummary?.byEngineer.length ? <div className="overflow-x-auto rounded-xl border border-[#e8ebef]"><DataTable className="w-full min-w-[620px] text-left text-sm"><thead className="bg-[#f7f7f6] text-xs uppercase text-[#667085]"><tr><th className="px-3 py-3">Kỹ sư</th><th className="px-3 py-3">Số lượng</th><th className="px-3 py-3">Doanh thu</th><th className="px-3 py-3">Giá vốn</th><th className="px-3 py-3">Lãi gộp</th></tr></thead><tbody>{usedPartsSummary.byEngineer.map((engineer) => <tr className="border-t border-[#eef0f3]" key={engineer.engineerId}><td className="px-3 py-3 font-semibold">{engineer.engineerName}</td><td className="px-3 py-3">{formatQuantity(engineer.quantity)}</td><td className="px-3 py-3">{formatMoney(engineer.totalRevenue)}</td><td className="px-3 py-3">{formatMoney(engineer.totalCost)}</td><td className="px-3 py-3">{formatMoney(engineer.grossProfit)}</td></tr>)}</tbody></DataTable></div> : <div className="text-sm text-[#667085]">Chưa có dữ liệu linh kiện thay trong kỳ.</div>}</> : null}
       </Card>
     </section>
   );
 }
 
 function InventoryPager({ page, pageSize, total, totalPages, disabled, onPageChange }: { page: number; pageSize: number; total: number; totalPages: number; disabled: boolean; onPageChange: (page: number) => void }) {
-  const first = total ? (page - 1) * pageSize + 1 : 0;
-  const last = Math.min(total, page * pageSize);
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#eef0f3] px-1 pt-3 text-sm text-[#667085]">
-      <span>{first}–{last} / {total} phụ kiện</span>
-      <div className="flex items-center gap-2">
-        <Button aria-label="Trang trước" disabled={disabled || page <= 1} onClick={() => onPageChange(Math.max(1, page - 1))} size="sm" type="button" variant="outline"><ChevronLeft size={15} />Trước</Button>
-        <span className="min-w-16 text-center">{page}/{Math.max(1, totalPages)}</span>
-        <Button aria-label="Trang sau" disabled={disabled || page >= totalPages} onClick={() => onPageChange(Math.min(totalPages, page + 1))} size="sm" type="button" variant="outline">Sau<ChevronRight size={15} /></Button>
-      </div>
-    </div>
-  );
+  return <PaginationBar count={total} itemLabel="phụ kiện" loading={disabled} onPageChange={onPageChange} page={page} pageSize={pageSize} totalPages={totalPages} />;
 }
 
 function AccessoryDetailsModal({ accessory, isLoading, error, movements, page, pageSize, total, totalPages, onClose, onPageChange }: {
@@ -812,7 +804,7 @@ function AccessoryDetailsModal({ accessory, isLoading, error, movements, page, p
           <div className="flex flex-wrap items-end justify-between gap-2"><div><h3 className="font-semibold text-[#202124]">Lịch sử nhập xuất và giá theo từng phiếu</h3></div><span className="text-xs text-[#667085]">Đơn giá và thành tiền được lưu riêng cho mỗi lần phát sinh</span></div>
           {error instanceof Error ? <Notice message={error.message} /> : null}
           <div className="overflow-x-auto rounded-lg border border-[#e8ebef]">
-            <table className="w-full min-w-[860px] text-left text-sm">
+            <DataTable className="w-full min-w-[860px] text-left text-sm">
               <thead className="bg-[#f7f8fa] text-xs uppercase text-[#667085]"><tr><th className="px-3 py-3">Ngày</th><th className="px-3 py-3">Loại phiếu</th><th className="px-3 py-3">Số lượng</th><th className="px-3 py-3">Đơn giá vốn</th><th className="px-3 py-3">Thành tiền vốn</th><th className="px-3 py-3">Nhà cung cấp</th><th className="px-3 py-3">Chứng từ</th></tr></thead>
               <tbody>
                 {isLoading ? <TableMessage colSpan={7} text="Đang tải lịch sử giá" /> : null}
@@ -827,7 +819,7 @@ function AccessoryDetailsModal({ accessory, isLoading, error, movements, page, p
                   <td className="max-w-48 truncate px-3 py-3" title={movement.externalReference || ''}>{movement.externalReference || '—'}</td>
                 </tr>)}
               </tbody>
-            </table>
+            </DataTable>
           </div>
           <InventoryPager page={page} pageSize={pageSize} total={total} totalPages={totalPages} disabled={isLoading} onPageChange={onPageChange} />
         </div>
@@ -858,7 +850,7 @@ function CatalogSection({
   stockQueryLoading: boolean;
 }) {
   return (
-    <section className="grid gap-4 rounded-[24px] border border-[#e8ebef] bg-white p-4 shadow-[0_12px_30px_rgba(24,24,27,0.035)] sm:p-5">
+    <section className="grid gap-4 rounded-xl border border-[#e8ebef] bg-white p-4 shadow-[0_12px_30px_rgba(24,24,27,0.035)] sm:p-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold tracking-tight text-[#202124]">Danh mục phụ kiện</h2>
@@ -867,10 +859,7 @@ function CatalogSection({
           <Button onClick={onCreate} type="button"><Plus size={16} />Thêm phụ kiện</Button>
         ) : null}
       </div>
-      <label className="relative block w-full max-w-xl">
-        <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#8a8f99]" size={17} />
-        <Input aria-label="Tìm phụ kiện" className="pl-10" onChange={(event) => { setSearch(event.target.value); }} placeholder="Tìm theo mã, tên hoặc model" value={search} />
-      </label>
+      <SearchField ariaLabel="Tìm phụ kiện" className="w-full max-w-xl" onChange={setSearch} onClear={() => setSearch('')} placeholder="Tìm theo mã, tên hoặc model" value={search} />
       {stockQueryLoading ? (
         <div className="rounded-2xl border border-dashed border-[#d9dee5] px-4 py-12 text-center text-sm text-[#667085]">Đang tải danh mục…</div>
       ) : !rows.length ? (
@@ -952,12 +941,12 @@ function CatalogAccessoryModal({
         <div className="grid gap-4 md:grid-cols-2">
           <label className={fieldLabelClass}>
             Model máy
-            <select className={fieldClass} onChange={(event) => setForm((current) => current ? { ...current, machineModelId: event.target.value } : current)} required value={form.machineModelId}>
+            <NativeSelect className={fieldClass} onChange={(event) => setForm((current) => current ? { ...current, machineModelId: event.target.value } : current)} required value={form.machineModelId}>
               <option value="">Chọn model</option>
               {machineModels.map((model) => (
                 <option key={model.id} value={model.id}>{[model.code, model.displayName || model.name].filter(Boolean).join(' - ')}</option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <TextInput label="Mã phụ kiện" onChange={(value) => setForm((current) => current ? { ...current, code: value } : current)} value={form.code} />
           <TextInput label="Tên phụ kiện" onChange={(value) => setForm((current) => current ? { ...current, name: value } : current)} required value={form.name} />
@@ -967,13 +956,13 @@ function CatalogAccessoryModal({
           <NumberInput label="Giá bán" min={0} onChange={(value) => setForm((current) => current ? { ...current, salePrice: value } : current)} value={form.salePrice} />
           <label className={fieldLabelClass}>
             Trạng thái
-            <select className={fieldClass} onChange={(event) => setForm((current) => current ? { ...current, status: event.target.value as CatalogAccessoryForm['status'] } : current)} value={form.status}>
+            <NativeSelect className={fieldClass} onChange={(event) => setForm((current) => current ? { ...current, status: event.target.value as CatalogAccessoryForm['status'] } : current)} value={form.status}>
               <option value="ACTIVE">Đang dùng</option>
               <option value="INACTIVE">Ngưng dùng</option>
-            </select>
+            </NativeSelect>
           </label>
           <label className="flex min-h-11 items-center gap-3 rounded-xl border border-[#d7dce5] bg-white px-3 text-sm font-semibold text-[#3f4654]">
-            <input checked={form.requiresSerial} className="h-4 w-4 accent-[#3e8375]" onChange={(event) => setForm((current) => current ? { ...current, requiresSerial: event.target.checked } : current)} type="checkbox" />
+            <Input checked={form.requiresSerial} className="h-4 w-4 accent-[#3e8375]" onChange={(event) => setForm((current) => current ? { ...current, requiresSerial: event.target.checked } : current)} type="checkbox" />
             Ghi nhận S/N khi có
           </label>
           <TextInput label="Ghi chú" onChange={(value) => setForm((current) => current ? { ...current, description: value } : current)} value={form.description} wide />
@@ -1042,7 +1031,7 @@ function SearchEntityPicker<T extends { id: string }>({
           {open ? (
             <>
               <Search className="shrink-0 text-[#667085]" size={16} aria-hidden="true" />
-              <input autoComplete="new-password" autoCorrect="off" autoFocus aria-autocomplete="list" aria-controls={`${inputId}-options`} aria-expanded="true" aria-label={`Tìm ${label.toLowerCase()}`} className="h-7 min-w-0 flex-1 bg-transparent outline-none placeholder:font-normal placeholder:text-[#98a2b3]" id={inputId} name={`entity-search-${inputId}`} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setOpen(false); } }} placeholder={placeholder} role="combobox" spellCheck={false} value={search} />
+              <Input autoComplete="new-password" autoCorrect="off" autoFocus aria-autocomplete="list" aria-controls={`${inputId}-options`} aria-expanded="true" aria-label={`Tìm ${label.toLowerCase()}`} className="h-7 min-w-0 flex-1 bg-transparent outline-none placeholder:font-normal placeholder:text-[#98a2b3]" id={inputId} name={`entity-search-${inputId}`} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setOpen(false); } }} placeholder={placeholder} role="combobox" spellCheck={false} value={search} />
               <button aria-label="Đóng danh sách" className="grid size-7 shrink-0 place-items-center rounded text-[#667085] hover:bg-[#f2f4f7]" onClick={() => setOpen(false)} type="button"><X size={15} /></button>
             </>
           ) : (
@@ -1073,7 +1062,7 @@ function SearchEntityPicker<T extends { id: string }>({
 function MovementCard({ movement }: { movement: StockMovementRow }) {
   const quantity = Number(movement.quantityDelta || 0);
   return (
-    <article className="grid gap-3 rounded-[18px] bg-[#fafafa] p-4 shadow-[inset_0_0_0_1px_rgba(24,24,27,0.06)] min-[980px]:grid-cols-[minmax(0,1fr)_180px_220px] min-[980px]:items-center">
+    <article className="grid gap-3 rounded-xl bg-[#fafafa] p-4 shadow-[inset_0_0_0_1px_rgba(24,24,27,0.06)] min-[980px]:grid-cols-[minmax(0,1fr)_180px_220px] min-[980px]:items-center">
       <div className="min-w-0">
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <span className={`rounded-lg px-2.5 py-1 text-xs font-bold ${movementTypeTone(movement.type)}`}>{movementTypeLabel(movement.type)}</span>
@@ -1104,7 +1093,7 @@ function MovementCard({ movement }: { movement: StockMovementRow }) {
 
 function InventoryMetric({ label, tone = 'neutral', value }: { label: string; tone?: 'neutral' | 'warn'; value: number | string }) {
   return (
-    <div className={`rounded-[18px] border p-4 ${tone === 'warn' ? 'border-[#f2d5d8] bg-[#fff8f8]' : 'border-[#e4e4e7] bg-white'}`}>
+    <div className={`rounded-xl border p-4 ${tone === 'warn' ? 'border-[#f2d5d8] bg-[#fff8f8]' : 'border-[#e4e4e7] bg-white'}`}>
       <span className="text-xs font-semibold text-[#667085]">{label}</span>
       <strong className="mt-1 block text-2xl leading-none text-[#202124]">{value}</strong>
     </div>
@@ -1133,11 +1122,11 @@ function UnitSelect({ label, onChange, value }: { label: string; onChange: (valu
   return (
     <label className={fieldLabelClass}>
       {label}
-      <select className={fieldClass} onChange={(event) => onChange(event.target.value)} value={value || 'cái'}>
+      <NativeSelect className={fieldClass} onChange={(event) => onChange(event.target.value)} value={value || 'cái'}>
         {accessoryUnits.map((unit) => (
           <option key={unit} value={unit}>{unit}</option>
         ))}
-      </select>
+      </NativeSelect>
     </label>
   );
 }

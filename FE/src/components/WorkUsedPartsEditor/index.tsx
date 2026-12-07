@@ -1,3 +1,5 @@
+import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
 import { Plus, Trash2 } from 'lucide-react';
 
 export type UsedPartDraft = {
@@ -80,7 +82,7 @@ export function WorkUsedPartsEditor({
   }
 
   return (
-    <section className="rounded-[24px] border border-[#e4e4e7] bg-white/95 p-5 shadow-[0_8px_24px_rgba(24,24,27,0.05)] sm:p-6">
+    <section className="rounded-xl border border-[#e4e4e7] bg-white/95 p-5 shadow-[0_8px_24px_rgba(24,24,27,0.05)] sm:p-6">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3 border-b border-[#eeeeee] pb-4">
         <div>
           <span className="text-xs font-bold uppercase tracking-[0.16em] text-[#18181b]">Phụ kiện thay thế</span>
@@ -100,17 +102,17 @@ export function WorkUsedPartsEditor({
         {items.map((item, index) => (
           <article className="grid gap-3 rounded-2xl border border-[#eeeeee] bg-[#fafafa] p-3" key={`${index}-${item.componentAccessoryId}`}>
             <div className="grid gap-3 md:grid-cols-[minmax(0,1.4fr)_90px_110px_130px_130px_auto]">
-              <select className={inputClass} onChange={(event) => selectAccessory(index, event.target.value)} value={item.componentAccessoryId}>
+              <NativeSelect className={inputClass} onChange={(event) => selectAccessory(index, event.target.value)} value={item.componentAccessoryId}>
                 <option value="">Chọn phụ kiện theo model</option>
                 {accessories.map((accessory) => (
                   <option key={accessory.id} value={accessory.id}>
                     {[accessory.code, accessory.name, accessory.component?.name].filter(Boolean).join(' - ')}
                   </option>
                 ))}
-              </select>
-              <input className={inputClass} min={0.01} onChange={(event) => updateItem(index, { quantity: Number(event.target.value) })} step={0.01} type="number" value={item.quantity} />
-              <input className={inputClass} onChange={(event) => updateItem(index, { unit: event.target.value })} placeholder="Đơn vị" value={item.unit} />
-              <input className={inputClass} min={0} onChange={(event) => updateItem(index, { unitPrice: Number(event.target.value) })} placeholder="Giá bán" step={1000} type="number" value={item.unitPrice || ''} />
+              </NativeSelect>
+              <Input className={inputClass} min={0.01} onChange={(event) => updateItem(index, { quantity: Number(event.target.value) })} step={0.01} type="number" value={item.quantity} />
+              <Input className={inputClass} onChange={(event) => updateItem(index, { unit: event.target.value })} placeholder="Đơn vị" value={item.unit} />
+              <Input className={inputClass} min={0} onChange={(event) => updateItem(index, { unitPrice: Number(event.target.value) })} placeholder="Giá bán" step={1000} type="number" value={item.unitPrice || ''} />
               <div className="grid h-10 content-center rounded-xl border border-[#ded8d8] bg-white px-3 text-sm font-bold text-[#177245]">
                 {formatMoney(Number(item.quantity || 0) * Number(item.unitPrice || 0))}
               </div>
@@ -119,10 +121,10 @@ export function WorkUsedPartsEditor({
               </button>
             </div>
             <div className="grid gap-3 md:grid-cols-2">
-              <input className={inputClass} onChange={(event) => updateItem(index, { name: event.target.value })} placeholder="Tên phụ kiện nếu nhập ngoài danh mục" value={item.name} />
-              <input className={inputClass} onChange={(event) => updateItem(index, { serialNumber: event.target.value })} placeholder="S/N phụ kiện nếu có" value={item.serialNumber} />
+              <Input className={inputClass} onChange={(event) => updateItem(index, { name: event.target.value })} placeholder="Tên phụ kiện nếu nhập ngoài danh mục" value={item.name} />
+              <Input className={inputClass} onChange={(event) => updateItem(index, { serialNumber: event.target.value })} placeholder="S/N phụ kiện nếu có" value={item.serialNumber} />
             </div>
-            <input className={inputClass} onChange={(event) => updateItem(index, { note: event.target.value })} placeholder="Ghi chú" value={item.note} />
+            <Input className={inputClass} onChange={(event) => updateItem(index, { note: event.target.value })} placeholder="Ghi chú" value={item.note} />
           </article>
         ))}
       </div>

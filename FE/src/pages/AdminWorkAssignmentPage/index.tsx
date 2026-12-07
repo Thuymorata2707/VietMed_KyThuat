@@ -1,7 +1,10 @@
+import { NativeSelect } from '@/components/ui/native-select';
+import { SearchField } from '@/components/DataListControls';
+import { Textarea } from '@/components/ui/textarea';
 import { Archive, CheckCircle2, ClipboardCheck, Eye, Loader2, PackageCheck, RefreshCw, Search, UserCheck, Wrench } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ApiUser, Paginated, apiFetch, apiFetchAllPages, getApiBaseUrl, getToken } from '../../api';
 import { Notice } from '../../components/Notice';
 import { PageFrame } from '../../components/PageFrame';
@@ -44,6 +47,7 @@ type RepairAssignment = {
   priority?: string | null;
   reportedAt?: string | null;
   engineer?: ApiUser | null;
+  assignments?: Array<{ isLead?: boolean; engineer: ApiUser }>;
   createdBy?: ApiUser | null;
   machine?: WorkMachine | null;
 };
@@ -58,6 +62,7 @@ type MaintenanceAssignment = {
   type?: string | null;
   scheduledDate?: string | null;
   engineer?: ApiUser | null;
+  assignments?: Array<{ isLead?: boolean; engineer: ApiUser }>;
   machine?: WorkMachine | null;
 };
 
@@ -69,6 +74,7 @@ type InstallationAssignment = {
   reviewNote?: string | null;
   installedAt?: string | null;
   installedBy?: ApiUser | null;
+  assignments?: Array<{ isLead?: boolean; engineer: ApiUser }>;
   plannedModelName?: string | null;
   plannedMachineModel?: {
     name?: string | null;
@@ -95,6 +101,7 @@ type WorkItem = {
   status: string;
   date?: string | null;
   engineer?: ApiUser | null;
+  engineers?: ApiUser[];
   createdBy?: ApiUser | null;
   machine?: WorkMachine | null;
   customer?: { name?: string | null; province?: string | null } | null;
@@ -145,11 +152,13 @@ type ReviewMachine = {
 
 export function AdminWorkAssignmentPage() {
   const queryClient = useQueryClient();
+  const [searchParams] = useSearchParams();
   const [assignmentByKey, setAssignmentByKey] = useState<Record<string, string>>({});
-  const [workArea, setWorkArea] = useState<WorkArea>('dispatch');
+  const [workArea, setWorkArea] = useState<WorkArea>(() => searchParams.get('area') === 'dispatch' ? 'dispatch' : 'approval');
   const [kindFilter, setKindFilter] = useState<KindFilter>('all');
   const [engineerFilter, setEngineerFilter] = useState('');
   const [workPage, setWorkPage] = useState(1);
+  const [workPageSize, setWorkPageSize] = useState(20);
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [pendingMachinePage, setPendingMachinePage] = useState(1);
@@ -295,15 +304,15 @@ export function AdminWorkAssignmentPage() {
   const items = useMemo(() => {
     return allItems
       .filter((item) => {
-        if (workArea === 'approval') return item.reviewStatus === 'PENDING';
+        if (workArea === 'approval') return item.reviewStatus === 'PENDING' || isCompleted(item.status);
         if (workArea === 'dispatch') return !isClosed(item.status) && item.reviewStatus !== 'PENDING';
         return false;
       })
       .filter((item) => kindFilter === 'all' || item.kind === kindFilter)
       .filter((item) => {
         if (!engineerFilter) return true;
-        if (engineerFilter === '__unassigned') return !item.engineer?.id;
-        return item.engineer?.id === engineerFilter;
+        if (engineerFilter === '__unassigned') return workItemEngineers(item).length === 0;
+        return workItemEngineers(item).some((engineer) => engineer.id === engineerFilter);
       })
       .sort((left, right) => urgencyRank(left) - urgencyRank(right) || dateRank(right) - dateRank(left) || left.code.localeCompare(right.code));
   }, [allItems, engineerFilter, kindFilter, workArea]);
@@ -350,11 +359,14 @@ export function AdminWorkAssignmentPage() {
   }
 
   const dispatchCount = allItems.filter((item) => !isClosed(item.status) && item.reviewStatus !== 'PENDING').length;
-  const unassignedCount = allItems.filter((item) => !item.engineer?.id && !isClosed(item.status) && item.reviewStatus !== 'PENDING').length;
+  const unassignedCount = allItems.filter((item) => !workItemEngineers(item).length && !isClosed(item.status) && item.reviewStatus !== 'PENDING').length;
   const pendingReviewCount = allItems.filter((item) => item.reviewStatus === 'PENDING').length;
-  const workPageSize = 20;
+  const completedReviewCount = allItems.filter((item) => isCompleted(item.status) && item.reviewStatus !== 'PENDING').length;
   const workPageCount = Math.max(1, Math.ceil(items.length / workPageSize));
   const visibleWorkItems = items.slice((workPage - 1) * workPageSize, workPage * workPageSize);
+  useEffect(() => {
+    setWorkPage((current) => Math.min(current, workPageCount));
+  }, [workPageCount]);
   const groupedItems = useMemo(
     () => groupWorkItems(visibleWorkItems, workArea === 'approval' ? 'review' : 'all'),
     [visibleWorkItems, workArea],
@@ -441,8 +453,8 @@ export function AdminWorkAssignmentPage() {
         </Button>
         <Button aria-pressed={workArea === 'approval'} className={`dispatch-mode-card h-auto min-h-[84px] justify-start gap-3 rounded-xl border p-4 text-left shadow-none ${workArea === 'approval' ? 'is-selected' : ''}`} onClick={() => { setWorkArea('approval'); setEngineerFilter(''); }} type="button" variant="outline">
           <span className="dispatch-mode-icon"><ClipboardCheck size={19} /></span>
-          <span className="grid min-w-0 flex-1 gap-1"><strong>Duyệt phiếu kỹ thuật</strong><span>Hồ sơ kỹ thuật cần xem xét</span></span>
-          <span className="dispatch-mode-count">{pendingReviewCount}</span>
+          <span className="grid min-w-0 flex-1 gap-1"><strong>Duyệt phiếu kỹ thuật</strong><span>{pendingReviewCount} chờ duyệt · {completedReviewCount} đã hoàn thành</span></span>
+          <span className="dispatch-mode-count">{pendingReviewCount + completedReviewCount}</span>
         </Button>
         <Button aria-pressed={workArea === 'machines'} className={`dispatch-mode-card h-auto min-h-[84px] justify-start gap-3 rounded-xl border p-4 text-left shadow-none ${workArea === 'machines' ? 'is-selected' : ''}`} onClick={() => { setWorkArea('machines'); setPendingMachinePage(1); }} type="button" variant="outline">
           <span className="dispatch-mode-icon"><PackageCheck size={19} /></span>
@@ -471,22 +483,19 @@ export function AdminWorkAssignmentPage() {
           <Card className="dispatch-queue-card min-w-0 overflow-hidden rounded-xl border-[#e5e1dc] bg-card shadow-none">
             <div className="grid gap-3 border-b border-[#e9e5e1] bg-white p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-lg font-semibold text-[#30383c]">{workArea === 'approval' ? 'Phiếu chờ phê duyệt' : 'Công việc đang mở'}</h2>
+                <h2 className="text-lg font-semibold text-[#30383c]">{workArea === 'approval' ? 'Phiếu chờ duyệt & đã hoàn thành' : 'Công việc đang mở'}</h2>
                 <Badge className="font-medium" variant="secondary">{loading ? 'Đang tải' : `${items.length} việc`}</Badge>
               </div>
               <div className={`dispatch-search-grid grid gap-2 ${workArea === 'dispatch' ? 'is-dispatch' : 'is-approval'}`}>
-                <label className="flex h-11 min-w-0 items-center gap-2 rounded-lg border border-[#d8d4d0] bg-white px-3 text-[#737a7d] focus-within:border-[#a43a44] focus-within:shadow-[0_0_0_3px_rgba(164,58,68,0.13)]">
-                  <Search size={16} />
-                  <Input className="h-9 min-w-0 flex-1 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0" onChange={(event) => setQuery(event.target.value)} placeholder="Tìm mã phiếu, thiết bị hoặc khách hàng" value={query} />
-                </label>
-                <select aria-label="Loại công việc" className="form-input h-11" onChange={(event) => setKindFilter(event.target.value as KindFilter)} value={kindFilter}>
+                <SearchField ariaLabel="Tìm phiếu và thiết bị" className="min-h-11" onChange={setQuery} onClear={() => setQuery('')} placeholder="Tìm mã phiếu, thiết bị hoặc khách hàng" value={query} />
+                <NativeSelect aria-label="Loại công việc" className="form-input h-11" onChange={(event) => setKindFilter(event.target.value as KindFilter)} value={kindFilter}>
                   <option value="all">Tất cả loại việc</option><option value="installation">Lắp đặt</option><option value="repair">Sửa chữa</option><option value="maintenance">Bảo trì</option>
-                </select>
+                </NativeSelect>
                 {workArea === 'dispatch' ? (
-                  <select aria-label="Lọc theo kỹ sư" className="form-input h-11" onChange={(event) => setEngineerFilter(event.target.value)} value={engineerFilter}>
+                  <NativeSelect aria-label="Lọc theo kỹ sư" className="form-input h-11" onChange={(event) => setEngineerFilter(event.target.value)} value={engineerFilter}>
                     <option value="">Tất cả kỹ sư</option><option value="__unassigned">Chưa phân công</option>
                     {engineers.map((engineer) => <option key={engineer.id} value={engineer.id}>{technicalUserName(engineer)}</option>)}
-                  </select>
+                  </NativeSelect>
                 ) : null}
               </div>
             </div>
@@ -495,8 +504,8 @@ export function AdminWorkAssignmentPage() {
               {!loading && !items.length ? (
                 <div className="grid min-h-40 place-items-center gap-2 p-6 text-center text-muted-foreground">
                   <UserCheck size={20} />
-                  <strong className="text-sm text-foreground">{workArea === 'approval' ? 'Không có phiếu chờ phê duyệt' : 'Không có công việc phù hợp'}</strong>
-                  <span className="text-xs">{workArea === 'approval' ? 'Các phiếu mới gửi duyệt sẽ xuất hiện tại đây.' : 'Thử thay đổi từ khóa hoặc bộ lọc.'}</span>
+                  <strong className="text-sm text-foreground">{workArea === 'approval' ? 'Không có phiếu cần duyệt hoặc đã hoàn thành' : 'Không có công việc phù hợp'}</strong>
+                  <span className="text-xs">{workArea === 'approval' ? 'Phiếu gửi duyệt và phiếu đã hoàn thành sẽ xuất hiện tại đây.' : 'Thử thay đổi từ khóa hoặc bộ lọc.'}</span>
                 </div>
               ) : null}
               {!loading ? groupedItems.map((group) => (
@@ -508,9 +517,19 @@ export function AdminWorkAssignmentPage() {
                 </section>
               )) : null}
             </div>
-            {!loading && items.length > workPageSize ? (
+            {!loading ? (
               <nav aria-label="Phân trang công việc" className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e9e5e1] px-4 py-3">
-                <span className="text-xs text-muted-foreground">Hiển thị {(workPage - 1) * workPageSize + 1}–{Math.min(workPage * workPageSize, items.length)} trong {items.length} phiếu</span>
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="text-xs text-muted-foreground">{items.length ? `Hiển thị ${(workPage - 1) * workPageSize + 1}–${Math.min(workPage * workPageSize, items.length)} trong ${items.length} phiếu` : '0 phiếu'}</span>
+                  <label className="flex h-9 w-fit items-center gap-2 rounded-lg border border-[#d8d4d0] bg-white px-2.5 text-xs font-medium text-muted-foreground">
+                    Mỗi trang
+                    <NativeSelect aria-label="Số công việc mỗi trang" className="h-7 rounded-md border border-input bg-background px-2 text-sm text-foreground" onChange={(event) => { setWorkPageSize(Number(event.target.value)); setWorkPage(1); }} value={workPageSize}>
+                      <option value={20}>20</option>
+                      <option value={50}>50</option>
+                      <option value={100}>100</option>
+                    </NativeSelect>
+                  </label>
+                </div>
                 <div className="flex items-center gap-2">
                   <button className="rounded-md border px-3 py-1.5 text-xs disabled:opacity-40" disabled={workPage <= 1} onClick={() => setWorkPage((page) => Math.max(1, page - 1))} type="button">Trước</button>
                   <span aria-live="polite" className="text-xs tabular-nums">Trang {workPage}/{workPageCount}</span>
@@ -563,10 +582,7 @@ function PendingMachineReviewPanel({ machines, totalCount, loading, error, page,
         <Badge variant="secondary">{totalCount.toLocaleString('vi-VN')} máy chờ</Badge>
       </div>
 
-      <label className="mt-4 flex h-10 max-w-xl items-center gap-2 rounded-md border border-input bg-background px-3 text-muted-foreground focus-within:ring-[3px] focus-within:ring-ring/35">
-        <Search aria-hidden="true" size={16} />
-        <Input className="h-full border-0 bg-transparent px-0 shadow-none focus-visible:ring-0" onChange={(event) => onSearchChange(event.target.value)} placeholder="Tìm serial, mã máy, model, khách hàng" value={search} />
-      </label>
+      <SearchField ariaLabel="Tìm máy cần kiểm tra" className="mt-4 w-full max-w-xl" onChange={onSearchChange} onClear={() => onSearchChange('')} placeholder="Tìm serial, mã máy, model, khách hàng" value={search} />
 
       {error ? (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#f4c7c3] bg-white px-3 py-2.5 text-sm text-[#b42318]" role="alert">
@@ -712,7 +728,7 @@ function WorkDispatchRow({
           </span>
         ) : null}
         <span className="[overflow-wrap:anywhere] text-[13px] font-semibold text-[#333333]">
-          {item.engineer?.fullName || item.engineer?.email || 'Chưa có kỹ sư'}
+          {workItemEngineers(item).map((engineer) => engineer.fullName || engineer.email).filter(Boolean).join(', ') || 'Chưa có kỹ sư'}
         </span>
       </div>
       <div className={`${pendingReview ? 'col-span-full grid min-w-0 gap-3' : 'col-span-full grid gap-2.5 min-[821px]:col-start-3 min-[821px]:col-span-1 min-[821px]:row-span-2 min-[821px]:row-start-1 min-[1181px]:col-auto min-[1181px]:row-auto'}`}>
@@ -742,7 +758,7 @@ function WorkDispatchRow({
           </div>
         ) : (
           <div className="grid min-w-0 gap-2 max-[560px]:grid-cols-1 min-[561px]:grid-cols-[minmax(0,1fr)_auto] min-[821px]:grid-cols-1 min-[1181px]:grid-cols-[minmax(0,1fr)_auto]">
-            <select
+            <NativeSelect
               aria-label={`Chọn kỹ sư cho ${item.code}`}
               className="form-input h-10 min-w-0"
               onChange={(event) => onSelectEngineer(event.target.value)}
@@ -754,7 +770,7 @@ function WorkDispatchRow({
                   {technicalUserName(engineer)}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
             <Button
               className="primary-button w-full min-[561px]:w-auto min-[821px]:w-full min-[1181px]:w-auto"
               disabled={!assignmentByKey[item.key] || assigningKey === item.key}
@@ -771,7 +787,7 @@ function WorkDispatchRow({
           <div className="col-span-full grid min-w-0 gap-3 rounded-2xl border border-[#e4e4e7] bg-[#fafafa] p-3 min-[900px]:grid-cols-2">
             <ReviewAttachmentsPanel item={item} />
             <QualityReviewChecklist item={item} />
-            <textarea
+            <Textarea
               className="form-input min-h-16 min-[900px]:col-span-2"
               onChange={(event) => onReviewNoteChange(event.target.value)}
               placeholder={deleteRequest ? 'Ghi chú nếu không duyệt xóa' : 'Ghi chú nếu trả kỹ sư bổ sung'}
@@ -886,23 +902,23 @@ function groupWorkItems(items: WorkItem[], filter: WorkFilter) {
     {
       key: 'unassigned',
       title: 'Chưa phân kỹ sư',
-      items: items.filter((item) => !item.engineer?.id).sort(compareWorkItemsByDateDesc),
+      items: items.filter((item) => !workItemEngineers(item).length).sort(compareWorkItemsByDateDesc),
     },
     {
       key: 'active',
       title: 'Đang thực hiện',
-      items: items.filter((item) => item.engineer?.id && item.reviewStatus !== 'PENDING' && !isClosed(item.status)).sort(compareWorkItemsByDateDesc),
+      items: items.filter((item) => workItemEngineers(item).length > 0 && item.reviewStatus !== 'PENDING' && !isClosed(item.status)).sort(compareWorkItemsByDateDesc),
     },
     {
       key: 'closed',
-      title: 'Đã đóng',
-      items: items.filter((item) => item.engineer?.id && item.reviewStatus !== 'PENDING' && isClosed(item.status)).sort(compareWorkItemsByDateDesc),
+      title: 'Đã hoàn thành · xem lại',
+      items: items.filter((item) => item.reviewStatus !== 'PENDING' && isCompleted(item.status)).sort(compareWorkItemsByDateDesc),
     },
   ];
 
   const visibleGroups =
     filter === 'review'
-      ? groups.filter((group) => group.key === 'review' && group.items.length)
+      ? groups.filter((group) => ['review', 'closed'].includes(group.key) && group.items.length)
       : filter === 'unassigned'
         ? groups.filter((group) => group.key === 'unassigned' && group.items.length)
         : filter === 'active'
@@ -931,6 +947,7 @@ function buildWorkItems(repairs: RepairAssignment[], maintenances: MaintenanceAs
       status: item.status,
       date: item.reportedAt,
       engineer: item.engineer,
+      engineers: getAssignedEngineers(item.assignments, item.engineer),
       createdBy: item.createdBy,
       machine: item.machine,
       customer: item.machine?.customer,
@@ -946,6 +963,7 @@ function buildWorkItems(repairs: RepairAssignment[], maintenances: MaintenanceAs
       status: item.status,
       date: item.scheduledDate,
       engineer: item.engineer,
+      engineers: getAssignedEngineers(item.assignments, item.engineer),
       machine: item.machine,
       customer: item.machine?.customer,
       reviewStatus: item.reviewStatus,
@@ -960,6 +978,7 @@ function buildWorkItems(repairs: RepairAssignment[], maintenances: MaintenanceAs
       status: item.status,
       date: item.installedAt,
       engineer: item.installedBy,
+      engineers: getAssignedEngineers(item.assignments, item.installedBy),
       machine: item.machine,
       customer: item.customer ?? item.machine?.customer,
       reviewStatus: item.reviewStatus,
@@ -968,10 +987,20 @@ function buildWorkItems(repairs: RepairAssignment[], maintenances: MaintenanceAs
   ] satisfies WorkItem[];
 }
 
+function getAssignedEngineers(assignments: Array<{ engineer: ApiUser }> | undefined, fallback?: ApiUser | null) {
+  const engineers = assignments?.map((assignment) => assignment.engineer).filter((engineer) => Boolean(engineer?.id)) ?? [];
+  if (!engineers.length && fallback?.id) engineers.push(fallback);
+  return [...new Map(engineers.map((engineer) => [engineer.id, engineer])).values()];
+}
+
+function workItemEngineers(item: WorkItem) {
+  return item.engineers?.length ? item.engineers : item.engineer?.id ? [item.engineer] : [];
+}
+
 function buildEngineerLoads(engineers: ApiUser[], items: WorkItem[]) {
   return engineers
     .map((engineer) => {
-      const relatedItems = items.filter((item) => item.engineer?.id === engineer.id);
+      const relatedItems = items.filter((item) => workItemEngineers(item).some((assigned) => assigned.id === engineer.id));
       return {
         id: engineer.id,
         name: technicalUserName(engineer),
@@ -987,7 +1016,7 @@ function urgencyRank(item: WorkItem) {
   const slaState = slaStateForItem(item);
   if (slaState === 'overdue') return 0;
   if (item.reviewStatus === 'PENDING') return 1;
-  if (!item.engineer?.id) return 2;
+  if (!workItemEngineers(item).length) return 2;
   if (slaState === 'due-soon') return 3;
   if (item.status === 'WAITING_PARTS') return 4;
   if (!isClosed(item.status)) return 5;
@@ -1008,7 +1037,7 @@ function actionLabel(item: WorkItem) {
   if (item.reviewStatus === 'PENDING') return 'Cần xác nhận báo cáo';
   if (item.reviewStatus === 'APPROVED' && isClosed(item.status)) return 'Đã hoàn tất';
   if (item.reviewStatus === 'APPROVED') return 'Đã phê duyệt';
-  if (!item.engineer?.id) return 'Cần phân công';
+  if (!workItemEngineers(item).length) return 'Cần phân công';
   if (!isClosed(item.status)) return 'Đang theo dõi';
   return '';
 }
@@ -1020,7 +1049,7 @@ function actionTone(item: WorkItem): Tone {
   if (isDeleteRequest(item)) return 'danger';
   if (item.reviewStatus === 'PENDING') return 'warn';
   if (item.reviewStatus === 'APPROVED') return 'good';
-  if (!item.engineer?.id) return 'danger';
+  if (!workItemEngineers(item).length) return 'danger';
   if (!isClosed(item.status)) return 'neutral';
   return 'good';
 }
@@ -1078,15 +1107,18 @@ function buildAssignmentMap(repairs: RepairAssignment[], maintenances: Maintenan
   const map: Record<string, string> = {};
 
   repairs.forEach((item) => {
-    if (item.engineer?.id) map[`repair:${item.id}`] = item.engineer.id;
+    const engineer = item.assignments?.[0]?.engineer ?? item.engineer;
+    if (engineer?.id) map[`repair:${item.id}`] = engineer.id;
   });
 
   maintenances.forEach((item) => {
-    if (item.engineer?.id) map[`maintenance:${item.id}`] = item.engineer.id;
+    const engineer = item.assignments?.[0]?.engineer ?? item.engineer;
+    if (engineer?.id) map[`maintenance:${item.id}`] = engineer.id;
   });
 
   installations.forEach((item) => {
-    if (item.installedBy?.id) map[`installation:${item.id}`] = item.installedBy.id;
+    const engineer = item.assignments?.[0]?.engineer ?? item.installedBy;
+    if (engineer?.id) map[`installation:${item.id}`] = engineer.id;
   });
 
   return map;
@@ -1148,7 +1180,7 @@ function workTone(item: WorkItem): Tone {
   if (slaStateForItem(item) === 'overdue') return 'danger';
   if (item.reviewStatus === 'PENDING') return 'warn';
   if (item.reviewStatus === 'APPROVED' || isClosed(item.status)) return 'good';
-  if (!item.engineer?.id) return 'danger';
+  if (!workItemEngineers(item).length) return 'danger';
   return 'neutral';
 }
 
@@ -1183,7 +1215,7 @@ function reviewStatusTone(value?: WorkReviewStatus | null): Tone {
 function slaStateForItem(item: WorkItem): 'overdue' | 'due-soon' | 'ok' {
   if (isClosed(item.status)) return 'ok';
   if (item.status === 'WAITING_PARTS') return 'ok';
-  if (!item.date) return item.engineer?.id ? 'ok' : 'due-soon';
+  if (!item.date) return workItemEngineers(item).length ? 'ok' : 'due-soon';
 
   const ageDays = Math.max(0, Math.floor((Date.now() - dateRank(item)) / 86_400_000));
   const threshold = slaThresholdDays(item);
@@ -1193,7 +1225,7 @@ function slaStateForItem(item: WorkItem): 'overdue' | 'due-soon' | 'ok' {
 }
 
 function slaThresholdDays(item: WorkItem) {
-  if (!item.engineer?.id) return 1;
+  if (!workItemEngineers(item).length) return 1;
   if (item.kind === 'repair') return 3;
   if (item.kind === 'maintenance') return 1;
   return 2;
@@ -1211,6 +1243,10 @@ function machineReviewGaps(machine: ReviewMachine) {
 
 function isClosed(status: string) {
   return ['COMPLETED', 'CANCELLED', 'INSTALLED'].includes(status);
+}
+
+function isCompleted(status: string) {
+  return ['COMPLETED', 'INSTALLED'].includes(status);
 }
 
 function formatDate(value: string) {

@@ -52,6 +52,7 @@ type EngineerFilterOption = {
   } | null;
   engineerProfile: {
     expertiseGroup: string | null;
+    photoUrl: string | null;
   } | null;
 };
 
@@ -71,6 +72,7 @@ type WorkReportRow = {
   completedAt: Date | null;
   engineerId: string | null;
   engineer: string;
+  engineers?: Array<{ id: string; name: string }>;
   customerId: string | null;
   customer: string;
   province: string;
@@ -570,7 +572,16 @@ export class ReportsService {
       },
       summary,
       byEngineer: this.groupTechnicalRows(
-        rows,
+        rows.flatMap((row) => {
+          const participants = this.workRowEngineers(row);
+          return participants.length
+            ? participants.map((participant) => ({
+                ...row,
+                engineerId: participant.id,
+                engineer: participant.name,
+              }))
+            : [{ ...row, engineerId: null, engineer: 'Chưa phân công' }];
+        }),
         (row) => row.engineerId || row.engineer || 'Chưa phân công',
         (row) => row.engineer || 'Chưa phân công',
       ),
@@ -673,12 +684,7 @@ export class ReportsService {
       if (customerKey) customers.add(customerKey);
       const machineKey = this.machineKey(row);
       if (machineKey) machines.add(machineKey);
-      const engineerKey =
-        row.engineerId ||
-        (row.engineer && row.engineer !== 'Chưa phân công'
-          ? row.engineer
-          : null);
-      if (engineerKey) engineers.add(engineerKey);
+      for (const engineer of this.workRowEngineers(row)) engineers.add(engineer.id);
       const provinceKey = this.provinceKey(row);
       if (provinceKey) provinces.add(provinceKey);
     }
@@ -1118,6 +1124,7 @@ export class ReportsService {
         engineerProfile: {
           select: {
             expertiseGroup: true,
+            photoUrl: true,
           },
         },
       },
@@ -1420,6 +1427,33 @@ export class ReportsService {
     return fullName || email || 'Chưa phân công';
   }
 
+  private assignedEngineerNames(
+    assignments: Array<{ engineer: { id: string; fullName: string | null; email: string | null } }> | undefined,
+    fallback?: { id?: string | null; fullName?: string | null; email?: string | null } | null,
+  ) {
+    const participants = this.assignedEngineerParticipants(assignments, fallback);
+    return participants.map(({ name }) => name).join(', ') || 'Chưa phân công';
+  }
+
+  private assignedEngineerParticipants(
+    assignments: Array<{ engineer: { id: string; fullName: string | null; email: string | null } }> | undefined,
+    fallback?: { id?: string | null; fullName?: string | null; email?: string | null } | null,
+  ) {
+    const participants = (assignments || [])
+      .map(({ engineer }) => ({
+        id: engineer.id,
+        name: this.personName(engineer.fullName, engineer.email),
+      }))
+      .filter((engineer) => Boolean(engineer.id));
+    if (!participants.length && fallback?.id) {
+      participants.push({
+        id: fallback.id,
+        name: this.personName(fallback.fullName, fallback.email),
+      });
+    }
+    return [...new Map(participants.map((engineer) => [engineer.id, engineer])).values()];
+  }
+
   private modelName(item: {
     plannedModelName?: string | null;
     plannedMachineModel?: {
@@ -1456,6 +1490,7 @@ export class ReportsService {
       installedAt: true,
       installedById: true,
       installedBy: { select: { id: true, email: true, fullName: true } },
+      assignments: { select: { engineer: { select: { id: true, email: true, fullName: true } } } },
       customerId: true,
       customer: {
         select: {
@@ -1499,6 +1534,7 @@ export class ReportsService {
       completedAt: true,
       engineerId: true,
       engineer: { select: { id: true, email: true, fullName: true } },
+      assignments: { select: { engineer: { select: { id: true, email: true, fullName: true } } } },
       customerId: true,
       customer: {
         select: {
@@ -1588,6 +1624,7 @@ export class ReportsService {
       completedAt: true,
       engineerId: true,
       engineer: { select: { id: true, email: true, fullName: true } },
+      assignments: { select: { engineer: { select: { id: true, email: true, fullName: true } } } },
       customerId: true,
       customer: {
         select: {
@@ -1715,10 +1752,8 @@ export class ReportsService {
       date: item.installedAt,
       completedAt: item.installedAt,
       engineerId: item.installedById,
-      engineer: this.personName(
-        item.installedBy?.fullName,
-        item.installedBy?.email,
-      ),
+      engineers: this.assignedEngineerParticipants(item.assignments, item.installedBy),
+      engineer: this.assignedEngineerNames(item.assignments, item.installedBy),
       customerId: item.customerId,
       customer:
         item.customer?.shortName || item.customer?.name || 'Chưa có khách hàng',
@@ -1763,7 +1798,8 @@ export class ReportsService {
       date: item.reportedAt,
       completedAt: item.completedAt,
       engineerId: item.engineerId,
-      engineer: this.personName(item.engineer?.fullName, item.engineer?.email),
+      engineers: this.assignedEngineerParticipants(item.assignments, item.engineer),
+      engineer: this.assignedEngineerNames(item.assignments, item.engineer),
       customerId: item.customerId || item.machine?.customer?.id || null,
       customer:
         item.customer?.shortName ||
@@ -1847,7 +1883,8 @@ export class ReportsService {
       date: item.scheduledDate,
       completedAt: item.completedAt,
       engineerId: item.engineerId,
-      engineer: this.personName(item.engineer?.fullName, item.engineer?.email),
+      engineers: this.assignedEngineerParticipants(item.assignments, item.engineer),
+      engineer: this.assignedEngineerNames(item.assignments, item.engineer),
       customerId: item.customerId || item.machine?.customer?.id || null,
       customer:
         item.customer?.shortName ||
@@ -2118,6 +2155,14 @@ export class ReportsService {
       : null;
   }
 
+  private workRowEngineers(row: WorkReportRow) {
+    if (row.engineers?.length) return row.engineers;
+    if (row.engineerId && row.engineer && row.engineer !== 'Chưa phân công') {
+      return [{ id: row.engineerId, name: row.engineer }];
+    }
+    return [];
+  }
+
   private buildTechnicalEngineerDetails(
     rows: WorkReportRow[],
   ): TechnicalEngineerDetailRow[] {
@@ -2163,73 +2208,79 @@ export class ReportsService {
     >();
 
     for (const row of rows) {
-      const engineerKey = row.engineerId || row.engineer || 'unassigned';
-      const engineer = engineerGroups.get(engineerKey) ?? {
-        id: engineerKey,
-        label: row.engineer || 'Chưa phân công',
-        total: 0,
-        installation: 0,
-        repair: 0,
-        maintenance: 0,
-        demo: 0,
-        deviceService: 0,
-        applicationSupport: 0,
-        customers: new Set<string>(),
-        machines: new Set<string>(),
-        lastWorkedAt: null,
-        allRows: [],
-      };
+      const participants = this.workRowEngineers(row);
+      const engineerParticipants = participants.length
+        ? participants
+        : [{ id: 'unassigned', name: row.engineer || 'Chưa phân công' }];
+      for (const participant of engineerParticipants) {
+        const engineerKey = participant.id;
+        const engineer = engineerGroups.get(engineerKey) ?? {
+          id: engineerKey,
+          label: participant.name || 'Chưa phân công',
+          total: 0,
+          installation: 0,
+          repair: 0,
+          maintenance: 0,
+          demo: 0,
+          deviceService: 0,
+          applicationSupport: 0,
+          customers: new Set<string>(),
+          machines: new Set<string>(),
+          lastWorkedAt: null,
+          allRows: [],
+        };
 
-      this.addTechnicalRowToAggregate(engineer, row);
-      engineer.allRows.push(row);
-      engineerGroups.set(engineerKey, engineer);
+        this.addTechnicalRowToAggregate(engineer, row);
+        engineer.allRows.push(row);
+        engineerGroups.set(engineerKey, engineer);
 
-      const customerKey = this.customerKey(row) || '__no_customer__';
-      const customersForEngineer =
-        customerGroupsByEngineer.get(engineerKey) ??
-        new Map<
-          string,
-          {
-            id: string;
-            label: string;
-            province: string;
-            total: number;
-            installation: number;
-            repair: number;
-            maintenance: number;
-            demo: number;
-            deviceService: number;
-            applicationSupport: number;
-            customers: Set<string>;
-            machines: Set<string>;
-            lastWorkedAt: Date | null;
-            latestWork: WorkReportRow | null;
-          }
-        >();
-      const customer = customersForEngineer.get(customerKey) ?? {
-        id: customerKey,
-        label: row.customer || 'Chưa có khách hàng',
-        province: row.province || 'Chưa có tỉnh',
-        total: 0,
-        installation: 0,
-        repair: 0,
-        maintenance: 0,
-        demo: 0,
-        deviceService: 0,
-        applicationSupport: 0,
-        customers: new Set<string>(),
-        machines: new Set<string>(),
-        lastWorkedAt: null,
-        latestWork: null,
-      };
+        const customerKey = this.customerKey(row) || '__no_customer__';
+        const customersForEngineer =
+          customerGroupsByEngineer.get(engineerKey) ??
+          new Map<
+            string,
+            {
+              id: string;
+              label: string;
+              province: string;
+              total: number;
+              installation: number;
+              repair: number;
+              maintenance: number;
+              demo: number;
+              deviceService: number;
+              applicationSupport: number;
+              customers: Set<string>;
+              machines: Set<string>;
+              lastWorkedAt: Date | null;
+              latestWork: WorkReportRow | null;
+            }
+          >();
+        const customer = customersForEngineer.get(customerKey) ?? {
+          id: customerKey,
+          label: row.customer || 'Chưa có khách hàng',
+          province: row.province || 'Chưa có tỉnh',
+          total: 0,
+          installation: 0,
+          repair: 0,
+          maintenance: 0,
+          demo: 0,
+          deviceService: 0,
+          applicationSupport: 0,
+          customers: new Set<string>(),
+          machines: new Set<string>(),
+          lastWorkedAt: null,
+          latestWork: null,
+        };
 
-      this.addTechnicalRowToAggregate(customer, row);
-      customer.latestWork =
-        !customer.latestWork || row.date > customer.latestWork.date
-          ? row
-          : customer.latestWork;
-      customersForEngineer.set(customerKey, customer);
-      customerGroupsByEngineer.set(engineerKey, customersForEngineer);
+        this.addTechnicalRowToAggregate(customer, row);
+        customer.latestWork =
+          !customer.latestWork || row.date > customer.latestWork.date
+            ? row
+            : customer.latestWork;
+        customersForEngineer.set(customerKey, customer);
+        customerGroupsByEngineer.set(engineerKey, customersForEngineer);
+      }
     }
 
     return [...engineerGroups.values()]

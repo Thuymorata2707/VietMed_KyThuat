@@ -34,6 +34,12 @@ enum MachineInventoryStatus {
   SOLD
 }
 
+enum SerialNumberOwnerKind {
+  MACHINE
+  ACCESSORY
+  INSTALLATION
+}
+
 enum DemoLoanStatus {
   PLANNED
   HANDED_OVER
@@ -1051,6 +1057,17 @@ model Machine {
   updatedAt DateTime @updatedAt
 }
 
+model SerialNumberClaim {
+  normalizedSerialNumber String                @id @db.VarChar(191)
+  ownerKind              SerialNumberOwnerKind
+  ownerId                String                @db.VarChar(191)
+  installationCode       String?               @db.VarChar(191)
+  createdAt              DateTime              @default(now())
+  updatedAt              DateTime              @updatedAt
+
+  @@index([ownerKind, ownerId])
+}
+
 model MachineEngineerAssignment {
   machineId  String
   engineerId String
@@ -1202,7 +1219,7 @@ model MachineAccessory {
   code         String?
   name         String
   quantity     Int     @default(1)
-  serialNumber String? @unique
+  serialNumber String?
   description  String?
   note         String?
 
@@ -1212,6 +1229,7 @@ model MachineAccessory {
   @@index([machineId])
   @@index([componentAccessoryId])
   @@index([name])
+  @@index([serialNumber])
 }
 
 model ApplicationSupportCase {

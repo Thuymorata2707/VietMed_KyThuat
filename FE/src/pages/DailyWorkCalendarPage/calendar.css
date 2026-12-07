@@ -1,0 +1,116 @@
+.calendar-todo-strip {
+  align-items: stretch;
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding: 16px;
+  scroll-padding-inline: calc(50% - 150px);
+  scroll-snap-type: x proximity;
+  scrollbar-color: #c9c0bd transparent;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+}
+
+.calendar-todo-day {
+  background: #f8f7f6;
+  border: 1px solid #e8e3df;
+  border-radius: 16px;
+  display: flex;
+  flex: 0 0 clamp(278px, 29vw, 330px);
+  flex-direction: column;
+  gap: 12px;
+  max-height: 590px;
+  min-height: 420px;
+  min-width: 0;
+  padding: 12px;
+  scroll-snap-align: center;
+  transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.calendar-todo-day.is-today {
+  background: #fffaf8;
+  border-color: #bd7a83;
+  box-shadow: 0 6px 20px rgb(153 27 43 / 10%);
+  scroll-margin-inline: calc(50vw - 165px);
+}
+
+.calendar-todo-day.is-selected:not(.is-today) {
+  border-color: #a7b2c1;
+  box-shadow: 0 0 0 2px rgb(71 85 105 / 8%);
+}
+
+.calendar-todo-day-head {
+  align-items: center;
+  background: #fff;
+  border: 1px solid #eee8e5;
+  border-radius: 12px;
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  gap: 10px;
+  min-height: 70px;
+  padding: 10px;
+  text-align: left;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.calendar-todo-day-head:hover,
+.calendar-todo-day-head:focus-visible { background: #fff; border-color: #c98a91; outline: none; }
+.calendar-todo-date { align-items: center; background: #f7f2f0; border-radius: 10px; color: #6e2630; display: flex; flex: 0 0 46px; flex-direction: column; height: 48px; justify-content: center; }
+.calendar-todo-date strong { font-size: 19px; line-height: 1; }
+.calendar-todo-date span { font-size: 9px; font-weight: 700; margin-top: 3px; text-transform: uppercase; }
+.calendar-todo-day-title { display: grid; gap: 3px; min-width: 0; }
+.calendar-todo-day-title strong { color: #282c30; font-size: 13px; font-weight: 700; text-transform: capitalize; }
+.calendar-todo-day-title span { color: #77716c; font-size: 10px; }
+.calendar-today-pill { background: #f8ecee; border-radius: 999px; color: #8f1d2c; flex: 0 0 auto; font-size: 8px; font-weight: 800; letter-spacing: .04em; padding: 5px 7px; }
+
+.calendar-todo-day-list { align-content: start; display: grid; gap: 8px; min-height: 0; overflow-y: auto; padding: 1px 2px 2px 0; }
+.calendar-todo-task { align-items: start; background: #fff; border: 1px solid #ece8e6; border-radius: 12px; display: flex; gap: 9px; min-width: 0; padding: 10px; transition: border-color 140ms ease, transform 140ms ease; }
+.calendar-todo-task:hover { border-color: #d8c5c2; transform: translateY(-1px); }
+.calendar-todo-task-dot { border-radius: 50%; flex: 0 0 9px; height: 9px; margin-top: 4px; }
+.calendar-todo-task-content { display: grid; gap: 6px; min-width: 0; width: 100%; }
+.calendar-todo-task-title { align-items: start; display: flex; gap: 6px; justify-content: space-between; min-width: 0; }
+.calendar-todo-task-title strong { color: #303438; font-size: 12px; font-weight: 680; line-height: 1.45; min-width: 0; overflow-wrap: anywhere; }
+.calendar-todo-task-title > span { flex: 0 0 auto; white-space: nowrap; }
+.calendar-todo-task-meta { color: #77716c; font-size: 10px; line-height: 1.4; }
+.calendar-todo-task-note { color: #52525b; font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
+.calendar-todo-task-engineer { align-items: center; border-top: 1px solid #f0ecea; color: #65616a; display: flex; font-size: 10px; gap: 6px; margin-top: 1px; padding-top: 6px; }
+.calendar-todo-task-engineer > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.calendar-todo-empty { align-items: center; color: #9a9390; display: flex; flex: 1; flex-direction: column; font-size: 11px; gap: 8px; justify-content: center; min-height: 100px; text-align: center; }
+.calendar-todo-empty > span { align-items: center; border: 1px dashed #d9d2ce; border-radius: 50%; display: inline-flex; font-size: 19px; height: 34px; justify-content: center; width: 34px; }
+
+.calendar-view-toggle { align-items:center; background:#f3f1f0; border:1px solid #e8e3df; border-radius:12px; display:flex; gap:3px; padding:3px; }
+.calendar-view-toggle button { align-items:center; background:transparent; border:0; border-radius:9px; color:#697176; display:flex; height:36px; justify-content:center; width:38px; }
+.calendar-view-toggle button[aria-pressed="true"] { background:#fff; box-shadow:0 1px 3px #20202012; color:#991b2b; }
+.calendar-kanban { align-items:stretch; background:#f7f7f6; display:grid; gap:12px; grid-template-columns:repeat(4,minmax(250px,1fr)); overflow-x:auto; padding:16px; }
+.calendar-kanban-lane { background:#eeefed; border:1px solid #e6e7e5; border-radius:15px; display:flex; flex-direction:column; gap:10px; min-height:400px; min-width:0; padding:10px; }
+.calendar-kanban-lane>header { align-items:center; display:flex; justify-content:space-between; min-height:48px; padding:2px 3px 8px; }
+.calendar-kanban-lane>header>span { display:grid; gap:3px; }
+.calendar-kanban-lane>header strong { color:#30363a; font-size:13px; font-weight:700; }
+.calendar-kanban-lane>header small { color:#7a8083; font-size:10px; }
+.calendar-kanban-lane>header em { align-items:center; background:#e1e3e1; border-radius:999px; color:#60686b; display:inline-flex; font-size:11px; font-style:normal; font-weight:700; height:26px; justify-content:center; min-width:26px; padding:0 7px; }
+.calendar-kanban-cards { align-content:start; display:grid; gap:9px; }
+.calendar-kanban-card { background:#fff; border:1px solid #e5e6e5; border-radius:12px; color:inherit; cursor:pointer; display:grid; gap:8px; min-width:0; padding:12px; text-align:left; transition:border-color 140ms ease,box-shadow 140ms ease,transform 140ms ease; }
+.calendar-kanban-card:hover,.calendar-kanban-card:focus-visible { border-color:#c98a91; box-shadow:0 5px 14px #41151b0b; outline:none; transform:translateY(-1px); }
+.calendar-kanban-card-date { color:#8f1d2c; font-size:10px; font-weight:700; text-transform:capitalize; }
+.calendar-kanban-card>strong { color:#303438; font-size:13px; line-height:1.45; overflow-wrap:anywhere; }
+.calendar-kanban-card-note { color:#687176; font-size:11px; line-height:1.5; overflow-wrap:anywhere; }
+.calendar-kanban-card-footer { align-items:center; border-top:1px solid #f0f0ef; color:#626b70; display:flex; font-size:10px; gap:7px; padding-top:8px; }
+.calendar-kanban-card-footer>span:nth-child(2) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.calendar-kanban-card-footer i { color:#7a8185; font-size:10px; font-style:normal; margin-left:auto; white-space:nowrap; }
+.calendar-kanban-empty { border:1px dashed #d8dad8; border-radius:11px; color:#8a9092; font-size:11px; margin:0; padding:18px 10px; text-align:center; }
+@media(max-width:900px){.calendar-kanban{grid-template-columns:repeat(4,minmax(270px,78vw));}}
+
+@media (max-width: 640px) {
+  .calendar-todo-strip { gap: 10px; padding: 12px; scroll-padding-inline: calc(50% - 43vw); }
+  .calendar-todo-day { flex-basis: 86vw; max-height: min(68vh, 620px); min-height: 360px; padding: 10px; }
+  .calendar-todo-day.is-today { scroll-margin-inline: 7vw; }
+  .calendar-kanban { grid-template-columns:repeat(4,minmax(270px,86vw)); padding:12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .calendar-todo-day,
+  .calendar-todo-day-head,
+  .calendar-todo-task { transition: none; }
+}

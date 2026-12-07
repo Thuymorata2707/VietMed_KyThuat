@@ -1,3 +1,7 @@
+import { DataTable } from '@/components/DataTable';
+import { PaginationBar, SearchField } from '@/components/DataListControls';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
 import { AlertTriangle, ArrowDownAZ, ArrowLeft, ArrowUpAZ, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ClipboardCheck, Edit3, Eye, Loader2, PackageSearch, Plus, RotateCcw, Save, Search, ShieldCheck, Trash2, X } from 'lucide-react';
 import { FormEvent, ReactNode, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -383,7 +387,10 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
   const [loadingAccessoryTemplates, setLoadingAccessoryTemplates] = useState(false);
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
-  const [installState, setInstallState] = useState(() => initialParams.get('installState') || 'ALL');
+  const [inventoryStatus, setInventoryStatus] = useState(() =>
+    initialParams.get('inventoryStatus') ||
+    (initialParams.get('installState') === 'INSTALLED' ? 'INSTALLED' : 'ALL'),
+  );
   const [attention, setAttention] = useState('ALL');
   const [page, setPage] = useState(1);
   const [pageJump, setPageJump] = useState('1');
@@ -435,7 +442,7 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
   useEffect(() => {
     if (machineId) return;
     void loadTechnicalMachines();
-  }, [machineId, search, selectedBusinessLineKey, selectedProductIndustryId, installState, attention, page, limit]);
+  }, [machineId, search, selectedBusinessLineKey, selectedProductIndustryId, inventoryStatus, attention, page, limit]);
 
   useEffect(() => setPageJump(String(page)), [page]);
 
@@ -493,7 +500,7 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
       if (search) params.set('search', search);
       if (selectedBusinessLineKey !== 'ALL') params.set('businessLineId', selectedBusinessLineKey);
       if (selectedProductIndustryId) params.set('productIndustryId', selectedProductIndustryId);
-      if (installState !== 'ALL') params.set('installState', installState);
+      if (inventoryStatus !== 'ALL') params.set('inventoryStatus', inventoryStatus);
       if (attention !== 'ALL') params.set('attention', attention);
 
       const result = await apiFetch<TechnicalMachines>(`/dashboard/technical-machines?${params.toString()}`);
@@ -558,7 +565,7 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
   function resetFilters() {
     setSearchInput('');
     setSearch('');
-    setInstallState('ALL');
+    setInventoryStatus('ALL');
     setAttention('ALL');
     setSelectedBusinessLineKey('ALL');
     setSelectedProductIndustryId('');
@@ -959,17 +966,31 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
           eyebrow="Phòng kỹ thuật"
           title="Danh sách máy quản lý"
         />
-        <button className="secondary-button" onClick={() => navigate('/')} type="button">
-          <ArrowLeft size={17} />
-          Quay lại
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {(currentRole === 'admin' || currentRole === 'engineer') ? (
+            <Button onClick={openBulkCreate} type="button">
+              <Plus size={17} />
+              Nhập lô máy
+            </Button>
+          ) : null}
+          <button className="secondary-button" onClick={() => navigate('/')} type="button">
+            <ArrowLeft size={17} />
+            Quay lại
+          </button>
+        </div>
       </div>
 
       {error ? <Notice message={error} /> : null}
       {success ? <div className="success-notice">{success}</div> : null}
 
       <section className="grid gap-4">
-        <div className="grid items-start gap-4 min-[1280px]:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="grid gap-3">
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            <MachineSummaryCard label="Máy theo bộ lọc" value={loading ? '—' : machineStatusSummary.total} />
+            <MachineSummaryCard label="Đã lắp" tone="green" value={loading ? '—' : machineStatusSummary.installed} />
+            <MachineSummaryCard label="Trong kho" tone="blue" value={loading ? '—' : machineStatusSummary.inStock} />
+            <MachineSummaryCard label="Thu hồi" tone="amber" value={loading ? '—' : machineStatusSummary.returned} />
+          </div>
           <MachineIndustryBarChart
             activeId={selectedBusinessLineKey}
             items={machineIndustryChartItems}
@@ -979,27 +1000,14 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
               setPage(1);
             }}
           />
-          <div className="grid content-start gap-3 sm:grid-cols-2 xl:grid-cols-2">
-            <MachineSummaryCard label="Máy theo bộ lọc" value={loading ? '—' : machineStatusSummary.total} />
-            <MachineSummaryCard label="Đã lắp" tone="green" value={loading ? '—' : machineStatusSummary.installed} />
-            <MachineSummaryCard label="Trong kho" tone="blue" value={loading ? '—' : machineStatusSummary.inStock} />
-            <MachineSummaryCard label="Thu hồi" tone="amber" value={loading ? '—' : machineStatusSummary.returned} />
-          </div>
         </div>
 
         <Card className="machine-filter-panel grid gap-3 p-3">
-          {(currentRole === 'admin' || currentRole === 'engineer') ? (
-            <div className="flex justify-end">
-              <Button aria-label="Nhập lô máy" className="ml-auto" onClick={openBulkCreate} title="Nhập lô máy" type="button">
-                <Plus size={17} />
-                Nhập lô máy
-              </Button>
-            </div>
-          ) : null}
           <div className="machine-filter-grid grid gap-3">
+            <SearchField ariaLabel="Tìm thiết bị" className="machine-search-field min-h-10" onChange={setSearchInput} onClear={() => setSearchInput('')} placeholder="Tìm S/N, model, khách hàng, đầu dò..." value={searchInput} />
             <label className="grid min-w-0 gap-1.5 text-xs font-semibold text-[#666666]">
               Ngành hàng
-              <select
+              <NativeSelect
                 className="h-10 min-w-0 rounded-md border border-input bg-background px-3 text-sm font-medium text-foreground outline-none transition focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:ring-offset-1"
                 onChange={(event) => {
                   setSelectedBusinessLineKey(event.target.value);
@@ -1013,36 +1021,30 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
                     {businessLine.name} ({businessLine.count})
                   </option>
                 ))}
-              </select>
-            </label>
-            <label className="machine-search-field relative grid min-w-0 gap-1.5 text-xs font-semibold text-[#666666]">
-              Tìm kiếm
-              <Search className="pointer-events-none absolute left-3 top-[2.55rem] -translate-y-1/2 text-muted-foreground" size={17} />
-              <Input
-                className="h-10 w-full min-w-0 pl-9"
-                onChange={(event) => setSearchInput(event.target.value)}
-                placeholder="Tìm S/N, model, khách hàng, đầu dò..."
-                value={searchInput}
-              />
+              </NativeSelect>
             </label>
             <label className="grid min-w-0 gap-1.5 text-xs font-semibold text-[#666666]">
-              Trạng thái
-              <select
+              Trạng thái kho
+              <NativeSelect
                 className="h-10 min-w-0 rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none transition focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:ring-offset-1"
                 onChange={(event) => {
-                  setInstallState(event.target.value);
+                  setInventoryStatus(event.target.value);
                   setPage(1);
                 }}
-                value={installState}
+                value={inventoryStatus}
               >
-                <option value="ALL">Tất cả</option>
-                <option value="INSTALLED">Đã lắp</option>
-                <option value="UNINSTALLED">Chưa lắp</option>
-              </select>
+                <option value="ALL">Tất cả trạng thái</option>
+                <option value="IN_STOCK">Trong kho</option>
+                <option value="RESERVED">Đang giữ</option>
+                <option value="INSTALLED">Đã lắp cho khách</option>
+                <option value="RETURNED">Đã thu hồi</option>
+                <option value="SOLD">Đã bán</option>
+                <option value="ACCESSORY_SPLIT">Đã tách phụ kiện</option>
+              </NativeSelect>
             </label>
             <label className="grid min-w-0 gap-1.5 text-xs font-semibold text-[#666666]">
               Cần chú ý
-              <select
+              <NativeSelect
                 className="h-10 min-w-0 rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none transition focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:ring-offset-1"
                 onChange={(event) => {
                   setAttention(event.target.value);
@@ -1055,11 +1057,11 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
                 <option value="WAITING_PARTS">Chờ linh kiện</option>
                 <option value="OVERDUE_MAINTENANCE">Quá hạn bảo trì</option>
                 <option value="WARRANTY_30D">Sắp hết bảo hành · 30 ngày</option>
-              </select>
+              </NativeSelect>
             </label>
             <label className="grid min-w-0 gap-1.5 text-xs font-semibold text-[#666666]">
               Hiển thị
-              <select
+              <NativeSelect
                 className="h-10 min-w-0 rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none transition focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:ring-offset-1"
                 onChange={(event) => {
                   setLimit(Number(event.target.value));
@@ -1071,7 +1073,7 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
                 <option value={25}>25 mục/trang</option>
                 <option value={50}>50 mục/trang</option>
                 <option value={100}>100 mục/trang</option>
-              </select>
+              </NativeSelect>
             </label>
             <Button className="machine-filter-reset justify-center" variant="outline" onClick={resetFilters} type="button">
               <RotateCcw size={17} />
@@ -1104,7 +1106,7 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
           </div>
 
           <div className="machine-table-scroll overflow-auto">
-            <table className="machine-management-table w-full min-w-[1180px] border-collapse">
+            <DataTable className="machine-management-table w-full min-w-[1120px] border-collapse">
               <thead>
                 <tr>
                   <th>Máy</th>
@@ -1154,48 +1156,36 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
                   <tr><td className="machine-table-empty" colSpan={8}>Không có máy phù hợp bộ lọc.</td></tr>
                 ) : null}
               </tbody>
-            </table>
+            </DataTable>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#eeeeee] px-4 py-3">
-            <button
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#e5e5e5] bg-white px-2.5 text-sm font-medium text-[#333333] disabled:cursor-not-allowed disabled:opacity-45"
-              disabled={loading || page <= 1}
-              onClick={() => setPage((current) => Math.max(current - 1, 1))}
-              type="button"
-            >
-              <ChevronLeft size={16} />
-              Trước
-            </button>
-            <span className="order-first w-full text-center text-sm font-semibold text-[#666666] sm:order-none sm:w-auto">
-              {technicalMachines?.filteredTotal ? (
-                <>
-                  {`${(technicalMachines.page - 1) * technicalMachines.limit + 1}–${Math.min(technicalMachines.page * technicalMachines.limit, technicalMachines.filteredTotal)}/${technicalMachines.filteredTotal} máy · Trang `}
-                  <input
-                    aria-label="Đi tới trang danh sách máy"
-                    className="mx-1 w-14 rounded-md border border-[#d1d5db] bg-white px-1.5 py-1 text-center text-sm text-[#202124]"
-                    max={Math.max(1, technicalMachines.totalPages)}
-                    min={1}
-                    onBlur={commitMachinePageJump}
-                    onChange={(event) => setPageJump(event.target.value)}
-                    onKeyDown={(event) => { if (event.key === 'Enter') commitMachinePageJump(); }}
-                    type="number"
-                    value={pageJump}
-                  />
-                  {`/ ${technicalMachines.totalPages} trang`}
-                </>
-              ) : '0 máy'}
-            </span>
-            <button
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#e5e5e5] bg-white px-2.5 text-sm font-medium text-[#333333] disabled:cursor-not-allowed disabled:opacity-45"
-              disabled={loading || !technicalMachines?.totalPages || page >= technicalMachines.totalPages}
-              onClick={() => setPage((current) => current + 1)}
-              type="button"
-            >
-              Sau
-              <ChevronRight size={16} />
-            </button>
-          </div>
+          <PaginationBar
+            count={technicalMachines?.filteredTotal ?? 0}
+            extraControls={technicalMachines?.filteredTotal ? (
+              <label className="data-pagination-size">
+                <span>Trang</span>
+                <Input
+                  aria-label="Đi tới trang danh sách máy"
+                  className="h-10 w-16 rounded-md border border-[#d1d5db] bg-white px-2 text-center text-sm text-[#202124]"
+                  max={Math.max(1, technicalMachines.totalPages)}
+                  min={1}
+                  onBlur={commitMachinePageJump}
+                  onChange={(event) => setPageJump(event.target.value)}
+                  onKeyDown={(event) => { if (event.key === 'Enter') commitMachinePageJump(); }}
+                  type="number"
+                  value={pageJump}
+                />
+                <span>/ {technicalMachines.totalPages}</span>
+              </label>
+            ) : null}
+            itemLabel="máy"
+            loading={loading}
+            onPageChange={setPage}
+            page={technicalMachines?.page ?? 1}
+            pageSize={technicalMachines?.limit ?? 10}
+            summary={technicalMachines?.filteredTotal ? `${(technicalMachines.page - 1) * technicalMachines.limit + 1}–${Math.min(technicalMachines.page * technicalMachines.limit, technicalMachines.filteredTotal)} / ${technicalMachines.filteredTotal} máy` : '0 máy'}
+            totalPages={technicalMachines?.totalPages ?? 1}
+          />
         </Card>
       </section>
 
@@ -1215,11 +1205,11 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
             <div className="grid gap-3 md:grid-cols-2">
               <label className={editLabelClass}>
                 Mã máy
-                <input className={editFieldClass} disabled placeholder="Đang sinh mã..." value={editForm.machineCode || editMachinePreviewCode || 'Đang sinh mã...'} />
+                <Input className={editFieldClass} disabled placeholder="Đang sinh mã..." value={editForm.machineCode || editMachinePreviewCode || 'Đang sinh mã...'} />
               </label>
               <label className={editLabelClass}>
                 {isEditingEndoscopy ? 'Serial đại diện' : 'Serial'}
-                <input
+                <Input
                   className={editFieldClass}
                   onChange={(event) => updateEditForm({ serialNumber: event.target.value })}
                   required={!isEditingEndoscopy}
@@ -1228,35 +1218,35 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
               </label>
               <label className={editLabelClass}>
                 Tên thiết bị
-                <input className={editFieldClass} onChange={(event) => updateEditForm({ name: event.target.value })} value={editForm.name} />
+                <Input className={editFieldClass} onChange={(event) => updateEditForm({ name: event.target.value })} value={editForm.name} />
               </label>
               <label className={editLabelClass}>
                 Model
-                <input className={editFieldClass} onChange={(event) => updateEditForm({ modelName: event.target.value })} required value={editForm.modelName} />
+                <Input className={editFieldClass} onChange={(event) => updateEditForm({ modelName: event.target.value })} required value={editForm.modelName} />
               </label>
               <label className={editLabelClass}>
                 Hãng
-                <input className={editFieldClass} onChange={(event) => updateEditForm({ manufacturer: event.target.value })} value={editForm.manufacturer} />
+                <Input className={editFieldClass} onChange={(event) => updateEditForm({ manufacturer: event.target.value })} value={editForm.manufacturer} />
               </label>
               <label className={editLabelClass}>
                 Loại thiết bị
-                <select className={editFieldClass} onChange={(event) => updateEditForm({ productCategory: event.target.value })} value={editForm.productCategory}>
+                <NativeSelect className={editFieldClass} onChange={(event) => updateEditForm({ productCategory: event.target.value })} value={editForm.productCategory}>
                   {['ULTRASOUND', 'LAB_TESTING', 'BIOCHEMISTRY', 'IMMUNOLOGY', 'HEMATOLOGY', 'X_RAY', 'ENDOSCOPY', 'OTHER'].map((value) => (
                     <option key={value} value={value}>{displayLabel(value)}</option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <label className={editLabelClass}>
                 Trạng thái máy
-                <select className={editFieldClass} onChange={(event) => updateEditForm({ status: event.target.value })} value={editForm.status}>
+                <NativeSelect className={editFieldClass} onChange={(event) => updateEditForm({ status: event.target.value })} value={editForm.status}>
                   {['ACTIVE', 'MAINTENANCE', 'REPAIRING', 'INACTIVE'].map((value) => (
                     <option key={value} value={value}>{displayLabel(value)}</option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <label className={editLabelClass}>
                 Trạng thái kho
-                <select
+                <NativeSelect
                   className={editFieldClass}
                   onChange={(event) => updateEditForm({
                     inventoryStatus: event.target.value,
@@ -1267,27 +1257,27 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
                   {['IN_STOCK', 'ACCESSORY_SPLIT', 'INSTALLED', 'RESERVED', 'RETURNED', 'SOLD'].map((value) => (
                     <option key={value} value={value}>{displayLabel(value)}</option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <label className={editLabelClass}>
                 Phân loại demo
-                <select className={editFieldClass} onChange={(event) => updateEditForm({ demoCategory: event.target.value })} value={editForm.demoCategory}>
+                <NativeSelect className={editFieldClass} onChange={(event) => updateEditForm({ demoCategory: event.target.value })} value={editForm.demoCategory}>
                   <option value="">Máy thông thường</option>
                   <option value="DEMO_UNIT">Máy demo chuyên dụng</option>
                   <option value="DEMO_STOCK">Máy mới có thể đem demo</option>
                   <option value="DEMO_USED">Máy đã qua demo</option>
-                </select>
+                </NativeSelect>
               </label>
               <DateInput className={editLabelClass} label="Ngày sản xuất" onChange={(value) => updateEditForm({ manufacturingDate: value })} value={editForm.manufacturingDate} />
               <DateInput className={editLabelClass} label="Ngày nhập kho" onChange={(value) => updateEditForm({ warehouseImportDate: value })} value={editForm.warehouseImportDate} />
               <label className={`${editLabelClass} md:col-span-2`}>
                 Khách hàng
-                <select className={editFieldClass} onChange={(event) => updateEditForm({ customerId: event.target.value })} value={editForm.customerId}>
+                <NativeSelect className={editFieldClass} onChange={(event) => updateEditForm({ customerId: event.target.value })} value={editForm.customerId}>
                   <option value="">Chưa gắn khách hàng</option>
                   {customers.map((customer) => (
                     <option key={customer.id} value={customer.id}>{[customer.customerCode, customer.name, customer.province].filter(Boolean).join(' - ')}</option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <DateInput className={editLabelClass} label="Ngày lắp" onChange={(value) => updateEditForm({ installDate: value })} value={editForm.installDate} />
               <DateInput className={editLabelClass} label="Bắt đầu bảo hành" onChange={(value) => updateEditForm({ warrantyStartDate: value })} value={editForm.warrantyStartDate} />
@@ -1336,7 +1326,7 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
                       <label className={editLabelClass}>
                         {isEditingUltrasound ? 'Model đầu dò' : 'Tên phụ kiện'}
                         {isEditingUltrasound ? (
-                          <select
+                          <NativeSelect
                             className={editFieldClass}
                             onChange={(event) => {
                               const template = templateAccessories.find((item) => item.code === event.target.value || item.name === event.target.value);
@@ -1355,19 +1345,19 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
                               : ultrasoundProbeOptions).map((option) => (
                               <option key={option.value} value={option.value}>{option.label}</option>
                             ))}
-                          </select>
+                          </NativeSelect>
                         ) : (
-                          <input className={editFieldClass} onChange={(event) => updateAccessoryForm(accessory.clientId, { name: event.target.value })} required value={accessory.name} />
+                          <Input className={editFieldClass} onChange={(event) => updateAccessoryForm(accessory.clientId, { name: event.target.value })} required value={accessory.name} />
                         )}
                       </label>
                       <label className={editLabelClass}>
                         Serial
-                        <input className={editFieldClass} onChange={(event) => updateAccessoryForm(accessory.clientId, { serialNumber: event.target.value })} value={accessory.serialNumber} />
+                        <Input className={editFieldClass} onChange={(event) => updateAccessoryForm(accessory.clientId, { serialNumber: event.target.value })} value={accessory.serialNumber} />
                       </label>
                       {!isEditingUltrasound && !isCoreEndoscopyAccessoryName(accessory.name || accessory.code) ? (
                         <label className={editLabelClass}>
                           Số lượng
-                          <input className={editFieldClass} min={1} onChange={(event) => updateAccessoryForm(accessory.clientId, { quantity: Number(event.target.value) || 1 })} type="number" value={accessory.quantity} />
+                          <Input className={editFieldClass} min={1} onChange={(event) => updateAccessoryForm(accessory.clientId, { quantity: Number(event.target.value) || 1 })} type="number" value={accessory.quantity} />
                         </label>
                       ) : null}
                     </div>
@@ -1376,15 +1366,15 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
                       <div className="mt-3 grid gap-3 md:grid-cols-2">
                         <label className={editLabelClass}>
                           Mã phụ kiện
-                          <input className={editFieldClass} onChange={(event) => updateAccessoryForm(accessory.clientId, { code: event.target.value })} value={accessory.code} />
+                          <Input className={editFieldClass} onChange={(event) => updateAccessoryForm(accessory.clientId, { code: event.target.value })} value={accessory.code} />
                         </label>
                         <label className={editLabelClass}>
                           Mô tả
-                          <input className={editFieldClass} onChange={(event) => updateAccessoryForm(accessory.clientId, { description: event.target.value })} value={accessory.description} />
+                          <Input className={editFieldClass} onChange={(event) => updateAccessoryForm(accessory.clientId, { description: event.target.value })} value={accessory.description} />
                         </label>
                         <label className={`${editLabelClass} md:col-span-2`}>
                           Ghi chú
-                          <textarea className={`${editFieldClass} min-h-[74px] py-2`} onChange={(event) => updateAccessoryForm(accessory.clientId, { note: event.target.value })} value={accessory.note} />
+                          <Textarea className={`${editFieldClass} min-h-[74px] py-2`} onChange={(event) => updateAccessoryForm(accessory.clientId, { note: event.target.value })} value={accessory.note} />
                         </label>
                       </div>
                     </details>
@@ -1421,43 +1411,43 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
             <div className="grid gap-3 md:grid-cols-2">
               <label className={`${editLabelClass} md:col-span-2`}>
                 Model cố định cho cả lô
-                <select className={editFieldClass} onChange={(event) => selectBulkMachineModel(event.target.value)} required value={bulkForm.machineModelId}>
+                <NativeSelect className={editFieldClass} onChange={(event) => selectBulkMachineModel(event.target.value)} required value={bulkForm.machineModelId}>
                   <option value="">Chọn model trong danh mục</option>
                   {machineModels.map((model) => (
                     <option key={model.id} value={model.id}>{modelOptionText(model)}</option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <ModelInfoFields className="md:col-span-2" model={machineModels.find((model) => model.id === bulkForm.machineModelId)} />
               <label className={editLabelClass}>
                 Tên model hiển thị
-                <input className={editFieldClass} onChange={(event) => updateBulkForm({ modelName: event.target.value })} required value={bulkForm.modelName} />
+                <Input className={editFieldClass} onChange={(event) => updateBulkForm({ modelName: event.target.value })} required value={bulkForm.modelName} />
               </label>
               <label className={editLabelClass}>
                 Hãng
-                <input className={editFieldClass} onChange={(event) => updateBulkForm({ manufacturer: event.target.value })} value={bulkForm.manufacturer} />
+                <Input className={editFieldClass} onChange={(event) => updateBulkForm({ manufacturer: event.target.value })} value={bulkForm.manufacturer} />
               </label>
               <label className={editLabelClass}>
                 Loại thiết bị
-                <select className={editFieldClass} onChange={(event) => updateBulkForm({ productCategory: event.target.value })} value={bulkForm.productCategory}>
+                <NativeSelect className={editFieldClass} onChange={(event) => updateBulkForm({ productCategory: event.target.value })} value={bulkForm.productCategory}>
                   {['ULTRASOUND', 'LAB_TESTING', 'BIOCHEMISTRY', 'IMMUNOLOGY', 'HEMATOLOGY', 'X_RAY', 'ENDOSCOPY', 'OTHER'].map((value) => (
                     <option key={value} value={value}>{displayLabel(value)}</option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <label className={editLabelClass}>
                 Trạng thái kho
-                <select className={editFieldClass} onChange={(event) => updateBulkForm({ inventoryStatus: event.target.value })} value={bulkForm.inventoryStatus}>
+                <NativeSelect className={editFieldClass} onChange={(event) => updateBulkForm({ inventoryStatus: event.target.value })} value={bulkForm.inventoryStatus}>
                   {['IN_STOCK', 'RESERVED'].map((value) => (
                     <option key={value} value={value}>{displayLabel(value)}</option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <DateInput className={editLabelClass} label="Ngày sản xuất" onChange={(value) => updateBulkForm({ manufacturingDate: value })} value={bulkForm.manufacturingDate} />
               <DateInput className={editLabelClass} label="Ngày nhập kho" onChange={(value) => updateBulkForm({ warehouseImportDate: value })} value={bulkForm.warehouseImportDate} />
               <label className={`${editLabelClass} md:col-span-2`}>
                 Danh sách serial
-                <textarea
+                <Textarea
                   className={`${editFieldClass} min-h-[220px] py-3 font-mono text-sm`}
                   onChange={(event) => updateBulkForm({ serialRows: event.target.value })}
                   placeholder={'AF3-2605-00012\nAF3-2605-00013 | AIRF13C-002 | Máy lọc không khí chuẩn\nAF3-2605-00014'}
@@ -1646,7 +1636,7 @@ function MachineDetailPanel({
             {partHistory.length ? (
               <div className="grid gap-2">
                 {partHistory.map((item) => (
-                  <article className="grid gap-3 rounded-[18px] border border-[#eeeeee] bg-[#fafafa] p-4 min-[980px]:grid-cols-[minmax(0,1fr)_170px_220px]" key={item.id}>
+                  <article className="grid gap-3 rounded-xl border border-[#eeeeee] bg-[#fafafa] p-4 min-[980px]:grid-cols-[minmax(0,1fr)_170px_220px]" key={item.id}>
                     <div className="min-w-0">
                       <div className="mb-2 flex flex-wrap items-center gap-2">
                         <span className="rounded-lg bg-white px-2.5 py-1 text-xs font-bold text-[#3e8375] shadow-[inset_0_0_0_1px_rgba(62,131,117,0.18)]">{item.sourceKind}</span>
@@ -2418,11 +2408,11 @@ function MachineEditForm({
         <div className="grid gap-3 md:grid-cols-2">
         <label className={editLabelClass}>
           Mã máy
-          <input className={editFieldClass} disabled placeholder="Đang sinh mã..." value={editForm.machineCode || previewCode || 'Đang sinh mã...'} />
+          <Input className={editFieldClass} disabled placeholder="Đang sinh mã..." value={editForm.machineCode || previewCode || 'Đang sinh mã...'} />
         </label>
         <label className={editLabelClass}>
           {isEditingEndoscopy ? 'Serial đại diện' : 'Serial'}
-          <input
+          <Input
             className={editFieldClass}
             onChange={(event) => onUpdateForm({ serialNumber: event.target.value })}
             required={!isEditingEndoscopy}
@@ -2431,35 +2421,35 @@ function MachineEditForm({
         </label>
         <label className={`${editLabelClass} md:col-span-2`}>
           Model cố định
-          <select className={editFieldClass} onChange={(event) => onSelectModel(event.target.value)} required value={editForm.machineModelId}>
+          <NativeSelect className={editFieldClass} onChange={(event) => onSelectModel(event.target.value)} required value={editForm.machineModelId}>
             <option value="">Chọn model trong danh mục</option>
             {machineModels.map((model) => (
               <option key={model.id} value={model.id}>
                 {modelOptionText(model)}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <ModelInfoFields className="md:col-span-2" model={machineModels.find((model) => model.id === editForm.machineModelId)} />
         <label className={editLabelClass}>
           Tên thiết bị
-          <input className={editFieldClass} onChange={(event) => onUpdateForm({ name: event.target.value })} value={editForm.name} />
+          <Input className={editFieldClass} onChange={(event) => onUpdateForm({ name: event.target.value })} value={editForm.name} />
         </label>
         <label className={editLabelClass}>
           Tên model hiển thị
-          <input className={editFieldClass} onChange={(event) => onUpdateForm({ modelName: event.target.value })} required value={editForm.modelName} />
+          <Input className={editFieldClass} onChange={(event) => onUpdateForm({ modelName: event.target.value })} required value={editForm.modelName} />
         </label>
         <label className={editLabelClass}>
           Hãng
-          <input className={editFieldClass} onChange={(event) => onUpdateForm({ manufacturer: event.target.value })} value={editForm.manufacturer} />
+          <Input className={editFieldClass} onChange={(event) => onUpdateForm({ manufacturer: event.target.value })} value={editForm.manufacturer} />
         </label>
         <label className={editLabelClass}>
           Loại thiết bị
-          <select className={editFieldClass} onChange={(event) => onUpdateForm({ productCategory: event.target.value })} value={editForm.productCategory}>
+          <NativeSelect className={editFieldClass} onChange={(event) => onUpdateForm({ productCategory: event.target.value })} value={editForm.productCategory}>
             {['ULTRASOUND', 'LAB_TESTING', 'BIOCHEMISTRY', 'IMMUNOLOGY', 'HEMATOLOGY', 'X_RAY', 'ENDOSCOPY', 'OTHER'].map((value) => (
               <option key={value} value={value}>{displayLabel(value)}</option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         </div>
       </section>
@@ -2469,24 +2459,24 @@ function MachineEditForm({
         <div className="grid gap-3 md:grid-cols-2">
         <label className={editLabelClass}>
           Trạng thái máy
-          <select className={editFieldClass} onChange={(event) => onUpdateForm({ status: event.target.value })} value={editForm.status}>
+          <NativeSelect className={editFieldClass} onChange={(event) => onUpdateForm({ status: event.target.value })} value={editForm.status}>
             {['ACTIVE', 'MAINTENANCE', 'REPAIRING', 'INACTIVE'].map((value) => (
               <option key={value} value={value}>{displayLabel(value)}</option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <label className={editLabelClass}>
           Phân loại demo
-          <select className={editFieldClass} onChange={(event) => onUpdateForm({ demoCategory: event.target.value })} value={editForm.demoCategory}>
+          <NativeSelect className={editFieldClass} onChange={(event) => onUpdateForm({ demoCategory: event.target.value })} value={editForm.demoCategory}>
             <option value="">Máy thông thường</option>
             <option value="DEMO_UNIT">Máy demo chuyên dụng</option>
             <option value="DEMO_STOCK">Máy mới có thể đem demo</option>
             <option value="DEMO_USED">Máy đã qua demo</option>
-          </select>
+          </NativeSelect>
         </label>
         <label className={editLabelClass}>
           Trạng thái kho
-          <select
+          <NativeSelect
             className={editFieldClass}
             onChange={(event) => onUpdateForm({
               inventoryStatus: event.target.value,
@@ -2497,7 +2487,7 @@ function MachineEditForm({
             {['IN_STOCK', 'ACCESSORY_SPLIT', 'INSTALLED', 'RESERVED', 'RETURNED', 'SOLD'].map((value) => (
               <option key={value} value={value}>{displayLabel(value)}</option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         </div>
       </section>
@@ -2506,12 +2496,12 @@ function MachineEditForm({
         <div><h3 className="text-base font-semibold text-[#202124]">Khách hàng quản lý</h3></div>
         <label className={editLabelClass}>
           Khách hàng
-          <select className={editFieldClass} onChange={(event) => onUpdateForm({ customerId: event.target.value })} value={editForm.customerId}>
+          <NativeSelect className={editFieldClass} onChange={(event) => onUpdateForm({ customerId: event.target.value })} value={editForm.customerId}>
             <option value="">Chưa gắn khách hàng</option>
             {customers.map((customer) => (
               <option key={customer.id} value={customer.id}>{[customer.customerCode, customer.name, customer.province].filter(Boolean).join(' - ')}</option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
       </section>
 
@@ -2570,7 +2560,7 @@ function MachineEditForm({
                 <label className={editLabelClass}>
                   {isEditingUltrasound ? 'Model đầu dò' : 'Tên phụ kiện'}
                   {isEditingUltrasound ? (
-                    <select
+                    <NativeSelect
                       className={editFieldClass}
                       onChange={(event) => {
                         const template = templateAccessories.find((item) => item.code === event.target.value || item.name === event.target.value);
@@ -2589,19 +2579,19 @@ function MachineEditForm({
                         : ultrasoundProbeOptions).map((option) => (
                         <option key={option.value} value={option.value}>{option.label}</option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   ) : (
-                    <input className={editFieldClass} onChange={(event) => onUpdateAccessory(accessory.clientId, { name: event.target.value })} required value={accessory.name} />
+                    <Input className={editFieldClass} onChange={(event) => onUpdateAccessory(accessory.clientId, { name: event.target.value })} required value={accessory.name} />
                   )}
                 </label>
                 <label className={editLabelClass}>
                   Serial
-                  <input className={editFieldClass} onChange={(event) => onUpdateAccessory(accessory.clientId, { serialNumber: event.target.value })} value={accessory.serialNumber} />
+                  <Input className={editFieldClass} onChange={(event) => onUpdateAccessory(accessory.clientId, { serialNumber: event.target.value })} value={accessory.serialNumber} />
                 </label>
                 {!isEditingUltrasound && !isCoreEndoscopyAccessoryName(accessory.name || accessory.code) ? (
                   <label className={editLabelClass}>
                     Số lượng
-                    <input className={editFieldClass} min={1} onChange={(event) => onUpdateAccessory(accessory.clientId, { quantity: Number(event.target.value) || 1 })} type="number" value={accessory.quantity} />
+                    <Input className={editFieldClass} min={1} onChange={(event) => onUpdateAccessory(accessory.clientId, { quantity: Number(event.target.value) || 1 })} type="number" value={accessory.quantity} />
                   </label>
                 ) : null}
               </div>
@@ -2610,15 +2600,15 @@ function MachineEditForm({
                 <div className="mt-3 grid gap-3 md:grid-cols-2">
                   <label className={editLabelClass}>
                     Mã phụ kiện
-                    <input className={editFieldClass} onChange={(event) => onUpdateAccessory(accessory.clientId, { code: event.target.value })} value={accessory.code} />
+                    <Input className={editFieldClass} onChange={(event) => onUpdateAccessory(accessory.clientId, { code: event.target.value })} value={accessory.code} />
                   </label>
                   <label className={editLabelClass}>
                     Mô tả
-                    <input className={editFieldClass} onChange={(event) => onUpdateAccessory(accessory.clientId, { description: event.target.value })} value={accessory.description} />
+                    <Input className={editFieldClass} onChange={(event) => onUpdateAccessory(accessory.clientId, { description: event.target.value })} value={accessory.description} />
                   </label>
                   <label className={`${editLabelClass} md:col-span-2`}>
                     Ghi chú
-                    <textarea className={`${editFieldClass} min-h-[74px] py-2`} onChange={(event) => onUpdateAccessory(accessory.clientId, { note: event.target.value })} value={accessory.note} />
+                    <Textarea className={`${editFieldClass} min-h-[74px] py-2`} onChange={(event) => onUpdateAccessory(accessory.clientId, { note: event.target.value })} value={accessory.note} />
                   </label>
                 </div>
               </details>
@@ -2648,7 +2638,7 @@ function ProbePicker({ onSelect }: { onSelect: (code: string) => void }) {
     <div className="rounded-2xl border border-[#dbe5ef] bg-[#fafafa] p-3">
       <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_280px] md:items-center">
         <span className="text-sm font-semibold text-[#333333]">Chọn đầu dò</span>
-        <select
+        <NativeSelect
           className={editFieldClass}
           onChange={(event) => {
             onSelect(event.target.value);
@@ -2660,7 +2650,7 @@ function ProbePicker({ onSelect }: { onSelect: (code: string) => void }) {
           {ultrasoundProbeOptions.map((option) => (
             <option key={option.value} value={option.value}>{option.label}</option>
           ))}
-        </select>
+        </NativeSelect>
       </div>
     </div>
   );
@@ -2695,7 +2685,7 @@ function EndoscopyAccessoryChecklist({
           </button>
         </div>
       </div>
-      <input
+      <Input
         className="h-10 rounded-xl border border-[#d6d6d6] bg-white px-3 text-sm font-semibold text-[#1f1f1f] outline-none focus:border-[#18181b] focus:shadow-[0_0_0_3px_rgba(24,24,27,0.10)]"
         onChange={(event) => setSearch(event.target.value)}
         placeholder="Tìm phụ kiện"
@@ -2704,7 +2694,7 @@ function EndoscopyAccessoryChecklist({
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {visibleOptions.map((option) => (
           <label className="flex min-h-10 items-center gap-2 rounded-lg border border-[#eeeeee] bg-white px-3 py-2 text-sm font-medium text-[#333333]" key={option.value}>
-            <input
+            <Input
               checked={selectedNames.has(option.value)}
               onChange={(event) => onToggle(option.value, event.target.checked)}
               type="checkbox"
@@ -2747,7 +2737,7 @@ function TemplateAccessoryPicker({
       <div className="grid gap-2 md:grid-cols-2">
         {templates.map((template) => (
           <label className="grid min-h-12 grid-cols-[auto_minmax(0,1fr)] items-start gap-2 rounded-lg border border-[#eeeeee] bg-[#fafafa] px-3 py-2 text-sm text-[#333333]" key={template.id}>
-            <input
+            <Input
               checked={selectedIds.has(template.id)}
               className="mt-1"
               onChange={(event) => onToggle(template, event.target.checked)}

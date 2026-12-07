@@ -1,3 +1,5 @@
+import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -55,6 +57,9 @@ export function DateInput({ className = '', disabled, label, onChange, required,
     <span className={`relative grid min-w-0 gap-2 text-sm font-semibold text-[#334155] ${className}`} ref={wrapperRef}>
       {label ? <span>{label}</span> : null}
       <button
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-label={label ? `${label}: ${selectedDate ? formatDisplayDate(selectedDate) : 'Chọn ngày'}` : selectedDate ? formatDisplayDate(selectedDate) : 'Chọn ngày'}
         className="group flex h-11 min-w-0 items-center gap-2 rounded-xl border border-input bg-white px-3 text-left text-foreground transition hover:border-[#c8a5a8] focus:border-[#8d1825] focus:outline-none focus:shadow-[0_0_0_3px_rgba(141,24,37,0.12)] disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground"
         disabled={disabled}
         onClick={() => setOpen((current) => !current)}
@@ -64,17 +69,17 @@ export function DateInput({ className = '', disabled, label, onChange, required,
         <span className={`min-w-0 flex-1 truncate text-sm font-semibold ${value ? 'text-foreground' : 'text-muted-foreground'}`}>
           {selectedDate ? formatDisplayDate(selectedDate) : 'Chọn ngày'}
         </span>
-        {required && !value ? <input className="pointer-events-none absolute h-px w-px opacity-0" required value="" onChange={() => null} /> : null}
+        {required && !value ? <Input className="pointer-events-none absolute h-px w-px opacity-0" required value="" onChange={() => null} /> : null}
       </button>
 
       {open ? (
-        <div className="absolute left-0 top-[calc(100%+8px)] z-[90] w-[310px] overflow-hidden rounded-2xl border border-border bg-card shadow-[0_20px_48px_rgba(48,41,34,0.16)]">
+        <div aria-label="Chọn ngày" className="ui-popover-enter absolute left-0 top-[calc(100%+8px)] z-[90] w-[310px] overflow-hidden rounded-2xl border border-border bg-card shadow-[0_20px_48px_rgba(48,41,34,0.16)]" role="dialog">
           <div className="flex items-center justify-between border-b border-border bg-[#faf9f7] px-3 py-3">
-            <button className="grid size-9 place-items-center rounded-xl text-[#475569] transition hover:bg-white hover:text-[#172033]" onClick={() => setViewDate(addMonths(viewDate, -1))} type="button">
+            <button aria-label="Tháng trước" className="grid size-9 place-items-center rounded-xl text-[#475569] transition hover:bg-white hover:text-[#172033]" onClick={() => setViewDate(addMonths(viewDate, -1))} type="button">
               <ChevronLeft size={17} />
             </button>
             <div className="grid grid-cols-[118px_92px] gap-2">
-              <select
+              <NativeSelect
                 className="h-9 rounded-lg border border-input bg-white px-2 text-xs font-semibold text-foreground outline-none transition focus:border-[#8d1825] focus:shadow-[0_0_0_3px_rgba(141,24,37,0.12)]"
                 onChange={(event) => updateViewDate({ month: Number(event.target.value) })}
                 value={viewDate.getMonth()}
@@ -84,8 +89,8 @@ export function DateInput({ className = '', disabled, label, onChange, required,
                     {month.label}
                   </option>
                 ))}
-              </select>
-              <select
+              </NativeSelect>
+              <NativeSelect
                 className="h-9 rounded-lg border border-input bg-white px-2 text-xs font-semibold text-foreground outline-none transition focus:border-[#8d1825] focus:shadow-[0_0_0_3px_rgba(141,24,37,0.12)]"
                 onChange={(event) => updateViewDate({ year: Number(event.target.value) })}
                 value={viewDate.getFullYear()}
@@ -95,9 +100,9 @@ export function DateInput({ className = '', disabled, label, onChange, required,
                     {year}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
-            <button className="grid size-9 place-items-center rounded-xl text-[#475569] transition hover:bg-white hover:text-[#172033]" onClick={() => setViewDate(addMonths(viewDate, 1))} type="button">
+            <button aria-label="Tháng sau" className="grid size-9 place-items-center rounded-xl text-[#475569] transition hover:bg-white hover:text-[#172033]" onClick={() => setViewDate(addMonths(viewDate, 1))} type="button">
               <ChevronRight size={17} />
             </button>
           </div>
@@ -114,6 +119,8 @@ export function DateInput({ className = '', disabled, label, onChange, required,
               const today = isSameDate(day.date, new Date());
               return (
                 <button
+                  aria-current={today ? 'date' : undefined}
+                  aria-pressed={active}
                   className={[
                     'grid h-9 place-items-center rounded-xl text-sm font-semibold transition',
                     day.inMonth ? 'text-[#172033]' : 'text-[#cbd5e1]',

@@ -1,3 +1,4 @@
+import { Input } from '@/components/ui/input';
 import { RefreshCw } from 'lucide-react';
 
 type CustomerSiteFieldsProps = {
@@ -35,19 +36,19 @@ export function CustomerSiteFields({
             <RefreshCw size={13} className="inline" /> Lấy từ hồ sơ
           </button>
         </span>
-        <input className={fieldClassName} onChange={(event) => onChange({ usingDepartment: event.target.value })} value={usingDepartment} />
+        <Input className={fieldClassName} onChange={(event) => onChange({ usingDepartment: event.target.value })} value={usingDepartment} />
       </label>
       <label className={labelClassName}>
         Người đại diện
-        <input className={fieldClassName} onChange={(event) => onChange({ representative: event.target.value })} value={representative} />
+        <Input className={fieldClassName} onChange={(event) => onChange({ representative: event.target.value })} value={representative} />
       </label>
       <label className={labelClassName}>
         Số điện thoại
-        <input className={fieldClassName} onChange={(event) => onChange({ contactPhone: event.target.value })} value={contactPhone} />
+        <Input className={fieldClassName} onChange={(event) => onChange({ contactPhone: event.target.value })} value={contactPhone} />
       </label>
       <label className={`${labelClassName} md:col-span-2`}>
         Địa chỉ
-        <input className={fieldClassName} onChange={(event) => onChange({ address: event.target.value })} value={address} />
+        <Input className={fieldClassName} onChange={(event) => onChange({ address: event.target.value })} value={address} />
       </label>
     </div>
   );

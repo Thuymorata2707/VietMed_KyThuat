@@ -1,3 +1,6 @@
+import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
 import { ArrowLeft, Download, Loader2, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { FormEvent, useEffect, useRef, useState } from 'react';
@@ -23,7 +26,6 @@ import {
   workPanelClass,
   workSectionHeaderClass,
   workSectionTitleClass,
-  workSidePanelClass,
   workStepBadgeClass,
 } from '../../styles/workFormClasses';
 import { parseMachineAccessoriesInput, serializeMachineAccessories } from '../../utils/machineAccessories';
@@ -218,8 +220,19 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
       setMachineAccessoriesText('');
       setInstalledById(installation.installedBy?.id || '');
       setForm(buildForm(installation));
-      setMachineAccessoriesLoaded(!installation.machine?.id);
-      if (installation.machine?.id) {
+      const machineAccessories = installation.machine?.accessories;
+      const submittedAccessories =
+        installation.reviewStatus === 'PENDING' && Array.isArray(mainDeviceItem?.accessories)
+          ? mainDeviceItem.accessories
+          : null;
+      if (submittedAccessories) {
+        setMachineAccessoriesText(serializeMachineAccessories(submittedAccessories));
+        setMachineAccessoriesLoaded(true);
+      } else if (installation.machine?.id && Array.isArray(machineAccessories)) {
+        setMachineAccessoriesLoaded(true);
+        setMachineAccessoriesText(serializeMachineAccessories(machineAccessories));
+      } else if (installation.machine?.id) {
+        setMachineAccessoriesLoaded(false);
         try {
           const accessories = await apiFetch<unknown[]>(`/machines/${installation.machine.id}/accessories`);
           setMachineAccessoriesText(serializeMachineAccessories(accessories));
@@ -230,6 +243,7 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
           setError('Không tải được phụ kiện hiện có. Chưa thể lưu phiếu để tránh làm mất dữ liệu phụ kiện.');
         }
       } else {
+        setMachineAccessoriesLoaded(true);
         // Keep accessories on the primary device item until its machine
         // record is created when the installation is completed.
         setMachineAccessoriesText(serializeMachineAccessories(mainDeviceItem?.accessories));
@@ -345,14 +359,20 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
     updateForm({ machineId });
     setMachineSerialNumber(machine.serialNumber || '');
     setMachineCode(machine.machineCode || '');
+    void loadMachineAccessories(machineId);
+  }
+
+  async function loadMachineAccessories(machineId: string) {
     setMachineAccessoriesLoaded(false);
     setMachineAccessoriesText('');
-    apiFetch<unknown[]>(`/machines/${machineId}/accessories`)
-      .then((accessories) => {
-        setMachineAccessoriesText(serializeMachineAccessories(accessories));
-        setMachineAccessoriesLoaded(true);
-      })
-      .catch(() => setError('Không tải được phụ kiện của máy đã chọn; chưa thể lưu để tránh mất dữ liệu.'));
+    setError('');
+    try {
+      const accessories = await apiFetch<unknown[]>(`/machines/${machineId}/accessories`);
+      setMachineAccessoriesText(serializeMachineAccessories(accessories));
+      setMachineAccessoriesLoaded(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không tải được phụ kiện của máy đã chọn.');
+    }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -423,7 +443,9 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
         }),
       });
 
-      setSuccess('Đã lưu phiếu lắp đặt.');
+      setSuccess(role === 'engineer' && status === 'INSTALLED'
+        ? 'Đã hoàn tất lắp đặt và gửi phiếu chờ quản trị viên phê duyệt.'
+        : 'Đã lưu phiếu lắp đặt.');
       await loadDetail();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không lưu được phiếu lắp đặt.');
@@ -525,11 +547,11 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
                 <DateInput className="grid gap-2 text-sm font-semibold text-[#333333]" label="Kết thúc bảo hành" onChange={(value) => updateForm({ warrantyEndDate: value })} value={form.warrantyEndDate} />
                 <label className="grid gap-2 text-sm font-semibold text-[#333333] md:col-span-2">
                   Ghi chú lắp đặt
-                  <textarea className={textareaClass} onChange={(event) => setNote(event.target.value)} value={note} />
+                  <Textarea className={textareaClass} onChange={(event) => setNote(event.target.value)} value={note} />
                 </label>
                 <label className="grid gap-2 text-sm font-semibold text-[#333333] md:col-span-2">
                   Ghi chú bảo hành
-                  <textarea className={textareaClass} onChange={(event) => updateForm({ description: event.target.value })} value={form.description} />
+                  <Textarea className={textareaClass} onChange={(event) => updateForm({ description: event.target.value })} value={form.description} />
                 </label>
               </div>
             </div>
@@ -545,7 +567,7 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
               <div className="grid gap-5 md:grid-cols-2">
                 <label className={labelClass}>
                   Người lắp đặt
-                  <input
+                  <Input
                     className={fieldClass}
                     onChange={(event) => updateForm({ handoverInstallerName: event.target.value })}
                     placeholder={user.fullName || user.email}
@@ -554,11 +576,11 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
                 </label>
                 <label className={labelClass}>
                   Chức vụ
-                  <input className={fieldClass} onChange={(event) => updateForm({ handoverInstallerPosition: event.target.value })} value={form.handoverInstallerPosition} />
+                  <Input className={fieldClass} onChange={(event) => updateForm({ handoverInstallerPosition: event.target.value })} value={form.handoverInstallerPosition} />
                 </label>
                 <label className={labelClass}>
                   Phương tiện đi
-                  <input className={fieldClass} onChange={(event) => updateForm({ handoverVehicle: event.target.value })} value={form.handoverVehicle} />
+                  <Input className={fieldClass} onChange={(event) => updateForm({ handoverVehicle: event.target.value })} value={form.handoverVehicle} />
                 </label>
                 <DateInput className={labelClass} label="Ngày đi" onChange={(value) => updateForm({ handoverDepartureDate: value })} value={form.handoverDepartureDate} />
               </div>
@@ -580,19 +602,19 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
                       <RefreshCw size={13} className="inline" /> Lấy từ hồ sơ
                     </button>
                   </span>
-                  <input className={fieldClass} onChange={(event) => updateForm({ receiverInstallAddress: event.target.value })} value={form.receiverInstallAddress} />
+                  <Input className={fieldClass} onChange={(event) => updateForm({ receiverInstallAddress: event.target.value })} value={form.receiverInstallAddress} />
                 </label>
                 <label className={labelClass}>
                   Người đại diện
-                  <input className={fieldClass} onChange={(event) => updateForm({ receiverRepresentative: event.target.value })} value={form.receiverRepresentative} />
+                  <Input className={fieldClass} onChange={(event) => updateForm({ receiverRepresentative: event.target.value })} value={form.receiverRepresentative} />
                 </label>
                 <label className={labelClass}>
                   Chức vụ
-                  <input className={fieldClass} onChange={(event) => updateForm({ receiverPosition: event.target.value })} value={form.receiverPosition} />
+                  <Input className={fieldClass} onChange={(event) => updateForm({ receiverPosition: event.target.value })} value={form.receiverPosition} />
                 </label>
                 <label className={labelClass}>
                   SĐT
-                  <input className={fieldClass} onChange={(event) => updateForm({ receiverPhone: event.target.value })} value={form.receiverPhone} />
+                  <Input className={fieldClass} onChange={(event) => updateForm({ receiverPhone: event.target.value })} value={form.receiverPhone} />
                 </label>
               </div>
             </div>
@@ -616,7 +638,7 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
                       {selectedMachine.machineCode} · S/N {selectedMachine.serialNumber || '—'} · {selectedMachine.modelName || selectedMachine.name}
                     </div>
                   ) : (
-                    <select
+                    <NativeSelect
                       className={fieldClass}
                       onChange={(event) => selectStockMachine(event.target.value)}
                       value={form.machineId}
@@ -634,7 +656,7 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
                           {[m.machineCode, m.serialNumber ? `S/N ${m.serialNumber}` : '', m.modelName || m.name].filter(Boolean).join(' - ')}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   )}
                 </label>
                 {selectedMachine ? (
@@ -654,7 +676,7 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
                   <>
                     <label className={`${labelClass} md:col-span-2`}>
                       Model danh mục
-                      <select
+                      <NativeSelect
                         className={fieldClass}
                         onChange={(event) => {
                           const model = machineModels.find((item) => item.id === event.target.value);
@@ -672,23 +694,23 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
                         {machineModels.map((model) => (
                           <option key={model.id} value={model.id}>{machineModelOptionLabel(model)}</option>
                         ))}
-                      </select>
+                      </NativeSelect>
                     </label>
                     <label className={labelClass}>
                       Tên thiết bị
-                      <input className={fieldClass} onChange={(event) => updateForm({ deviceName: event.target.value })} required={status === 'INSTALLED'} value={form.deviceName} />
+                      <Input className={fieldClass} onChange={(event) => updateForm({ deviceName: event.target.value })} required={status === 'INSTALLED'} value={form.deviceName} />
                     </label>
                     <label className={labelClass}>
                       Model thực tế
-                      <input className={fieldClass} onChange={(event) => updateForm({ modelName: event.target.value, machineModelId: '' })} required={status === 'INSTALLED'} value={form.modelName} />
+                      <Input className={fieldClass} onChange={(event) => updateForm({ modelName: event.target.value, machineModelId: '' })} required={status === 'INSTALLED'} value={form.modelName} />
                     </label>
                     <label className={labelClass}>
                       Hãng sản xuất
-                      <input className={fieldClass} onChange={(event) => updateForm({ manufacturer: event.target.value })} required={status === 'INSTALLED'} value={form.manufacturer} />
+                      <Input className={fieldClass} onChange={(event) => updateForm({ manufacturer: event.target.value })} required={status === 'INSTALLED'} value={form.manufacturer} />
                     </label>
                     <label className={labelClass}>
                       Nhóm thiết bị
-                      <select className={fieldClass} onChange={(event) => updateForm({ productCategory: event.target.value })} value={form.productCategory}>
+                      <NativeSelect className={fieldClass} onChange={(event) => updateForm({ productCategory: event.target.value })} value={form.productCategory}>
                         <option value="ULTRASOUND">Siêu âm</option>
                         <option value="LAB_TESTING">Xét nghiệm</option>
                         <option value="BIOCHEMISTRY">Sinh hóa</option>
@@ -697,12 +719,12 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
                         <option value="X_RAY">X-quang</option>
                         <option value="ENDOSCOPY">Nội soi</option>
                         <option value="OTHER">Khác</option>
-                      </select>
+                      </NativeSelect>
                     </label>
                     <div className={`${labelClass} md:col-span-2`}>
                       <span>S/N máy thực tế</span>
                       <div className="flex gap-2">
-                        <input aria-label="S/N máy thực tế" autoComplete="off" className={fieldClass} onChange={(event) => setMachineSerialNumber(event.target.value)} required={status === 'INSTALLED'} value={machineSerialNumber} />
+                        <Input aria-label="S/N máy thực tế" autoComplete="off" className={fieldClass} onChange={(event) => setMachineSerialNumber(event.target.value)} required={status === 'INSTALLED'} value={machineSerialNumber} />
                         <BarcodeScannerButton onScan={setMachineSerialNumber} />
                       </div>
                     </div>
@@ -714,13 +736,21 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
                     onChange={setMachineAccessoriesText}
                     value={machineAccessoriesText}
                   />
+                  {!machineAccessoriesLoaded && form.machineId ? (
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-[#a43a44]">
+                      <span>Chưa tải được phụ kiện của máy; dữ liệu hiện có sẽ được giữ nguyên.</span>
+                      <Button disabled={saving} onClick={() => void loadMachineAccessories(form.machineId)} type="button" variant="outline">
+                        <RefreshCw size={15} /> Tải lại phụ kiện
+                      </Button>
+                    </div>
+                  ) : null}
                 </div>
               </div>
 
               <div className="mt-5 border-t border-[#e4e4e7] pt-5">
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h3 className="text-sm font-bold text-[#1f1f1f]">Thiết bị bàn giao thêm</h3>
+                    <h3 className="text-sm font-bold text-[#1f1f1f]">Thiết bị bàn giao kèm (nếu có)</h3>
                   </div>
                   <button className="secondary-button" onClick={addDeviceItem} type="button">
                     Thêm thiết bị
@@ -729,7 +759,7 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
                 {form.installedDeviceItems.length > 0 ? (
                   <div className="grid gap-3">
                     {form.installedDeviceItems.map((item, index) => (
-                      <div className="rounded-[20px] border border-[#e4e4e7] bg-[#ffffff] p-5 md:p-6" key={index}>
+                      <div className="rounded-xl border border-[#e4e4e7] bg-[#ffffff] p-5 md:p-6" key={index}>
                         <div className="mb-3 flex items-center justify-between gap-3">
                           <strong className="text-sm text-[#1f1f1f]">Thiết bị {index + 1}</strong>
                           <button className="secondary-button compact" onClick={() => removeDeviceItem(index)} type="button">
@@ -737,13 +767,13 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
                           </button>
                         </div>
                         <label className="mb-3 flex items-center gap-2 text-sm font-semibold text-[#333333]">
-                          <input checked={Boolean(item.isInstalled)} disabled={status === 'INSTALLED'} onChange={(event) => updateDeviceItem(index, { isInstalled: event.target.checked })} type="checkbox" />
+                          <Input checked={Boolean(item.isInstalled)} disabled={status === 'INSTALLED'} onChange={(event) => updateDeviceItem(index, { isInstalled: event.target.checked })} type="checkbox" />
                           Máy này đã lắp
                         </label>
                         <div className="grid grid-cols-1 gap-x-5 gap-y-5 sm:grid-cols-2 xl:grid-cols-3">
                           <label className={labelClass}>
                             Model
-                            <select
+                            <NativeSelect
                               className={fieldClass}
                               onChange={(event) => {
                                 const model = machineModels.find((option) => option.id === event.target.value);
@@ -760,11 +790,11 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
                                   {machineModelLabel(model)}
                                 </option>
                               ))}
-                            </select>
+                            </NativeSelect>
                           </label>
                           <label className={labelClass}>
                             Tên sản phẩm
-                            <input className={fieldClass} onChange={(event) => updateDeviceItem(index, { itemName: event.target.value })} value={item.itemName} />
+                            <Input className={fieldClass} onChange={(event) => updateDeviceItem(index, { itemName: event.target.value })} value={item.itemName} />
                           </label>
                           <label className={labelClass}>
                             S/N
@@ -777,7 +807,7 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
                           <DateInput className={labelClass} label="NSX" onChange={(value) => updateDeviceItem(index, { manufactureDate: value })} value={item.manufactureDate} />
                           <label className={labelClass}>
                             Số lượng
-                            <input
+                            <Input
                               className={fieldClass}
                               min={1}
                               onChange={(event) => {
@@ -822,7 +852,7 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
                                           : 'border-[#e4e4e7] bg-white text-[#475569] hover:border-[#cbd5e1]'
                                       }`}
                                     >
-                                      <input
+                                      <Input
                                         checked={checked}
                                         onChange={() => updateDeviceItem(index, {
                                           engineerIds: checked
@@ -860,15 +890,15 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
               <div className="grid gap-5 md:grid-cols-2">
                 <label className={labelClass}>
                   Tình trạng
-                  <select className={fieldClass} onChange={(event) => updateForm({ deviceCondition: event.target.value })} value={form.deviceCondition}>
+                  <NativeSelect className={fieldClass} onChange={(event) => updateForm({ deviceCondition: event.target.value })} value={form.deviceCondition}>
                     <option value="NEW_100">Mới 100%</option>
                     <option value="OTHER">Khác</option>
-                  </select>
+                  </NativeSelect>
                 </label>
                 {form.deviceCondition === 'OTHER' ? (
                   <label className={`${labelClass} md:col-span-2`}>
                     Ghi rõ tình trạng khác
-                    <textarea className={textareaClass} onChange={(event) => updateForm({ deviceConditionNote: event.target.value })} required value={form.deviceConditionNote} />
+                    <Textarea className={textareaClass} onChange={(event) => updateForm({ deviceConditionNote: event.target.value })} required value={form.deviceConditionNote} />
                   </label>
                 ) : null}
               </div>
@@ -915,7 +945,7 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
               <h2 className={sectionTitleClass}>Trạng thái phiếu</h2>
               <label className="grid gap-2 text-sm font-semibold text-[#333333]">
                 Trạng thái
-                <select
+                <NativeSelect
                   className={fieldClass}
                   onChange={(event) => setStatus(event.target.value)}
                   value={status}
@@ -925,7 +955,7 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
                       {option.label}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <Button
                 className="mt-3 w-full"
@@ -939,14 +969,14 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
               {isAdmin ? (
                 <label className="mt-4 grid gap-2 text-sm font-semibold text-[#333333]">
                   Kỹ sư lắp đặt
-                  <select className={fieldClass} onChange={(event) => setInstalledById(event.target.value)} value={installedById}>
+                  <NativeSelect className={fieldClass} onChange={(event) => setInstalledById(event.target.value)} value={installedById}>
                     <option value="">Chưa phân công</option>
                     {engineers.map((engineer) => (
                       <option key={engineer.id} value={engineer.id}>
                         {engineer.fullName || engineer.email}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </label>
               ) : null}
               {role === 'engineer' ? (
@@ -971,7 +1001,7 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
               </div>
             </div>
 
-            <div className="rounded-[22px] border border-[#e4e4e7] bg-[#f4f4f5] p-3 shadow-[0_16px_40px_rgba(24,24,27,0.08)]">
+            <div className="rounded-xl border border-[#e4e4e7] bg-[#f4f4f5] p-3 shadow-[0_16px_40px_rgba(24,24,27,0.08)]">
               <div className="grid gap-2 sm:grid-cols-2 min-[1320px]:grid-cols-1">
                 <Button variant="outline" onClick={() => navigate(returnTo)} type="button">
                   Hủy
@@ -988,7 +1018,7 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
                 ) : null}
                 <Button disabled={saving} type="submit">
                   {saving ? <Loader2 className="spin-icon" size={17} /> : <Save size={17} />}
-                  {saving ? 'Đang lưu' : 'Lưu phiếu'}
+                  {saving ? 'Đang gửi' : role === 'engineer' && status === 'INSTALLED' ? 'Hoàn tất & gửi duyệt' : 'Lưu phiếu'}
                 </Button>
               </div>
             </div>
@@ -1026,7 +1056,8 @@ function statusOptionsForCurrent(status: string, canApprove: boolean) {
 }
 
 const panelClass = workPanelClass;
-const sidePanelClass = workSidePanelClass;
+const sidePanelClass =
+  'rounded-xl border border-[#e6e2dc] bg-white p-4 text-card-foreground shadow-sm';
 const sectionHeaderClass = workSectionHeaderClass;
 const stepBadgeClass = workStepBadgeClass;
 const eyebrowClass = workEyebrowClass;
@@ -1209,7 +1240,7 @@ function SerialNumberInputs({
 
   if (quantity === 1) {
     return (
-      <input
+      <Input
         className={fieldClass}
         onChange={(event) => onChange(event.target.value)}
         value={serialNumbers[0] || ''}
@@ -1220,7 +1251,7 @@ function SerialNumberInputs({
   return (
     <div className="grid gap-2">
       {serialNumbers.map((serialNumber, serialIndex) => (
-        <input
+        <Input
           className={fieldClass}
           key={serialIndex}
           onChange={(event) => {

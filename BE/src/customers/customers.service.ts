@@ -216,6 +216,14 @@ export class CustomersService {
             createdAt: 'desc',
           },
           include: {
+            machineModel: {
+              select: {
+                id: true,
+                code: true,
+                name: true,
+                displayName: true,
+              },
+            },
             demoLoans: {
               orderBy: { plannedHandoverAt: 'desc' },
               select: {

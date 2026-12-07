@@ -1,3 +1,7 @@
+import { DataTable } from '@/components/DataTable';
+import { PaginationBar, SearchField } from '@/components/DataListControls';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
 import { Archive, ArrowLeft, ArrowRight, BarChart3, ChevronDown, ClipboardCheck, Download, Filter, Loader2, Plus, RefreshCw, Search, Stethoscope, Trash2, Wrench, X } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FormEvent, ReactNode } from 'react';
@@ -235,6 +239,7 @@ type ServiceRow = {
   reviewStatus?: string | null;
   reviewNote?: string | null;
   engineer?: EngineerOption | null;
+  assignments?: Array<{ isLead?: boolean; engineer: EngineerOption }>;
   customer?: {
     name?: string | null;
     hospitalName?: string | null;
@@ -257,10 +262,12 @@ type InstallationRow = {
   reviewStatus?: string | null;
   reviewNote?: string | null;
   installedBy?: EngineerOption | null;
+  assignments?: Array<{ isLead?: boolean; engineer: EngineerOption }>;
   installedDeviceItems?: Array<{
     itemName?: string | null;
     model?: string | null;
     serialNumber?: string | null;
+    isPrimary?: boolean;
   }> | null;
   machine?: MachineSummary | null;
   customer?: {
@@ -305,6 +312,7 @@ type BoardItem = {
   createdAt?: string | null;
   updatedAt?: string | null;
   engineer?: EngineerOption | null;
+  engineers?: EngineerOption[];
   machine?: MachineSummary | null;
   customer?: { name?: string | null; hospitalName?: string | null; province?: string | null; fullAddress?: string | null; address?: string | null } | null;
   productIndustry?: string | null;
@@ -627,7 +635,7 @@ function TechnicalWorkRegister({
         <DateInput className="operation-filter-field" label="Đến ngày" onChange={onToChange} value={to} />
         <label className="grid gap-1.5 text-xs font-semibold text-[#4d565b]">
           <span>Loại phiếu</span>
-          <select
+          <NativeSelect
             className="form-input h-10 bg-white text-sm"
             onChange={(event) => setKindFilter(event.target.value as WorkKind | '')}
             value={kindFilter}
@@ -638,7 +646,7 @@ function TechnicalWorkRegister({
             <option value="maintenance">Bảo trì</option>
             <option value="demo">Demo / dùng thử</option>
             <option value="applicationSupport">Hỗ trợ ứng dụng</option>
-          </select>
+          </NativeSelect>
         </label>
       </div>
 
@@ -659,7 +667,7 @@ function TechnicalWorkRegister({
               <span className="min-w-0 truncate text-[#4d565b]">{row.customer || 'Chưa có khách hàng'}</span>
               <span className="truncate text-right text-[#737b80]">{row.province || 'Chưa rõ địa điểm'}</span>
             </div>
-            <span className="truncate text-xs text-[#737b80]">Kỹ sư: {row.engineer || 'Chưa phân công'}</span>
+            <span className="text-xs text-[#737b80]">Kỹ sư: {row.engineer || 'Chưa phân công'}</span>
             <span className="flex items-center justify-end gap-1 text-xs font-semibold text-[#861b27]">Mở phiếu <ArrowRight size={14} className="transition group-hover:translate-x-0.5" /></span>
           </Link>
         ))}
@@ -667,7 +675,7 @@ function TechnicalWorkRegister({
       </div>
 
       <div className="hidden overflow-hidden rounded-2xl border border-[#e3dfda] bg-white shadow-[0_8px_24px_rgba(24,24,27,0.04)] min-[1600px]:block">
-          <table className="w-full min-w-full table-fixed text-left text-sm">
+          <DataTable className="w-full min-w-full table-fixed text-left text-sm">
             <colgroup>
               <col className="w-[8%]" /><col className="w-[9%]" /><col className="w-[12%]" /><col className="w-[25%]" />
               <col className="w-[11%]" /><col className="w-[14%]" /><col className="w-[12%]" /><col className="w-[9%]" />
@@ -718,7 +726,7 @@ function TechnicalWorkRegister({
                   </td>
                   <td className="border-b border-[#f1f2f4] px-4 py-3 text-[#667085]">{row.province || '-'}</td>
                   <td className="border-b border-[#f1f2f4] px-4 py-3"><span className="block max-w-full truncate" title={row.customer || '-'}>{row.customer || '-'}</span></td>
-                  <td className="border-b border-[#f1f2f4] px-4 py-3"><span className="block max-w-full truncate" title={row.engineer || '-'}>{row.engineer || '-'}</span></td>
+                  <td className="border-b border-[#f1f2f4] px-4 py-3"><span className="block max-w-full whitespace-normal" title={row.engineer || '-'}>{row.engineer || '-'}</span></td>
                   <td className="whitespace-nowrap border-b border-[#eef0f3] px-4 py-3"><Badge className="whitespace-nowrap" tone={statusTone(row.status)}>{displayLabel(row.status)}</Badge></td>
                 </tr>
               ))}
@@ -730,7 +738,7 @@ function TechnicalWorkRegister({
                 </tr>
               ) : null}
             </tbody>
-          </table>
+          </DataTable>
       </div>
       <RegisterTablePager
         disabled={loading}
@@ -744,40 +752,8 @@ function TechnicalWorkRegister({
   );
 }
 
-function RegisterTablePager({
-  disabled,
-  page,
-  pageSize,
-  total,
-  totalPages,
-  onPageChange,
-  description,
-}: {
-  disabled: boolean;
-  page: number;
-  pageSize: number;
-  total: number;
-  totalPages: number;
-  onPageChange: (page: number) => void;
-  description?: string;
-}) {
-  const first = total ? (page - 1) * pageSize + 1 : 0;
-  const last = Math.min(total, page * pageSize);
-
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#eef0f3] bg-[#fafafa] px-4 py-3 text-sm font-medium text-[#667085]">
-      <span>{description ?? (total ? `${first}-${last}/${total} phiếu` : '0 phiếu')}</span>
-      <div className="flex items-center gap-2">
-        <button className="secondary-button compact" disabled={disabled || page <= 1} onClick={() => onPageChange(Math.max(1, page - 1))} type="button">
-          Trước
-        </button>
-        <span>Trang {page}/{totalPages}</span>
-        <button className="secondary-button compact" disabled={disabled || page >= totalPages} onClick={() => onPageChange(Math.min(totalPages, page + 1))} type="button">
-          Sau
-        </button>
-      </div>
-    </div>
-  );
+function RegisterTablePager({ disabled, page, pageSize, total, totalPages, onPageChange, description }: { disabled: boolean; page: number; pageSize: number; total: number; totalPages: number; onPageChange: (page: number) => void; description?: string }) {
+  return <PaginationBar count={total} itemLabel="phiếu" loading={disabled} onPageChange={onPageChange} page={page} pageSize={pageSize} summary={description} totalPages={totalPages} />;
 }
 
 function ticketPortalIconClass(_value: TicketScope) {
@@ -907,11 +883,11 @@ function DemoLoansBoard({ onBack, user }: { onBack: () => void; user: ApiUser })
 
       <section className="service-ticket-panel">
         <div className="service-ticket-panel-toolbar">
-          <label className="service-ticket-search-field"><Search size={17} /><input aria-label="Tìm phiếu demo" onChange={(event) => setSearch(event.target.value)} placeholder="Tìm mã phiếu, khách hàng, thiết bị, serial" value={search} /></label>
-          <label className="service-ticket-state-filter"><span className="sr-only">Trạng thái phiếu</span><select onChange={(event) => setStatus(event.target.value)} value={status}><option value="">Tất cả phiếu</option><option value="PLANNED">Chờ bàn giao</option><option value="HANDED_OVER">Đang demo</option><option value="OVERDUE">Quá hạn</option><option value="RETURNED">Đã thu hồi</option><option value="CANCELLED">Đã hủy</option></select></label>
+          <SearchField ariaLabel="Tìm phiếu demo" className="service-ticket-search-field" onChange={setSearch} onClear={() => setSearch('')} placeholder="Tìm mã phiếu, khách hàng, thiết bị, serial" value={search} />
+          <label className="service-ticket-state-filter"><span className="sr-only">Trạng thái phiếu</span><NativeSelect onChange={(event) => setStatus(event.target.value)} value={status}><option value="">Tất cả phiếu</option><option value="PLANNED">Chờ bàn giao</option><option value="HANDED_OVER">Đang demo</option><option value="OVERDUE">Quá hạn</option><option value="RETURNED">Đã thu hồi</option><option value="CANCELLED">Đã hủy</option></NativeSelect></label>
           <Button aria-expanded={filtersOpen} className={filterToggleClass(filtersOpen || extraFilterCount > 0)} onClick={() => setFiltersOpen((current) => !current)} type="button" variant="outline"><Filter size={16} />Lọc{extraFilterCount ? <strong>{extraFilterCount}</strong> : null}<ChevronDown className={filtersOpen ? 'rotate-180 transition' : 'transition'} size={16} /></Button>
         </div>
-        {filtersOpen ? <div className="grid gap-3 border-t border-[#e9e5df] pt-3 min-[760px]:grid-cols-3"><label className="operation-filter-field"><span>Sau thu hồi</span><select onChange={(event) => setPreparationStatus(event.target.value)} value={preparationStatus}><option value="">Tất cả</option><option value="REQUIRED">Chờ xử lý</option><option value="COMPLETED">Đã xử lý</option><option value="NOT_REQUIRED">Không cần xử lý</option></select></label><DateInput label="Từ ngày" onChange={setDateFrom} value={dateFrom} /><DateInput label="Đến ngày" onChange={setDateTo} value={dateTo} /></div> : null}
+        {filtersOpen ? <div className="grid gap-3 border-t border-[#e9e5df] pt-3 min-[760px]:grid-cols-3"><label className="operation-filter-field"><span>Sau thu hồi</span><NativeSelect onChange={(event) => setPreparationStatus(event.target.value)} value={preparationStatus}><option value="">Tất cả</option><option value="REQUIRED">Chờ xử lý</option><option value="COMPLETED">Đã xử lý</option><option value="NOT_REQUIRED">Không cần xử lý</option></NativeSelect></label><DateInput label="Từ ngày" onChange={setDateFrom} value={dateFrom} /><DateInput label="Đến ngày" onChange={setDateTo} value={dateTo} /></div> : null}
 
         {loansQuery.isLoading ? (
           <div className="grid min-h-[160px] place-items-center text-sm font-semibold text-[#667085]">
@@ -934,7 +910,7 @@ function DemoLoansBoard({ onBack, user }: { onBack: () => void; user: ApiUser })
               <span className="text-xs tabular-nums text-[#77716b]">{loanMeta?.total ?? loanGroups.length} phiếu</span>
             </div>
             <div className="service-ticket-table-frame">
-              <table className="service-ticket-demo-table w-full border-collapse text-left" style={{ tableLayout: 'fixed' }}>
+              <DataTable className="service-ticket-demo-table w-full border-collapse text-left" style={{ tableLayout: 'fixed' }}>
                 <colgroup>
                   <col style={{ width: '12%' }} />
                   <col style={{ width: '25%' }} />
@@ -966,7 +942,7 @@ function DemoLoansBoard({ onBack, user }: { onBack: () => void; user: ApiUser })
                     </tr>
                   );
                 })}</tbody>
-              </table>
+              </DataTable>
             </div>
           </section>
         ) : null}
@@ -1012,7 +988,7 @@ function DemoLoanCard({
   onView: () => void;
 }) {
   return (
-    <article className="service-ticket-record-card grid min-w-0 gap-3 rounded-[14px] border border-[#e5e2de] bg-white p-3.5 min-[980px]:grid-cols-[minmax(0,1fr)_220px_180px] min-[980px]:items-center">
+    <article className="service-ticket-record-card grid min-w-0 gap-3 rounded-lg border border-[#e5e2de] bg-white p-3.5 min-[980px]:grid-cols-[minmax(0,1fr)_220px_180px] min-[980px]:items-center">
       <div className="grid min-w-0 gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone={statusTone(loan.status)}>{demoStatusLabel(loan.status)}</Badge>
@@ -1145,7 +1121,7 @@ function DemoReturnModal({
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-[#182033]/45 p-4 backdrop-blur-sm" onClick={onClose} role="presentation">
       <form
-        className="grid max-h-[92vh] w-full max-w-[720px] gap-4 overflow-y-auto rounded-[28px] bg-white p-5 shadow-[0_30px_90px_rgba(24,24,27,0.28)]"
+        className="grid max-h-[92vh] w-full max-w-[720px] gap-4 overflow-y-auto rounded-xl bg-white p-5 shadow-[0_30px_90px_rgba(24,24,27,0.28)]"
         onClick={(event) => event.stopPropagation()}
         onSubmit={onSubmit}
       >
@@ -1169,22 +1145,22 @@ function DemoReturnModal({
               </header>
               <label className="grid min-w-0 gap-2 text-sm font-semibold text-[#334155]">
                 Kết quả kiểm tra
-                <select className="h-12 rounded-2xl border border-[#cbd5e1] bg-white px-3" onChange={(event) => onMachineChange(item.loan.id, { needsRepair: event.target.value === 'repair' })} value={item.needsRepair ? 'repair' : 'normal'}>
+                <NativeSelect className="h-12 rounded-2xl border border-[#cbd5e1] bg-white px-3" onChange={(event) => onMachineChange(item.loan.id, { needsRepair: event.target.value === 'repair' })} value={item.needsRepair ? 'repair' : 'normal'}>
                   <option value="normal">Đạt kiểm tra, không cần sửa chữa</option>
                   <option value="repair">Cần kiểm tra hoặc sửa chữa</option>
-                </select>
+                </NativeSelect>
               </label>
               <label className="grid min-w-0 gap-2 text-sm font-semibold text-[#334155]">
                 Tình trạng thiết bị khi thu hồi
-                <textarea className="min-h-[80px] rounded-2xl border border-[#cbd5e1] bg-white px-3 py-2.5 text-sm font-medium leading-6 text-[#172033]" onChange={(event) => onMachineChange(item.loan.id, { condition: event.target.value })} required value={item.condition} />
+                <Textarea className="min-h-[80px] rounded-2xl border border-[#cbd5e1] bg-white px-3 py-2.5 text-sm font-medium leading-6 text-[#172033]" onChange={(event) => onMachineChange(item.loan.id, { condition: event.target.value })} required value={item.condition} />
               </label>
               <label className="grid min-w-0 gap-2 text-sm font-semibold text-[#334155]">
                 Phụ kiện thu hồi
-                <textarea className="min-h-[64px] rounded-2xl border border-[#cbd5e1] bg-white px-3 py-2.5 text-sm font-medium leading-6 text-[#172033]" onChange={(event) => onMachineChange(item.loan.id, { accessoriesText: event.target.value })} placeholder="Mỗi phụ kiện một dòng" value={item.accessoriesText} />
+                <Textarea className="min-h-[64px] rounded-2xl border border-[#cbd5e1] bg-white px-3 py-2.5 text-sm font-medium leading-6 text-[#172033]" onChange={(event) => onMachineChange(item.loan.id, { accessoriesText: event.target.value })} placeholder="Mỗi phụ kiện một dòng" value={item.accessoriesText} />
               </label>
               <label className="grid min-w-0 gap-2 text-sm font-semibold text-[#334155]">
                 Ghi chú thiết bị
-                <textarea className="min-h-[64px] rounded-2xl border border-[#cbd5e1] bg-white px-3 py-2.5 text-sm font-medium leading-6 text-[#172033]" onChange={(event) => onMachineChange(item.loan.id, { note: event.target.value })} value={item.note} />
+                <Textarea className="min-h-[64px] rounded-2xl border border-[#cbd5e1] bg-white px-3 py-2.5 text-sm font-medium leading-6 text-[#172033]" onChange={(event) => onMachineChange(item.loan.id, { note: event.target.value })} value={item.note} />
               </label>
             </section>
           ))}
@@ -1397,30 +1373,30 @@ function DeviceServiceBoard({ onBack, user }: { onBack: () => void; user: ApiUse
             <DateInput label="Ngày nhận" onChange={(value) => setReceiveForm((current) => ({ ...current, receivedAt: value }))} value={receiveForm.receivedAt} />
             <label className={deviceLabelClass}>
               Kỹ sư phụ trách
-              <select className={deviceFieldClass} disabled={role === 'engineer'} onChange={(event) => setReceiveForm((current) => ({ ...current, engineerId: event.target.value }))} value={receiveForm.engineerId}>
+              <NativeSelect className={deviceFieldClass} disabled={role === 'engineer'} onChange={(event) => setReceiveForm((current) => ({ ...current, engineerId: event.target.value }))} value={receiveForm.engineerId}>
                 <option value="">Chưa phân công</option>
                 {engineers.map((engineer) => (
                   <option key={engineer.id} value={engineer.id}>{technicalUserName(engineer)}</option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
             <label className={deviceLabelClass}>
               Khách hàng
-              <select className={deviceFieldClass} onChange={(event) => applyCustomer(event.target.value)} value={receiveForm.customerId}>
+              <NativeSelect className={deviceFieldClass} onChange={(event) => applyCustomer(event.target.value)} value={receiveForm.customerId}>
                 <option value="">Chọn khách hàng</option>
                 {customers.map((customer) => (
                   <option key={customer.id} value={customer.id}>{demoCustomerLabel(customer)}</option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
             <label className={deviceLabelClass}>
               Thiết bị có sẵn
-              <select className={deviceFieldClass} onChange={(event) => applyMachine(event.target.value)} value={receiveForm.machineId}>
+              <NativeSelect className={deviceFieldClass} onChange={(event) => applyMachine(event.target.value)} value={receiveForm.machineId}>
                 <option value="">Không chọn, nhập tay</option>
                 {machines.filter((machine) => machine.id).map((machine) => (
                   <option key={machine.id || machine.serialNumber || machine.machineCode} value={machine.id || ''}>{demoMachineLabel(machine)}</option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
             <DeviceInput label="Đơn vị sử dụng" onChange={(value) => setReceiveForm((current) => ({ ...current, usingDepartment: value }))} value={receiveForm.usingDepartment} />
             <DeviceInput label="Người đại diện" onChange={(value) => setReceiveForm((current) => ({ ...current, representative: value }))} value={receiveForm.representative} />
@@ -1432,11 +1408,11 @@ function DeviceServiceBoard({ onBack, user }: { onBack: () => void; user: ApiUse
             <DeviceInput label="S/N" onChange={(value) => setReceiveForm((current) => ({ ...current, serialNumber: value }))} value={receiveForm.serialNumber} />
             <label className={deviceLabelClass}>
               Tình trạng bảo hành
-              <select className={deviceFieldClass} onChange={(event) => setReceiveForm((current) => ({ ...current, warrantyStatus: event.target.value }))} value={receiveForm.warrantyStatus}>
+              <NativeSelect className={deviceFieldClass} onChange={(event) => setReceiveForm((current) => ({ ...current, warrantyStatus: event.target.value }))} value={receiveForm.warrantyStatus}>
                 <option value="IN_WARRANTY">Còn bảo hành</option>
                 <option value="OUT_OF_WARRANTY">Hết bảo hành</option>
                 <option value="UNKNOWN">Chưa rõ</option>
-              </select>
+              </NativeSelect>
             </label>
             <DeviceInput label="Thời hạn bảo hành" onChange={(value) => setReceiveForm((current) => ({ ...current, warrantyTerm: value }))} value={receiveForm.warrantyTerm} />
             <DeviceTextarea label="Tình trạng thiết bị lúc nhận" onChange={(value) => setReceiveForm((current) => ({ ...current, receivedCondition: value }))} value={receiveForm.receivedCondition} />
@@ -1455,8 +1431,8 @@ function DeviceServiceBoard({ onBack, user }: { onBack: () => void; user: ApiUse
 
       <section className="service-ticket-panel">
         <div className="service-ticket-panel-toolbar">
-          <label className="service-ticket-search-field"><Search size={17} /><input aria-label="Tìm phiếu nhận trả" onChange={(event) => setSearch(event.target.value)} placeholder="Tìm mã phiếu, khách hàng, thiết bị, serial" value={search} /></label>
-          <label className="service-ticket-state-filter"><span className="sr-only">Trạng thái phiếu</span><select onChange={(event) => setStatus(event.target.value)} value={status}><option value="">Tất cả phiếu</option><option value="RECEIVED">Đang ở kỹ thuật</option><option value="RETURNED">Đã trả</option></select></label>
+          <SearchField ariaLabel="Tìm phiếu nhận trả" className="service-ticket-search-field" onChange={setSearch} onClear={() => setSearch('')} placeholder="Tìm mã phiếu, khách hàng, thiết bị, serial" value={search} />
+          <label className="service-ticket-state-filter"><span className="sr-only">Trạng thái phiếu</span><NativeSelect onChange={(event) => setStatus(event.target.value)} value={status}><option value="">Tất cả phiếu</option><option value="RECEIVED">Đang ở kỹ thuật</option><option value="RETURNED">Đã trả</option></NativeSelect></label>
         </div>
         {ticketsQuery.isLoading ? <div className="py-12 text-center text-sm font-semibold text-[#667085]">Đang tải phiếu</div> : null}
         {!ticketsQuery.isLoading && !tickets.length ? <div className="grid min-h-36 place-items-center text-center text-sm text-[#666]">Chưa có phiếu nhận/trả thiết bị.</div> : null}
@@ -1467,7 +1443,7 @@ function DeviceServiceBoard({ onBack, user }: { onBack: () => void; user: ApiUse
               <span className="text-xs tabular-nums text-[#77716b]">{ticketMeta?.total ?? tickets.length} phiếu</span>
             </div>
             <div className="service-ticket-table-frame">
-              <table className="w-full min-w-[960px] border-collapse text-left">
+              <DataTable className="w-full min-w-[960px] border-collapse text-left">
                 <thead><tr className="border-b border-[#e7e5e2] bg-[#f6f6f5] text-[13px] font-semibold text-[#625f5c]">
                   <th>Phiếu</th><th>Khách hàng / thiết bị</th><th>Trạng thái</th><th>Kỹ sư</th><th>Ngày ghi nhận</th><th><span className="sr-only">Thao tác</span></th>
                 </tr></thead>
@@ -1489,7 +1465,7 @@ function DeviceServiceBoard({ onBack, user }: { onBack: () => void; user: ApiUse
                     </tr>
                   );
                 })}</tbody>
-              </table>
+              </DataTable>
             </div>
           </section>
         ) : null}
@@ -1629,6 +1605,18 @@ function OperationsBoard({
           <h1>Phiếu {title.toLocaleLowerCase('vi')}</h1>
         </div>
         <div className="operation-board-actions">
+          {role === 'admin' || role === 'engineer' ? (
+            <Link
+              className="primary-button"
+              to={`/service-tickets/create?${new URLSearchParams({
+                kind: kind === 'installations' ? 'installation' : kind,
+                returnTo: `/service-tickets?type=${kind}`,
+              }).toString()}`}
+            >
+              <Plus size={16} />
+              {kind === 'repairs' ? 'Tạo phiếu sửa chữa' : kind === 'maintenance' ? 'Tạo phiếu bảo trì' : 'Tạo phiếu lắp đặt'}
+            </Link>
+          ) : null}
           {role !== 'engineer' ? (
             <Link className="service-ticket-report-link" to={reportHref}>
               <BarChart3 size={16} />
@@ -1643,22 +1631,12 @@ function OperationsBoard({
 
       <section className="service-ticket-panel">
         <div className="service-ticket-panel-toolbar">
-          <label className="service-ticket-search-field">
-            <Search size={17} />
-            <Input
-              aria-label="Tìm phiếu"
-              className="h-10 min-w-0 flex-1 border-0 bg-transparent px-0 text-sm shadow-none focus-visible:ring-0"
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Tìm mã phiếu, khách hàng, model, serial"
-              value={query}
-            />
-            {query ? <button aria-label="Xóa nội dung tìm kiếm" className="p-1 text-[#77716b] hover:text-[#242424]" onClick={() => setQuery('')} type="button"><X size={15} /></button> : null}
-          </label>
+          <SearchField ariaLabel="Tìm phiếu" className="service-ticket-search-field" onChange={setQuery} onClear={() => setQuery('')} placeholder="Tìm mã phiếu, khách hàng, model, serial" value={query} />
           <label className="service-ticket-state-filter">
             <span className="sr-only">Trạng thái phiếu</span>
-            <select onChange={(event) => setQueue(event.target.value as QueueKey)} value={queue}>
+            <NativeSelect onChange={(event) => setQueue(event.target.value as QueueKey)} value={queue}>
               {queues.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}
-            </select>
+            </NativeSelect>
           </label>
           <Button aria-expanded={filtersOpen} className={filterToggleClass(filtersOpen || activeFilterCount > 0)} onClick={() => setFiltersOpen((current) => !current)} type="button" variant="outline">
             <Filter size={16} />Lọc{activeFilterCount > 0 ? <strong>{activeFilterCount}</strong> : null}<ChevronDown className={filtersOpen ? 'rotate-180 transition' : 'transition'} size={16} />
@@ -1672,14 +1650,14 @@ function OperationsBoard({
               <ProductIndustryFilter onChange={setProductIndustryId} value={productIndustryId} />
               <label className="operation-filter-field">
                 <span>Kỹ sư</span>
-                <select onChange={(event) => setEngineerId(event.target.value)} value={engineerId}>
+                <NativeSelect onChange={(event) => setEngineerId(event.target.value)} value={engineerId}>
                   <option value="">Tất cả kỹ sư</option>
                   {engineers.map((engineer) => (
                     <option key={engineer.id} value={engineer.id}>
                       {technicalUserName(engineer)}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <DateInput className="operation-filter-field" label="Từ ngày" onChange={setDateFrom} value={dateFrom} />
               <DateInput className="operation-filter-field" label="Đến ngày" onChange={setDateTo} value={dateTo} />
@@ -1725,7 +1703,7 @@ function OperationsBoard({
 
         {!loading && visibleItems.length > 0 ? (
           <div className="service-ticket-table-frame">
-            <table className="w-full min-w-[960px] border-collapse text-left">
+            <DataTable className="w-full min-w-[960px] border-collapse text-left">
               <thead>
                 <tr className="border-b border-[#e7e5e2] bg-[#f6f6f5] text-[13px] font-semibold text-[#625f5c]">
                   <th className="px-3 py-2.5">Phiếu</th>
@@ -1753,13 +1731,13 @@ function OperationsBoard({
                         {item.reviewStatus && item.reviewStatus !== 'NOT_REQUIRED' ? <Badge className="whitespace-nowrap" tone={reviewTone(item.reviewStatus)}>{reviewLabel(item.reviewStatus)}</Badge> : null}
                       </div>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-4 text-sm text-[#403d39]">{item.engineer ? technicalUserName(item.engineer) : <span className="text-[#8d1825]">Chưa phân công</span>}</td>
+                    <td className="px-4 py-4 text-sm text-[#403d39]">{boardEngineerNames(item) || <span className="text-[#8d1825]">Chưa phân công</span>}</td>
                     <td className="whitespace-nowrap px-4 py-4 text-sm tabular-nums text-[#6b6661]">{item.date ? formatDate(item.date) : '—'}</td>
                     <td className="px-4 py-4 text-right"><Link aria-label={`Mở phiếu ${item.code}`} className="service-ticket-row-action" to={editHref(item)}><ArrowRight size={16} /></Link></td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         ) : null}
       </section>
@@ -1784,7 +1762,7 @@ function TicketPreviewModal({ item, onClose }: { item: BoardItem; onClose: () =>
     <div className="fixed inset-0 z-50 grid place-items-center bg-[#182033]/45 p-4 backdrop-blur-sm" onClick={onClose} role="presentation">
       <section
         aria-modal="true"
-        className="grid max-h-[92vh] w-full max-w-[860px] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden rounded-[30px] border border-[#e4e4e7] bg-white shadow-[0_30px_90px_rgba(24,24,27,0.28)]"
+        className="grid max-h-[92vh] w-full max-w-[860px] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden rounded-xl border border-[#e4e4e7] bg-white shadow-[0_30px_90px_rgba(24,24,27,0.28)]"
         onClick={(event) => event.stopPropagation()}
         role="dialog"
       >
@@ -1810,19 +1788,19 @@ function TicketPreviewModal({ item, onClose }: { item: BoardItem; onClose: () =>
 
         <div className="min-h-0 overflow-y-auto p-5">
           <div className="grid gap-4 min-[760px]:grid-cols-[minmax(0,1fr)_280px]">
-            <section className="grid gap-3 rounded-[24px] border border-[#e4e4e7] bg-[#ffffff] p-4">
+            <section className="grid gap-3 rounded-xl border border-[#e4e4e7] bg-[#ffffff] p-4">
               <h3 className="text-sm font-black text-[#1f1f1f]">Thông tin phiếu</h3>
               <div className="grid gap-3 sm:grid-cols-2">
                 <PreviewField label="Loại phiếu" value={kindLabel(item.kind)} />
                 <PreviewField label="Ngày ghi nhận" value={item.date ? formatDate(item.date) : 'Chưa có ngày'} />
-                <PreviewField label="Kỹ sư phụ trách" value={item.engineer ? technicalUserName(item.engineer) : 'Chưa phân kỹ sư'} />
+                <PreviewField label="Kỹ sư phụ trách" value={boardEngineerNames(item) || 'Chưa phân kỹ sư'} />
                 <PreviewField label="Ngành hàng" value={item.productIndustry || 'Chưa phân ngành'} />
                 <PreviewField label="Nội dung phụ" value={item.secondary || 'Chưa có'} />
                 <PreviewField label="Bảo hành" value={item.warrantyEndDate ? `Đến ${formatDate(item.warrantyEndDate)}` : 'Chưa có thông tin'} />
               </div>
             </section>
 
-            <aside className="grid content-start gap-3 rounded-[24px] border border-[#e4e4e7] bg-[#fafafa] p-4">
+            <aside className="grid content-start gap-3 rounded-xl border border-[#e4e4e7] bg-[#fafafa] p-4">
               <h3 className="text-sm font-black text-[#1f1f1f]">Tình trạng cần chú ý</h3>
               <div className="flex flex-wrap gap-2">
                 {alertBadges(item).length ? (
@@ -1836,7 +1814,7 @@ function TicketPreviewModal({ item, onClose }: { item: BoardItem; onClose: () =>
               <PreviewField label="Phê duyệt hồ sơ" value={item.reviewStatus && item.reviewStatus !== 'NOT_REQUIRED' ? reviewLabel(item.reviewStatus) : 'Không yêu cầu'} />
             </aside>
 
-            <section className="grid gap-3 rounded-[24px] border border-[#e4e4e7] bg-white p-4 min-[760px]:col-span-2">
+            <section className="grid gap-3 rounded-xl border border-[#e4e4e7] bg-white p-4 min-[760px]:col-span-2">
               <h3 className="text-sm font-black text-[#1f1f1f]">Khách hàng và thiết bị</h3>
               <div className="grid gap-3 sm:grid-cols-2">
                 <PreviewField label="Khách hàng" value={customerText(item)} />
@@ -1885,14 +1863,14 @@ function ProductIndustryFilter({ onChange, value }: { onChange: (value: string) 
   return (
     <label className="operation-filter-field">
       <span>Ngành hàng</span>
-      <select onChange={(event) => onChange(event.target.value)} value={value}>
+      <NativeSelect onChange={(event) => onChange(event.target.value)} value={value}>
         <option value="">Tất cả ngành hàng</option>
         {industries.map((industry) => (
           <option key={industry.id} value={industry.id}>
             {industry.name}
           </option>
         ))}
-      </select>
+      </NativeSelect>
     </label>
   );
 }
@@ -1913,7 +1891,8 @@ function normalizeBoardItem(row: ServiceRow | InstallationRow, boardKind: BoardK
       date: item.installedAt,
       createdAt: item.createdAt,
       updatedAt: item.updatedAt,
-      engineer: item.installedBy,
+      engineer: item.assignments?.[0]?.engineer || item.installedBy,
+      engineers: assignedEngineers(item.assignments, item.installedBy),
       machine,
       customer,
       address: customer?.fullAddress || customer?.address || null,
@@ -1937,7 +1916,8 @@ function normalizeBoardItem(row: ServiceRow | InstallationRow, boardKind: BoardK
     date: isMaintenance ? item.scheduledDate : item.reportedAt,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
-    engineer: item.engineer,
+    engineer: item.assignments?.[0]?.engineer || item.engineer,
+    engineers: assignedEngineers(item.assignments, item.engineer),
     machine: item.machine,
     customer: item.customer || item.machine?.customer || (item.usingDepartment ? { name: item.usingDepartment } : null),
     address: item.address || item.customer?.fullAddress || item.customer?.address || null,
@@ -1946,6 +1926,20 @@ function normalizeBoardItem(row: ServiceRow | InstallationRow, boardKind: BoardK
     secondary: isMaintenance ? displayLabel(item.type || '') : displayLabel(item.priority || ''),
     urgency: isMaintenance ? item.type : item.priority,
   };
+}
+
+function assignedEngineers(
+  assignments: Array<{ engineer: EngineerOption }> | undefined,
+  fallback?: EngineerOption | null,
+) {
+  const assigned = assignments?.map(({ engineer }) => engineer).filter((engineer) => Boolean(engineer?.id)) ?? [];
+  if (!assigned.length && fallback?.id) assigned.push(fallback);
+  return [...new Map(assigned.map((engineer) => [engineer.id, engineer])).values()];
+}
+
+function boardEngineerNames(item: BoardItem) {
+  const engineers = item.engineers?.length ? item.engineers : item.engineer ? [item.engineer] : [];
+  return engineers.map(technicalUserName).filter(Boolean).join(', ');
 }
 
 function buildQueueCounts(items: BoardItem[]) {
@@ -2006,9 +2000,25 @@ function latestTimestamp(...values: Array<string | null | undefined>) {
 
 function installationTitle(item: InstallationRow) {
   const deviceItems = item.installedDeviceItems?.filter((device) => device.itemName || device.model || device.serialNumber) ?? [];
-  const firstDevice = deviceItems[0];
+  const mainNames = [
+    item.machine?.name,
+    item.machine?.modelName,
+    item.machine?.machineCode,
+    item.plannedMachineModel?.displayName,
+    item.plannedMachineModel?.name,
+    item.plannedModelName,
+  ].filter(Boolean).map((value) => String(value).trim().toLowerCase());
+  const machineSerial = item.machine?.serialNumber?.trim().toLowerCase();
+  const primaryDevice =
+    deviceItems.find((device) => device.isPrimary) ||
+    deviceItems.find((device) => machineSerial && device.serialNumber?.trim().toLowerCase() === machineSerial) ||
+    deviceItems.find((device) =>
+      !device.serialNumber?.trim() &&
+      mainNames.some((name) => name && [device.itemName, device.model].some((value) => value?.trim().toLowerCase() === name)),
+    );
   const primaryName =
-    firstDevice?.itemName ||
+    primaryDevice?.itemName ||
+    primaryDevice?.model ||
     item.machine?.modelName ||
     item.plannedMachineModel?.displayName ||
     item.plannedMachineModel?.name ||
@@ -2017,18 +2027,18 @@ function installationTitle(item: InstallationRow) {
     item.machine?.serialNumber ||
     item.code ||
     '';
-  const extraCount = Math.max(0, deviceItems.length - 1);
+  const extraCount = deviceItems.filter((device) => device !== primaryDevice).length;
   return `Lắp đặt ${primaryName}${extraCount ? ` + ${extraCount} thiết bị` : ''}`.trim();
 }
 
 function isAction(item: BoardItem) {
-  return !item.engineer?.id || item.reviewStatus === 'PENDING' || ['PENDING', 'WAITING_PARTS', 'OVERDUE'].includes(item.status);
+  return !(item.engineers?.length || item.engineer?.id) || item.reviewStatus === 'PENDING' || ['PENDING', 'WAITING_PARTS', 'OVERDUE'].includes(item.status);
 }
 
 function alertBadges(item: BoardItem): Array<{ label: string; tone: 'good' | 'warn' | 'danger' | 'neutral' }> {
   const badges: Array<{ label: string; tone: 'good' | 'warn' | 'danger' | 'neutral' }> = [];
 
-  if (!item.engineer?.id) badges.push({ label: 'Chưa phân kỹ sư', tone: 'danger' });
+  if (!(item.engineers?.length || item.engineer?.id)) badges.push({ label: 'Chưa phân kỹ sư', tone: 'danger' });
   if (item.reviewStatus === 'PENDING') badges.push({ label: hasDeleteRequestNote(item) ? 'Chờ phê duyệt yêu cầu xóa' : 'Chờ phê duyệt', tone: hasDeleteRequestNote(item) ? 'danger' : 'warn' });
   if (item.reviewStatus === 'NEEDS_REVISION') badges.push({ label: 'Cần bổ sung', tone: 'danger' });
   if (item.status === 'WAITING_PARTS') badges.push({ label: 'Chờ linh kiện', tone: 'danger' });
@@ -2042,7 +2052,7 @@ function alertBadges(item: BoardItem): Array<{ label: string; tone: 'good' | 'wa
 
 function urgencyRank(item: BoardItem) {
   let score = 0;
-  if (!item.engineer?.id) score += 80;
+  if (!(item.engineers?.length || item.engineer?.id)) score += 80;
   if (item.reviewStatus === 'PENDING') score += 70;
   if (item.reviewStatus === 'NEEDS_REVISION') score += 65;
   if (item.status === 'WAITING_PARTS' || item.status === 'OVERDUE') score += 60;
@@ -2191,7 +2201,7 @@ function DeviceInput({ label, onChange, value, wide }: { label: string; onChange
   return (
     <label className={`${deviceLabelClass} ${wide ? 'md:col-span-2' : ''}`}>
       {label}
-      <input className={deviceFieldClass} onChange={(event) => onChange(event.target.value)} value={value} />
+      <Input className={deviceFieldClass} onChange={(event) => onChange(event.target.value)} value={value} />
     </label>
   );
 }
@@ -2200,7 +2210,7 @@ function DeviceTextarea({ label, onChange, value }: { label: string; onChange: (
   return (
     <label className={`${deviceLabelClass} md:col-span-2`}>
       {label}
-      <textarea className={deviceTextareaClass} onChange={(event) => onChange(event.target.value)} value={value} />
+      <Textarea className={deviceTextareaClass} onChange={(event) => onChange(event.target.value)} value={value} />
     </label>
   );
 }
@@ -2209,7 +2219,7 @@ function DeviceServiceCard({ isAdmin, loading, onDelete, onReturn, onView, ticke
   const usedParts = ticket.usedParts ?? [];
   const partsTotal = usedParts.reduce((sum, part) => sum + Number(part.totalPrice ?? Number(part.quantity || 0) * Number(part.unitPrice || 0)), 0);
   return (
-    <article className="service-ticket-record-card grid min-w-0 gap-3 rounded-[14px] border border-[#e5e2de] bg-white p-3.5 min-[980px]:grid-cols-[minmax(0,1fr)_220px_180px] min-[980px]:items-center">
+    <article className="service-ticket-record-card grid min-w-0 gap-3 rounded-lg border border-[#e5e2de] bg-white p-3.5 min-[980px]:grid-cols-[minmax(0,1fr)_220px_180px] min-[980px]:items-center">
       <div className="grid min-w-0 gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone={ticket.status === 'RETURNED' ? 'good' : 'warn'}>{deviceStatusLabel(ticket.status)}</Badge>
@@ -2299,7 +2309,7 @@ function DeviceServiceDetailModal({ onClose, ticket }: { onClose: () => void; ti
             <RegisterDetailRow label="Hư hỏng / chi phí" value={ticket.repairCostItems} />
             <RegisterDetailRow label="Tổng chi phí" value={ticket.totalRepairCost ? `${formatMoney(Number(ticket.totalRepairCost))}${ticket.repairCostInWords ? ` · ${ticket.repairCostInWords}` : ''}` : ticket.repairCostInWords} />
             <RegisterDetailRow label="Ghi chú" value={ticket.note} />
-            {usedParts.length ? <div className="overflow-x-auto rounded-xl border border-[#eee9e4]"><table className="w-full min-w-[520px] text-left text-sm"><thead className="bg-[#faf9f7] text-xs text-[#737b80]"><tr><th className="p-3">Phụ tùng</th><th className="p-3">Số lượng</th><th className="p-3">Đơn giá</th><th className="p-3">Thành tiền</th></tr></thead><tbody>{usedParts.map((part, index) => <tr className="border-t border-[#eee9e4]" key={part.id || `${part.name}-${index}`}><td className="p-3">{part.name || '—'}{part.serialNumber ? ` · S/N ${part.serialNumber}` : ''}</td><td className="p-3">{part.quantity ?? 0} {part.unit || ''}</td><td className="p-3">{formatMoney(Number(part.unitPrice || 0))}</td><td className="p-3">{formatMoney(Number(part.totalPrice ?? Number(part.quantity || 0) * Number(part.unitPrice || 0)))}</td></tr>)}</tbody><tfoot><tr className="border-t border-[#eee9e4] font-semibold"><td className="p-3" colSpan={3}>Tổng phụ tùng</td><td className="p-3">{formatMoney(partsTotal)}</td></tr></tfoot></table></div> : <p className="text-sm text-[#737b80]">Phiếu chưa ghi nhận phụ tùng đã sử dụng.</p>}
+            {usedParts.length ? <div className="overflow-x-auto rounded-xl border border-[#eee9e4]"><DataTable className="w-full min-w-[520px] text-left text-sm"><thead className="bg-[#faf9f7] text-xs text-[#737b80]"><tr><th className="p-3">Phụ tùng</th><th className="p-3">Số lượng</th><th className="p-3">Đơn giá</th><th className="p-3">Thành tiền</th></tr></thead><tbody>{usedParts.map((part, index) => <tr className="border-t border-[#eee9e4]" key={part.id || `${part.name}-${index}`}><td className="p-3">{part.name || '—'}{part.serialNumber ? ` · S/N ${part.serialNumber}` : ''}</td><td className="p-3">{part.quantity ?? 0} {part.unit || ''}</td><td className="p-3">{formatMoney(Number(part.unitPrice || 0))}</td><td className="p-3">{formatMoney(Number(part.totalPrice ?? Number(part.quantity || 0) * Number(part.unitPrice || 0)))}</td></tr>)}</tbody><tfoot><tr className="border-t border-[#eee9e4] font-semibold"><td className="p-3" colSpan={3}>Tổng phụ tùng</td><td className="p-3">{formatMoney(partsTotal)}</td></tr></tfoot></DataTable></div> : <p className="text-sm text-[#737b80]">Phiếu chưa ghi nhận phụ tùng đã sử dụng.</p>}
           </section>
         </div>
       </section>
@@ -2352,7 +2362,7 @@ function DeviceReturnModal({
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-[#182033]/45 p-4 backdrop-blur-sm" onClick={onClose} role="presentation">
       <form
-        className="grid max-h-[92vh] w-full max-w-[760px] gap-4 overflow-y-auto rounded-[28px] bg-white p-5 shadow-[0_30px_90px_rgba(24,24,27,0.28)]"
+        className="grid max-h-[92vh] w-full max-w-[760px] gap-4 overflow-y-auto rounded-xl bg-white p-5 shadow-[0_30px_90px_rgba(24,24,27,0.28)]"
         onClick={(event) => event.stopPropagation()}
         onSubmit={(event) => {
           event.preventDefault();
@@ -2378,7 +2388,7 @@ function DeviceReturnModal({
           <DeviceTextarea label="Kết quả" onChange={(value) => onChange({ resultNote: value })} value={form.resultNote} />
           <DeviceTextarea label="Tình trạng khi trả" onChange={(value) => onChange({ returnCondition: value })} value={form.returnCondition} />
         </div>
-        <section className="grid gap-3 rounded-[22px] border border-[#e4e4e7] bg-[#fafafa] p-3">
+        <section className="grid gap-3 rounded-xl border border-[#e4e4e7] bg-[#fafafa] p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-base font-semibold text-[#202124]">Phụ kiện / linh kiện thay thế</h3>
@@ -2393,18 +2403,18 @@ function DeviceReturnModal({
             {form.usedParts.map((part, index) => (
               <article className="grid gap-2 rounded-2xl bg-white p-3 shadow-[inset_0_0_0_1px_rgba(24,24,27,0.07)]" key={`${index}-${part.name}-${part.serialNumber}`}>
                 <div className="grid gap-2 min-[900px]:grid-cols-[minmax(180px,1.5fr)_80px_90px_120px_120px_120px_auto]">
-                  <input className={deviceFieldClass} onChange={(event) => updatePart(index, { name: event.target.value })} placeholder="Tên phụ kiện, ví dụ Chấn tử đầu dò" value={part.name} />
-                  <input className={deviceFieldClass} min={0.01} onChange={(event) => updatePart(index, { quantity: Number(event.target.value) })} step={0.01} type="number" value={part.quantity} />
-                  <input className={deviceFieldClass} onChange={(event) => updatePart(index, { unit: event.target.value })} placeholder="Đơn vị" value={part.unit} />
-                  <input className={deviceFieldClass} onChange={(event) => updatePart(index, { serialNumber: event.target.value })} placeholder="Serial" value={part.serialNumber} />
-                  <input className={deviceFieldClass} min={0} onChange={(event) => updatePart(index, { unitCost: Number(event.target.value) })} placeholder="Giá vốn" step={1000} type="number" value={part.unitCost || ''} />
-                  <input className={deviceFieldClass} min={0} onChange={(event) => updatePart(index, { unitPrice: Number(event.target.value) })} placeholder="Giá bán" step={1000} type="number" value={part.unitPrice || ''} />
+                  <Input className={deviceFieldClass} onChange={(event) => updatePart(index, { name: event.target.value })} placeholder="Tên phụ kiện, ví dụ Chấn tử đầu dò" value={part.name} />
+                  <Input className={deviceFieldClass} min={0.01} onChange={(event) => updatePart(index, { quantity: Number(event.target.value) })} step={0.01} type="number" value={part.quantity} />
+                  <Input className={deviceFieldClass} onChange={(event) => updatePart(index, { unit: event.target.value })} placeholder="Đơn vị" value={part.unit} />
+                  <Input className={deviceFieldClass} onChange={(event) => updatePart(index, { serialNumber: event.target.value })} placeholder="Serial" value={part.serialNumber} />
+                  <Input className={deviceFieldClass} min={0} onChange={(event) => updatePart(index, { unitCost: Number(event.target.value) })} placeholder="Giá vốn" step={1000} type="number" value={part.unitCost || ''} />
+                  <Input className={deviceFieldClass} min={0} onChange={(event) => updatePart(index, { unitPrice: Number(event.target.value) })} placeholder="Giá bán" step={1000} type="number" value={part.unitPrice || ''} />
                   <button className="secondary-button compact justify-center text-[#b5121b]" onClick={() => removePart(index)} type="button" aria-label="Xóa phụ kiện">
                     <Trash2 size={15} />
                   </button>
                 </div>
                 <div className="grid gap-2 min-[760px]:grid-cols-[minmax(0,1fr)_140px] min-[760px]:items-center">
-                  <input className={deviceFieldClass} onChange={(event) => updatePart(index, { note: event.target.value })} placeholder="Ghi chú sửa chữa/thay thế" value={part.note} />
+                  <Input className={deviceFieldClass} onChange={(event) => updatePart(index, { note: event.target.value })} placeholder="Ghi chú sửa chữa/thay thế" value={part.note} />
                   <strong className="rounded-xl bg-[#eefaf3] px-3 py-2 text-sm text-[#177245]">{formatMoney(Number(part.quantity || 0) * Number(part.unitPrice || 0))}</strong>
                 </div>
               </article>

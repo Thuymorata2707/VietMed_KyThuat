@@ -1,4 +1,7 @@
-import { ArrowLeft, Edit3, History, ImageOff, Loader2, Power, PowerOff, RefreshCw, Save, Search, ShieldCheck, Trash2, UserPlus, Users } from 'lucide-react';
+import { DataTable } from '@/components/DataTable';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
+import { ArrowLeft, Edit3, History, ImageOff, LayoutGrid, List, Loader2, Power, PowerOff, RefreshCw, Save, Search, ShieldCheck, Trash2, UserPlus, Users } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Dispatch, FormEvent, SetStateAction, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -6,12 +9,12 @@ import { ApiUser, Paginated, apiFetch } from '../../api';
 import { Notice } from '../../components/Notice';
 import { DateInput } from '../../components/DateInput';
 import { PageFrame } from '../../components/PageFrame';
-import { PageTitle } from '../../components/PageTitle';
 import { queryKeys } from '../../lib/queryKeys';
 import { initials } from '../../utils/format';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
+import { PaginationBar, SearchField } from '../../components/DataListControls';
 
 type UserStatus = 'ACTIVE' | 'INACTIVE';
 type ExpertiseGroup = 'IMAGING' | 'LAB_TESTING';
@@ -136,6 +139,8 @@ export function AdminUsersPage({ formMode, user }: { formMode?: 'create' | 'edit
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
+  const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
+  const [statusFilter, setStatusFilter] = useState<'all' | UserStatus>('all');
   const [formError, setFormError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -258,28 +263,28 @@ export function AdminUsersPage({ formMode, user }: { formMode?: 'create' | 'edit
 
   const filteredUsers = useMemo(() => {
     const keyword = query.trim().toLowerCase();
-    if (!keyword) return users;
-
-    return users.filter((user) =>
-      [
-        user.fullName,
-        user.email,
-        user.username,
-        user.phone,
-        user.role?.name,
-        user.region?.name,
-        user.status,
-        user.engineerProfile?.employeeCode,
-        user.engineerProfile?.position,
-        user.engineerProfile?.department,
-        user.engineerProfile?.specialties?.join(' '),
+    return users.filter((person) => {
+      if (statusFilter !== 'all' && person.status !== statusFilter) return false;
+      if (!keyword) return true;
+      return [
+        person.fullName,
+        person.email,
+        person.username,
+        person.phone,
+        person.role?.name,
+        person.region?.name,
+        person.status,
+        person.engineerProfile?.employeeCode,
+        person.engineerProfile?.position,
+        person.engineerProfile?.department,
+        person.engineerProfile?.specialties?.join(' '),
       ]
         .filter(Boolean)
         .join(' ')
         .toLowerCase()
-        .includes(keyword),
-    );
-  }, [query, users]);
+        .includes(keyword);
+    });
+  }, [query, statusFilter, users]);
 
   const userStats = useMemo(() => {
     const technical = users.filter(isTechnicalUser).length;
@@ -398,15 +403,15 @@ export function AdminUsersPage({ formMode, user }: { formMode?: 'create' | 'edit
   if (isFormPage) {
     return (
       <PageFrame>
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <PageTitle
-            eyebrow="Quản trị hệ thống"
-            title={formMode === 'edit' ? 'Sửa nhân sự' : 'Thêm nhân sự'}
-          />
-          <button className="secondary-button" onClick={closeForm} type="button">
+        <div className="people-workspace-header user-form-page-header">
+          <div>
+            <span className="people-eyebrow">Quản lý nhân sự</span>
+            <h1>{formMode === 'edit' ? 'Sửa nhân sự' : 'Thêm nhân sự'}</h1>
+          </div>
+          <Button variant="outline" onClick={closeForm} type="button">
             <ArrowLeft size={17} />
             Quay lại
-          </button>
+          </Button>
         </div>
 
         {error ? <Notice message={error} /> : null}
@@ -414,10 +419,10 @@ export function AdminUsersPage({ formMode, user }: { formMode?: 'create' | 'edit
         {success ? <div className="success-notice">{success}</div> : null}
 
         <section className="crud-form-page">
-          <div className="form-panel-heading">
+          <div className="user-form-intro">
             <div>
-              <span>{editingUser ? 'Sửa' : 'Thêm'}</span>
-              <h2>{editingUser ? editingUser.fullName : 'Tài khoản nhân sự'}</h2>
+              <span>{editingUser ? 'Cập nhật hồ sơ' : 'Tạo tài khoản mới'}</span>
+              <h2>{editingUser ? editingUser.fullName : 'Thông tin nhân sự'}</h2>
             </div>
           </div>
 
@@ -504,15 +509,16 @@ export function AdminUsersPage({ formMode, user }: { formMode?: 'create' | 'edit
       {activeSection === 'people' ? (
         <Card className="user-directory-panel p-0 shadow-none">
           <div className="user-directory-toolbar">
-            <label className="user-search-field">
-              <Search size={18} />
-              <Input
-                className="h-auto min-h-0 border-0 bg-transparent p-0 shadow-none focus-visible:ring-0"
-                onChange={(event) => handleSearchChange(event.target.value)}
-                placeholder="Tìm tên, email, vai trò, khu vực"
-                value={query}
-              />
-            </label>
+            <SearchField ariaLabel="Tìm nhân sự" className="user-search-field" onChange={handleSearchChange} onClear={() => handleSearchChange('')} placeholder="Tìm tên, email, vai trò, khu vực" value={query} />
+            <div aria-label="Lọc trạng thái nhân sự" className="people-status-filter">
+              {([{ label: 'Tất cả', value: 'all' }, { label: 'Đang hoạt động', value: 'ACTIVE' }, { label: 'Tạm khóa', value: 'INACTIVE' }] as const).map((item) => (
+                <button aria-pressed={statusFilter === item.value} className={statusFilter === item.value ? 'is-active' : ''} key={item.value} onClick={() => { setStatusFilter(item.value); setPage(1); }} type="button">{item.label}</button>
+              ))}
+            </div>
+            <div aria-label="Kiểu hiển thị nhân sự" className="people-view-toggle">
+              <button aria-label="Xem dạng thẻ" aria-pressed={viewMode === 'cards'} onClick={() => setViewMode('cards')} type="button"><LayoutGrid size={17} /></button>
+              <button aria-label="Xem dạng bảng" aria-pressed={viewMode === 'table'} onClick={() => setViewMode('table')} type="button"><List size={17} /></button>
+            </div>
             <span className="people-result-pill">{loading ? '—' : filteredUsers.length} nhân sự</span>
           </div>
 
@@ -529,9 +535,20 @@ export function AdminUsersPage({ formMode, user }: { formMode?: 'create' | 'edit
           </div>
         ) : null}
 
-          {!loading && visibleUsers.length ? (
+          {!loading && visibleUsers.length && viewMode === 'cards' ? (
+            <div className="user-card-list user-card-grid">
+              {visibleUsers.map((person) => <UserDirectoryCard
+                key={person.id}
+                onDelete={() => setDeletingUser(person)}
+                onToggleStatus={() => setUserStatus(person, person.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE')}
+                user={person}
+              />)}
+            </div>
+          ) : null}
+
+          {!loading && visibleUsers.length && viewMode === 'table' ? (
             <div className="overflow-x-auto">
-              <table className="responsive-data-table user-directory-table w-full min-w-[1160px] text-left text-sm">
+              <DataTable className="responsive-data-table user-directory-table w-full min-w-[1160px] text-left text-sm">
                 <thead>
                   <tr>
                     <th>Nhân sự</th>
@@ -553,46 +570,21 @@ export function AdminUsersPage({ formMode, user }: { formMode?: 'create' | 'edit
                     />
                   ))}
                 </tbody>
-              </table>
+              </DataTable>
             </div>
           ) : null}
 
-          <div className="pagination-bar">
-            <div>
-              <span>
-                Trang {Math.min(page, totalPages)}/{totalPages}
-              </span>
-            </div>
-
-            <div className="pagination-controls">
-              <label>
-                Hiển thị
-                <select onChange={(event) => handlePageSizeChange(event.target.value)} value={pageSize}>
-                  {pageSizeOptions.map((size) => (
-                    <option key={size} value={size}>
-                      {size}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <Button
-                variant="outline"
-                disabled={loading || page <= 1}
-                onClick={() => setPage((current) => Math.max(1, current - 1))}
-                type="button"
-              >
-                Trước
-              </Button>
-              <Button
-                variant="outline"
-                disabled={loading || page >= totalPages}
-                onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
-                type="button"
-              >
-                Sau
-              </Button>
-            </div>
-          </div>
+          <PaginationBar
+            count={filteredUsers.length}
+            itemLabel="nhân sự"
+            loading={loading}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => handlePageSizeChange(String(size))}
+            page={page}
+            pageSize={pageSize}
+            pageSizeOptions={pageSizeOptions}
+            totalPages={totalPages}
+          />
         </Card>
       ) : null}
 
@@ -689,10 +681,14 @@ function UserForm({
 
   return (
     <form className="user-form-page-grid" onSubmit={onSubmit}>
-      <div className="form-grid">
+      <section className="user-account-section">
+        <div className="user-form-section-heading">
+          <h3>Thông tin tài khoản</h3>
+        </div>
+        <div className="form-grid">
         <label>
           Họ tên
-          <input
+          <Input
             onChange={(event) => onChange((current) => ({ ...current, fullName: event.target.value }))}
             required
             value={form.fullName}
@@ -701,7 +697,7 @@ function UserForm({
 
         <label>
           Email
-          <input
+          <Input
             autoComplete="email"
             onChange={(event) => onChange((current) => ({ ...current, email: event.target.value }))}
             required
@@ -712,7 +708,7 @@ function UserForm({
 
         <label>
           Tên đăng nhập
-          <input
+          <Input
             autoComplete="username"
             onChange={(event) => onChange((current) => ({ ...current, username: event.target.value }))}
             placeholder="VD: nguyenvana"
@@ -722,7 +718,7 @@ function UserForm({
 
         <label>
           Mật khẩu
-          <input
+          <Input
             autoComplete="new-password"
             minLength={15}
             onChange={(event) => onChange((current) => ({ ...current, password: event.target.value }))}
@@ -735,12 +731,12 @@ function UserForm({
 
         <label>
           Số điện thoại
-          <input onChange={(event) => onChange((current) => ({ ...current, phone: event.target.value }))} value={form.phone} />
+          <Input onChange={(event) => onChange((current) => ({ ...current, phone: event.target.value }))} value={form.phone} />
         </label>
 
         <label>
           Vai trò
-          <select
+          <NativeSelect
             onChange={(event) =>
               onChange((current) => {
                 const nextRole = roles.find((role) => role.id === event.target.value);
@@ -759,12 +755,12 @@ function UserForm({
                 {role.name}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
 
         <label className="wide-field engineer-toggle-card">
           <span className="engineer-toggle-card__control">
-            <input
+            <Input
               checked={roleIsEngineer || form.isTechnicalStaff}
               disabled={roleIsEngineer}
               onChange={(event) => onChange((current) => ({ ...current, isTechnicalStaff: event.target.checked }))}
@@ -778,22 +774,25 @@ function UserForm({
 
         <label>
           Khu vực
-          <select disabled={regions.length <= 1} onChange={(event) => onChange((current) => ({ ...current, regionId: event.target.value }))} required value={form.regionId}>
+          <NativeSelect disabled={regions.length <= 1} onChange={(event) => onChange((current) => ({ ...current, regionId: event.target.value }))} required value={form.regionId}>
             {regions.map((region) => (
               <option key={region.id} value={region.id}>
                 {region.name} ({region.code})
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
 
         <label>
           Trạng thái
-          <select onChange={(event) => onChange((current) => ({ ...current, status: event.target.value as UserStatus }))} value={form.status}>
+          <NativeSelect onChange={(event) => onChange((current) => ({ ...current, status: event.target.value as UserStatus }))} value={form.status}>
             <option value="ACTIVE">Đang hoạt động</option>
             <option value="INACTIVE">Tạm khóa</option>
-          </select>
+          </NativeSelect>
         </label>
+
+        </div>
+      </section>
 
         {shouldShowEngineerProfile ? (
           <div className="engineer-profile-section">
@@ -807,7 +806,7 @@ function UserForm({
                 <div className="flex flex-wrap gap-3">
                   {expertiseGroupOptions.map((option) => (
                     <label className="!flex !items-center !gap-2 text-sm" key={option.value}>
-                      <input
+                      <Input
                         className="!h-4 !min-h-4 !w-4 !p-0 accent-[#177245]"
                         checked={form.expertiseGroups.includes(option.value)}
                         onChange={(event) => onChange((current) => ({
@@ -826,22 +825,22 @@ function UserForm({
 
               <label>
                 Mã nhân viên
-                <input onChange={(event) => onChange((current) => ({ ...current, employeeCode: event.target.value }))} value={form.employeeCode} />
+                <Input onChange={(event) => onChange((current) => ({ ...current, employeeCode: event.target.value }))} value={form.employeeCode} />
               </label>
 
               <label>
                 Chức vụ
-                <input onChange={(event) => onChange((current) => ({ ...current, position: event.target.value }))} value={form.position} />
+                <Input onChange={(event) => onChange((current) => ({ ...current, position: event.target.value }))} value={form.position} />
               </label>
 
               <label>
                 Phòng ban
-                <input onChange={(event) => onChange((current) => ({ ...current, department: event.target.value }))} value={form.department} />
+                <Input onChange={(event) => onChange((current) => ({ ...current, department: event.target.value }))} value={form.department} />
               </label>
 
               <label>
                 Số chứng chỉ
-                <input onChange={(event) => onChange((current) => ({ ...current, certificateNo: event.target.value }))} value={form.certificateNo} />
+                <Input onChange={(event) => onChange((current) => ({ ...current, certificateNo: event.target.value }))} value={form.certificateNo} />
               </label>
 
               <DateInput className="[&>button]:h-11 [&>button]:rounded-xl [&>button]:border-[#d8d4ce] [&>button]:px-3.5 [&>button]:shadow-none" label="Ngày sinh" onChange={(value) => onChange((current) => ({ ...current, dateOfBirth: value }))} value={form.dateOfBirth} />
@@ -850,7 +849,7 @@ function UserForm({
 
               <label className="wide-field">
                 Ảnh kỹ sư
-                <input
+                <Input
                   onChange={(event) => onChange((current) => ({ ...current, photoUrl: event.target.value }))}
                   placeholder="https://..."
                   type="url"
@@ -865,7 +864,7 @@ function UserForm({
 
               <label className="wide-field">
                 Chuyên môn
-                <textarea
+                <Textarea
                   onChange={(event) => onChange((current) => ({ ...current, specialties: event.target.value }))}
                   placeholder="Chuyên môn"
                   value={form.specialties}
@@ -874,12 +873,11 @@ function UserForm({
 
               <label className="wide-field">
                 Ghi chú hồ sơ
-                <textarea onChange={(event) => onChange((current) => ({ ...current, profileNote: event.target.value }))} value={form.profileNote} />
+                <Textarea onChange={(event) => onChange((current) => ({ ...current, profileNote: event.target.value }))} value={form.profileNote} />
               </label>
             </div>
           </div>
         ) : null}
-      </div>
 
       <div className="modal-actions">
         <button className="secondary-button" onClick={onCancel} type="button">
@@ -1008,6 +1006,13 @@ function roleTone(roleName?: string | null) {
   return 'default';
 }
 
+function roleLabel(roleName?: string | null) {
+  const normalized = roleName?.toLowerCase().trim();
+  if (normalized === 'admin') return 'Quản trị viên';
+  if (normalized === 'engineer') return 'Kỹ sư';
+  return roleName || 'Chưa gán vai trò';
+}
+
 function normalizePeopleSection(value: string | null): PeopleSection {
   if (value === 'roles' || value === 'audit') return value;
   return 'people';
@@ -1037,7 +1042,7 @@ function RolesInsidePeoplePanel({ roles, users }: { roles: Role[]; users: AdminU
       </div>
 
       <div className="people-simple-table">
-        <table>
+        <DataTable>
           <thead>
             <tr>
               <th>Vai trò</th>
@@ -1072,7 +1077,7 @@ function RolesInsidePeoplePanel({ roles, users }: { roles: Role[]; users: AdminU
               </tr>
             ) : null}
           </tbody>
-        </table>
+        </DataTable>
       </div>
     </section>
   );
@@ -1095,7 +1100,7 @@ function AuditInsidePeoplePanel({ error, loading, logs }: { error: string; loadi
       {error ? <Notice message={error} /> : null}
 
       <div className="people-simple-table">
-        <table>
+        <DataTable>
           <thead>
             <tr>
               <th>Thời gian</th>
@@ -1135,10 +1140,36 @@ function AuditInsidePeoplePanel({ error, loading, logs }: { error: string; loadi
               </tr>
             ) : null}
           </tbody>
-        </table>
+        </DataTable>
       </div>
     </section>
   );
+}
+
+function UserDirectoryCard({ onDelete, onToggleStatus, user }: { onDelete: () => void; onToggleStatus: () => void; user: AdminUser }) {
+  const profile = user.engineerProfile;
+  const technical = isTechnicalUser(user);
+  return <article className="user-card user-directory-card">
+    <div className="user-card-main">
+      <UserPhoto name={user.fullName || user.email} photoUrl={profile?.photoUrl} />
+      <div className="min-w-0 flex-1">
+        <div className="user-card-title-row"><h2 title={user.fullName}>{user.fullName || 'Chưa có tên'}</h2><span className={`user-status-pill ${user.status === 'ACTIVE' ? 'is-active' : 'is-inactive'}`}>{user.status === 'ACTIVE' ? 'Đang hoạt động' : 'Tạm khóa'}</span></div>
+        <p title={user.email}>{user.email}</p>
+        <div className="user-card-chips"><span className={`user-role-chip is-${roleTone(user.role?.name)}`}>{roleLabel(user.role?.name)}</span>{technical ? <span className="user-role-chip is-technical">Kỹ thuật</span> : null}</div>
+      </div>
+    </div>
+    <dl className="user-card-details">
+      <div><dt>Mã nhân viên</dt><dd>{technical ? profile?.employeeCode || 'Chưa cập nhật' : '—'}</dd></div>
+      <div><dt>Chuyên môn</dt><dd>{technical ? expertiseGroupLabel(profile?.expertiseGroups?.length ? profile.expertiseGroups : profile?.expertiseGroup) : '—'}</dd></div>
+      <div><dt>Khu vực</dt><dd>{user.region ? `${user.region.name} (${user.region.code})` : 'Chưa gán'}</dd></div>
+      <div><dt>Liên hệ</dt><dd>{user.phone || 'Chưa có số điện thoại'}</dd></div>
+    </dl>
+    <div className="user-card-actions">
+      <Link aria-label={`Sửa ${user.fullName}`} className="icon-button" to={`/users/${user.id}/edit`} title="Sửa"><Edit3 size={16} /></Link>
+      <button aria-label={user.status === 'ACTIVE' ? `Vô hiệu hóa ${user.fullName}` : `Kích hoạt ${user.fullName}`} className={user.status === 'ACTIVE' ? 'icon-button danger' : 'icon-button'} onClick={onToggleStatus} title={user.status === 'ACTIVE' ? 'Vô hiệu hóa' : 'Kích hoạt'} type="button">{user.status === 'ACTIVE' ? <PowerOff size={16} /> : <Power size={16} />}</button>
+      <button aria-label={`Xóa ${user.fullName}`} className="icon-button danger" onClick={onDelete} title="Xóa" type="button"><Trash2 size={16} /></button>
+    </div>
+  </article>;
 }
 
 function UserTableRow({ onDelete, onToggleStatus, user }: { onDelete: () => void; onToggleStatus: () => void; user: AdminUser }) {
@@ -1169,7 +1200,7 @@ function UserTableRow({ onDelete, onToggleStatus, user }: { onDelete: () => void
       </td>
       <td>
         <div className="user-directory-badges">
-          <span className={`user-role-chip is-${roleTone(user.role?.name)}`}>{user.role?.name ?? 'Chưa gán vai trò'}</span>
+          <span className={`user-role-chip is-${roleTone(user.role?.name)}`}>{roleLabel(user.role?.name)}</span>
           {isTechnical ? <span className="user-role-chip is-technical">Kỹ thuật</span> : null}
         </div>
       </td>

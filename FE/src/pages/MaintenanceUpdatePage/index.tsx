@@ -1,3 +1,5 @@
+import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
 import { ArrowLeft, Loader2, Save, Trash2 } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -362,13 +364,13 @@ export function MaintenanceUpdatePage({ user }: { user: ApiUser }) {
               <div className="grid min-w-0 gap-5 md:grid-cols-2">
                 <div className={labelClass}>
                   Trạng thái xử lý
-                  <select className={fieldClass} onChange={(event) => updateForm({ status: event.target.value })} required value={form.status}>
+                  <NativeSelect className={fieldClass} onChange={(event) => updateForm({ status: event.target.value })} required value={form.status}>
                     {statusOptionsForCurrent(form.status).map((option) => (
                       <option key={option.value} value={option.value}>
                         {option.label}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                   <Button
                     className="w-full"
                     variant="outline"
@@ -382,26 +384,26 @@ export function MaintenanceUpdatePage({ user }: { user: ApiUser }) {
                 {isAdmin ? (
                   <label className={labelClass}>
                     Loại bảo trì
-                    <select className={fieldClass} onChange={(event) => updateForm({ type: event.target.value })} value={form.type}>
+                    <NativeSelect className={fieldClass} onChange={(event) => updateForm({ type: event.target.value })} value={form.type}>
                       <option value="PERIODIC">Định kỳ</option>
                       <option value="WARRANTY">Bảo hành</option>
                       <option value="CONTRACT">Hợp đồng</option>
                       <option value="INTERNAL">Nội bộ</option>
                       <option value="OTHER">Khác</option>
-                    </select>
+                    </NativeSelect>
                   </label>
                 ) : null}
                 {isAdmin ? (
                   <label className={labelClass}>
                     Kỹ sư
-                    <select className={fieldClass} onChange={(event) => updateForm({ engineerId: event.target.value })} value={form.engineerId}>
+                    <NativeSelect className={fieldClass} onChange={(event) => updateForm({ engineerId: event.target.value })} value={form.engineerId}>
                       <option value="">Chưa phân công</option>
                       {engineers.map((engineer) => (
                         <option key={engineer.id} value={engineer.id}>
                           {engineer.fullName || engineer.email}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </label>
                 ) : null}
                 <DateInput className={labelClass} label="Ngày bảo trì" onChange={(value) => updateForm({ scheduledDate: value })} value={form.scheduledDate} />
@@ -421,7 +423,7 @@ export function MaintenanceUpdatePage({ user }: { user: ApiUser }) {
                 />
                 <label className={`${labelClass} md:col-span-2`}>
                   Checklist
-                  <textarea className={textareaClass} onChange={(event) => updateForm({ checklistText: event.target.value })} value={form.checklistText} />
+                  <Textarea className={textareaClass} onChange={(event) => updateForm({ checklistText: event.target.value })} value={form.checklistText} />
                 </label>
                 <div className="md:col-span-2">
                   <StandardChecklistPanel
@@ -435,7 +437,7 @@ export function MaintenanceUpdatePage({ user }: { user: ApiUser }) {
                 </div>
                 <label className={`${labelClass} md:col-span-2`}>
                   Kết quả/Ghi chú kỹ thuật
-                  <textarea className={textareaClass} onChange={(event) => updateForm({ resultNote: event.target.value })} value={form.resultNote} />
+                  <Textarea className={textareaClass} onChange={(event) => updateForm({ resultNote: event.target.value })} value={form.resultNote} />
                 </label>
               </div>
             </div>
@@ -509,7 +511,7 @@ export function MaintenanceUpdatePage({ user }: { user: ApiUser }) {
               uploading={attachmentsPanel.uploadingAttachment}
             />
 
-            <div className="rounded-[22px] border border-[#e4e4e7] bg-[#f4f4f5] p-3 shadow-[0_16px_40px_rgba(24,24,27,0.08)]">
+            <div className="rounded-xl border border-[#e4e4e7] bg-[#f4f4f5] p-3 shadow-[0_16px_40px_rgba(24,24,27,0.08)]">
               <div className="grid gap-2 sm:grid-cols-2 min-[1320px]:grid-cols-1">
                 <button className="secondary-button" onClick={() => navigate(returnTo)} type="button">
                   Hủy

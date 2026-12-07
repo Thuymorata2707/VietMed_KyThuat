@@ -635,10 +635,10 @@ export function defaultCreateKindForBusinessTab(tab: BusinessTab): TaskKind {
 
 export function taskAttention(task: EngineerTask): { label: string; tone: TaskTone } {
   if (task.reviewStatus === 'NEEDS_REVISION') return { label: 'Cần bổ sung theo ý kiến phê duyệt', tone: 'danger' };
+  if (task.reviewStatus === 'PENDING') return { label: 'Đã trình quản trị viên phê duyệt', tone: 'good' };
   if (isOverdueTask(task)) return { label: 'Quá hạn, xử lý trước', tone: 'danger' };
   if (needsMachineProfile(task)) return { label: 'Tạo hoặc bổ sung hồ sơ máy', tone: 'warn' };
   if (isTodayTask(task)) return { label: 'Việc hôm nay', tone: 'warn' };
-  if (task.reviewStatus === 'PENDING') return { label: 'Đã trình phê duyệt', tone: 'good' };
   if (['COMPLETED', 'CANCELLED', 'INSTALLED'].includes(task.status)) return { label: 'Đã hoàn tất', tone: 'neutral' };
   return { label: 'Cập nhật kết quả hiện trường', tone: 'neutral' };
 }
@@ -659,6 +659,7 @@ export function taskPrimaryMachineName(task: EngineerTask) {
 }
 
 function installationPrimaryName(task: InstallationTask) {
+  const primaryItem = task.installedDeviceItems?.find((item) => item.isPrimary);
   return (
     task.machine?.name ||
     task.machine?.modelName ||
@@ -666,6 +667,8 @@ function installationPrimaryName(task: InstallationTask) {
     task.plannedMachineModel?.displayName ||
     task.plannedMachineModel?.name ||
     task.plannedModelName ||
+    primaryItem?.itemName ||
+    primaryItem?.model ||
     task.installedDeviceItems?.find((item) => item.itemName || item.model || item.serialNumber)?.itemName ||
     task.code ||
     'Chưa có tên thiết bị'
@@ -681,6 +684,7 @@ export function installationExtraItems(task: InstallationTask) {
 }
 
 function isInstallationMainMachineItem(task: InstallationTask, item: InstallationDeviceItem) {
+  if (item.isPrimary) return true;
   const machineSerial = task.machine?.serialNumber?.trim().toLowerCase();
   const itemSerial = item.serialNumber?.trim().toLowerCase();
   if (machineSerial && itemSerial && machineSerial === itemSerial) return true;
@@ -713,6 +717,7 @@ export function taskLocation(task: EngineerTask) {
 
 export function taskPriorityScore(task: EngineerTask) {
   let score = 0;
+  if (!['COMPLETED', 'CANCELLED', 'INSTALLED'].includes(task.status)) score += 20;
   if (task.reviewStatus === 'NEEDS_REVISION') score += 140;
   if (task.reviewStatus === 'PENDING') score += 10;
   if (isOverdueTask(task)) score += 100;

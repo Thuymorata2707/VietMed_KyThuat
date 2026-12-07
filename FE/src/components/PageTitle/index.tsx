@@ -7,7 +7,6 @@ type PageTitleProps = {
 export function PageTitle({ eyebrow, title, meta }: PageTitleProps) {
   return (
     <div className="page-title-card">
-      <div className="page-title-card__glow" />
       <div className="relative">
         <span className="page-kicker inline-block">{eyebrow}</span>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

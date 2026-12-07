@@ -1,3 +1,4 @@
+import { Input } from '@/components/ui/input';
 import { useEffect, useState } from 'react';
 import { Paginated, apiFetch } from '../../../api';
 import type { SelectOption } from '../types';
@@ -108,7 +109,7 @@ export function AsyncEntityPicker<Row extends { id: string }>({
     <div className={rootClass}>
       <span>{label}</span>
       <div className="relative min-w-0">
-        <input
+        <Input
           className={inputClass}
           disabled={disabled}
           onBlur={() => {
@@ -128,7 +129,7 @@ export function AsyncEntityPicker<Row extends { id: string }>({
           placeholder={placeholder}
           value={inputValue}
         />
-        {required && !value ? <input className="pointer-events-none absolute h-px w-px opacity-0" required value="" onChange={() => null} /> : null}
+        {required && !value ? <Input className="pointer-events-none absolute h-px w-px opacity-0" required value="" onChange={() => null} /> : null}
         {open ? (
           <div className="absolute left-0 right-0 top-[calc(100%+0.45rem)] z-50 grid max-h-72 overflow-y-auto rounded-2xl border border-[#ded8d8] bg-white p-1.5 shadow-[0_18px_44px_rgba(15,23,42,0.16)]">
             {loading ? <div className="p-3 text-sm font-semibold text-[#667085]">Đang tìm...</div> : null}

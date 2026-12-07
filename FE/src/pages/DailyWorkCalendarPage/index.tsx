@@ -1,6 +1,9 @@
-import { CalendarDays, ChevronLeft, ChevronRight, Loader2, Plus, Trash2, Umbrella } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
+import { CalendarDays, ChevronLeft, ChevronRight, Columns3, ListTodo, Loader2, Plus, Rows3, Trash2, Umbrella } from 'lucide-react';
 import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Dispatch, FormEvent, SetStateAction, useEffect, useMemo, useState } from 'react';
+import { Dispatch, FormEvent, SetStateAction, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiUser, Paginated, apiFetch } from '../../api';
 import { RoleName } from '../../auth/roles';
 import { Notice } from '../../components/Notice';
@@ -8,6 +11,8 @@ import { DateInput } from '../../components/DateInput';
 import { PageFrame } from '../../components/PageFrame';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
+import { EngineerAvatar } from '../../components/EngineerAvatar';
+import './calendar.css';
 import { queryKeys } from '../../lib/queryKeys';
 
 type DailyWorkCalendarPageProps = {
@@ -96,11 +101,11 @@ const statusMeta: Record<DailyWorkStatus, { label: string; className: string }> 
   CANCELLED: { label: 'Đã hủy', className: 'border-[#e5e5e5] bg-[#fafafa] text-[#666666]' },
 };
 
-const weekdayLabels = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
-
 export function DailyWorkCalendarPage({ currentRole, user }: DailyWorkCalendarPageProps) {
   const queryClient = useQueryClient();
   const [viewDate, setViewDate] = useState(() => startOfMonth(new Date()));
+  const [todayJumpKey, setTodayJumpKey] = useState(0);
+  const [agendaView, setAgendaView] = useState<'timeline' | 'board'>('board');
   const [selectedEngineerId, setSelectedEngineerId] = useState(currentRole === 'admin' ? '' : user.id);
   const [selectedDayDate, setSelectedDayDate] = useState('');
   const [editingNote, setEditingNote] = useState<DailyWorkNote | null>(null);
@@ -146,7 +151,7 @@ export function DailyWorkCalendarPage({ currentRole, user }: DailyWorkCalendarPa
     const month = toDateInput(startOfMonth(viewDate)).slice(0, 7);
     return yearNotes.filter((note) => toDateInput(note.workDate).startsWith(month));
   }, [viewDate, yearNotes]);
-  const loading = yearNotesQuery.isFetching || engineersQuery.isFetching;
+
 
   const saveNoteMutation = useMutation({
     mutationFn: async ({ noteId, payload }: { noteId?: string; payload: DailyWorkPayload }) => {
@@ -391,7 +396,7 @@ export function DailyWorkCalendarPage({ currentRole, user }: DailyWorkCalendarPa
           {isAdmin ? (
             <label className="grid min-w-0 gap-1.5 text-sm font-bold text-[#333333] min-[1180px]:min-w-[300px]">
               Chọn nhân sự
-              <select
+              <NativeSelect
                 className="form-input h-11 rounded-lg"
                 onChange={(event) => {
                   setSelectedEngineerId(event.target.value);
@@ -404,7 +409,7 @@ export function DailyWorkCalendarPage({ currentRole, user }: DailyWorkCalendarPa
                     {engineer.fullName || engineer.email}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
           ) : null}
         </div>
@@ -415,33 +420,52 @@ export function DailyWorkCalendarPage({ currentRole, user }: DailyWorkCalendarPa
         <Card className="min-w-0 overflow-hidden rounded-lg p-0 shadow-none">
           <div className="flex min-w-0 items-center justify-between gap-4 border-b border-[#eeeeee] p-4 max-[1180px]:grid max-[1180px]:items-stretch">
             <div className="min-w-0">
+              <span className="mb-1 inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.1em] text-[#8f1d2c]"><ListTodo size={13} />Lịch to-do</span>
               <strong className="block text-xl capitalize text-[#1f1f1f]">{monthLabel(viewDate)}</strong>
+              <span className="mt-1 block text-[11px] text-[#77716c]">{agendaView === 'board' ? 'Theo dõi lịch theo trạng thái công việc' : 'Kéo ngang qua từng ngày · Hôm nay được căn giữa'}</span>
             </div>
             <div className="flex min-w-0 flex-wrap gap-2">
+              <div className="calendar-view-toggle" aria-label="Kiểu hiển thị lịch">
+                <button aria-label="Bảng công việc" aria-pressed={agendaView === 'board'} onClick={() => setAgendaView('board')} type="button"><Columns3 size={16} /></button>
+                <button aria-label="Dòng thời gian theo ngày" aria-pressed={agendaView === 'timeline'} onClick={() => setAgendaView('timeline')} type="button"><Rows3 size={16} /></button>
+              </div>
               {isAdmin ? <Button className="secondary-button compact" disabled={saving || !canCreate} onClick={() => void createOfficeMonth()} type="button" variant="outline">
                 {bulkOfficeMutation.isPending ? <Loader2 className="spin-icon" size={16} /> : <Plus size={16} />}
                 Tạo văn phòng tháng
               </Button> : null}
-              <Button className="secondary-button" onClick={() => setViewDate(addMonths(viewDate, -1))} type="button" variant="outline">
+              <Button className="secondary-button" onClick={() => {
+                const nextMonth = addMonths(viewDate, -1);
+                setViewDate(nextMonth);
+                setSelectedDayDate(toDateInput(nextMonth));
+              }} type="button" variant="outline">
                 <ChevronLeft size={17} />
                 Tháng trước
               </Button>
-              <Button className="secondary-button" onClick={() => setViewDate(startOfMonth(new Date()))} type="button" variant="outline">
+              <Button className="secondary-button" onClick={() => {
+                setViewDate(startOfMonth(new Date()));
+                setSelectedDayDate(toDateInput(new Date()));
+                setTodayJumpKey((current) => current + 1);
+              }} type="button" variant="outline">
                 Hôm nay
               </Button>
-              <Button className="secondary-button" onClick={() => setViewDate(addMonths(viewDate, 1))} type="button" variant="outline">
+              <Button className="secondary-button" onClick={() => {
+                const nextMonth = addMonths(viewDate, 1);
+                setViewDate(nextMonth);
+                setSelectedDayDate(toDateInput(nextMonth));
+              }} type="button" variant="outline">
                 Tháng sau
                 <ChevronRight size={17} />
               </Button>
             </div>
           </div>
 
-          <MonthWorkBoard
+          <MonthAgendaBoard
             calendarDays={calendarDays}
+            jumpToTodayKey={todayJumpKey}
             notesByDate={notesByDate}
-            onEdit={openEdit}
             onSelectDay={openDay}
             selectedDate={selectedDayDate || form.workDate}
+            view={agendaView}
           />
         </Card>
 
@@ -503,74 +527,82 @@ function getWorkTypeLabel(note: DailyWorkNote) {
   return workTypeLabels[note.type || 'WORK'];
 }
 
-function MonthWorkBoard({
-  calendarDays,
-  notesByDate,
-  onEdit,
-  onSelectDay,
-  selectedDate,
-}: {
+function MonthAgendaBoard({ calendarDays, jumpToTodayKey, notesByDate, onSelectDay, selectedDate, view }: {
   calendarDays: Array<{ date: Date; inMonth: boolean }>;
+  jumpToTodayKey: number;
   notesByDate: Record<string, DailyWorkNote[]>;
-  onEdit: (note: DailyWorkNote) => void;
   onSelectDay: (date: Date) => void;
   selectedDate: string;
+  view: 'timeline' | 'board';
 }) {
+  const todayKey = toDateInput(new Date());
+  const todayRef = useRef<HTMLElement>(null);
+  const monthDays = calendarDays.filter(({ inMonth }) => inMonth);
+  const allNotes = monthDays.flatMap(({ date }) => notesByDate[toDateInput(date)] || []);
+  const lanes = [
+    { id: 'pending', title: 'Chờ duyệt', hint: 'Nháp và đang chờ', notes: allNotes.filter((note) => note.status === 'PENDING' || note.status === 'DRAFT') },
+    { id: 'upcoming', title: 'Sắp tới', hint: 'Lịch đã xác nhận', notes: allNotes.filter((note) => (note.status || 'APPROVED') === 'APPROVED' && toDateInput(note.workDate) > todayKey) },
+    { id: 'today', title: 'Hôm nay', hint: 'Việc trong ngày', notes: allNotes.filter((note) => (note.status || 'APPROVED') === 'APPROVED' && toDateInput(note.workDate) === todayKey) },
+    { id: 'history', title: 'Đã qua / cần xem lại', hint: 'Lịch cũ hoặc bị từ chối', notes: allNotes.filter((note) => ((note.status || 'APPROVED') === 'APPROVED' && toDateInput(note.workDate) < todayKey) || note.status === 'REJECTED' || note.status === 'CANCELLED') },
+  ];
+
+  useEffect(() => {
+    todayRef.current?.scrollIntoView({
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      block: 'nearest',
+      inline: 'center',
+    });
+  }, [calendarDays, jumpToTodayKey]);
+
+  if (view === 'board') return <div aria-label="Bảng to-do lịch công việc" className="calendar-kanban" role="region" tabIndex={0}>
+    {lanes.map((lane) => <section className={`calendar-kanban-lane lane-${lane.id}`} key={lane.id}>
+      <header><span><strong>{lane.title}</strong><small>{lane.hint}</small></span><em>{lane.notes.length}</em></header>
+      <div className="calendar-kanban-cards">{lane.notes.length ? lane.notes.map((note) => {
+        const noteDate = toDateInput(note.workDate);
+        const owner = note.user?.fullName || note.user?.email || 'Kỹ sư';
+        return <button className="calendar-kanban-card" key={note.id} onClick={() => onSelectDay(new Date(`${noteDate}T00:00:00`))} type="button">
+          <span className="calendar-kanban-card-date">{formatDateTitle(noteDate)} · {getWorkTypeLabel(note)}</span>
+          <strong>{note.title}</strong>
+          {note.note ? <span className="calendar-kanban-card-note">{note.note}</span> : null}
+          <span className="calendar-kanban-card-footer"><EngineerAvatar className="size-7 text-[9px]" name={owner} photoUrl={note.user?.engineerProfile?.photoUrl} /><span>{owner}</span><i>{[note.startTime, note.endTime].filter(Boolean).join(' – ') || 'Cả ngày'}</i></span>
+        </button>;
+      }) : <p className="calendar-kanban-empty">Chưa có lịch công việc</p>}</div>
+    </section>)}
+  </div>;
+
   return (
-    <div className="min-w-0">
-      <div className="min-w-0">
-        <div className="grid grid-cols-7">
-          {weekdayLabels.map((label) => (
-            <span className="border-b border-[#eeeeee] bg-[#fafafa] p-[11px] text-center text-xs font-bold text-[#667085]" key={label}>{label}</span>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-7">
-          {calendarDays.map((day) => {
-            const dateKey = toDateInput(day.date);
-            const dayNotes = notesByDate[dateKey] || [];
-            const activeNotes = dayNotes.filter(isActiveSchedule);
-            const primaryNote = activeNotes[0];
-            const selected = selectedDate === dateKey;
-            const today = isSameDate(day.date, new Date());
-
-            return (
-              <button
-                className={[
-                  'grid min-h-[64px] content-start gap-1 border-0 border-b border-r border-[#eee7e3] bg-white p-1 text-left transition hover:bg-[#fffaf8] sm:min-h-[88px] sm:gap-2 sm:p-2.5',
-                  day.date.getDay() === 6 ? 'border-r-0' : '',
-                  day.inMonth ? '' : 'bg-[#fbfbfb] text-[#a1a8b3]',
-                  selected ? 'shadow-[inset_0_0_0_2px_#991b2b] bg-[#fff7f6]' : '',
-                ].filter(Boolean).join(' ')}
-                key={dateKey}
-                onClick={() => onSelectDay(day.date)}
-                type="button"
-              >
-                <span className="flex items-center justify-between gap-2">
-                  <strong className={today ? 'grid h-7 w-7 place-items-center rounded-lg bg-[#8d1825] text-sm text-white' : 'text-sm text-[#18181b]'}>
-                    {day.date.getDate()}
-                  </strong>
-                  {activeNotes.length ? <em className="not-italic rounded-full bg-[#f4f4f5] px-2 py-0.5 text-[11px] font-bold text-[#667085]">{activeNotes.length}</em> : null}
-                </span>
-
-                {primaryNote ? (
-                  <span className="grid gap-1">
-                    <span className="hidden min-w-0 gap-1 sm:grid">
-                      {activeNotes.slice(0, 2).map((note) => {
-                        const color = note.color || colorOptions[0].value;
-                        return <span className="max-w-full truncate rounded px-1.5 py-0.5 text-[10px] font-medium" key={note.id} style={{ backgroundColor: `${color}14`, color }}>{getWorkTypeLabel(note)}</span>;
-                      })}
-                      {activeNotes.length > 2 ? <span className="text-[10px] font-medium text-[#667085]">+{activeNotes.length - 2} lịch</span> : null}
-                    </span>
-                  </span>
-                ) : (
-                  <span className="text-xs font-semibold text-[#a1a8b3]">{day.date.getDay() === 0 ? 'CN' : ''}</span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+    <div aria-label="Danh sách công việc trong tháng, vuốt ngang giữa các ngày" className="calendar-todo-strip" role="region" tabIndex={0}>
+      {monthDays.map(({ date }) => {
+        const dateKey = toDateInput(date);
+        const dayNotes = (notesByDate[dateKey] || []).filter(isActiveSchedule);
+        const isToday = dateKey === todayKey;
+        return (
+          <article aria-current={isToday ? 'date' : undefined} className={`calendar-todo-day ${isToday ? 'is-today' : ''} ${selectedDate === dateKey ? 'is-selected' : ''}`} key={dateKey} ref={isToday ? todayRef : undefined}>
+            <button aria-pressed={selectedDate === dateKey} className="calendar-todo-day-head" onClick={() => onSelectDay(date)} type="button">
+              <span className="calendar-todo-date"><strong>{date.getDate()}</strong><span>{date.toLocaleDateString('vi-VN', { weekday: 'short' })}</span></span>
+              <span className="calendar-todo-day-title"><strong>{isToday ? 'Hôm nay' : date.toLocaleDateString('vi-VN', { weekday: 'long' })}</strong><span>{date.toLocaleDateString('vi-VN', { day: 'numeric', month: 'long' })} · {dayNotes.length} việc</span></span>
+              {isToday ? <span className="calendar-today-pill">HÔM NAY</span> : null}
+            </button>
+            <div className="calendar-todo-day-list">
+              {dayNotes.length ? dayNotes.map((note) => {
+                const engineerName = note.user?.fullName || note.user?.email || 'Kỹ sư';
+                const noteStatus = note.status || 'APPROVED';
+                return (
+                  <article className="calendar-todo-task" key={note.id}>
+                    <span aria-hidden="true" className="calendar-todo-task-dot" style={{ backgroundColor: note.color || colorOptions[0].value }} />
+                    <div className="calendar-todo-task-content">
+                      <div className="calendar-todo-task-title"><strong title={note.title}>{note.title}</strong><span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusMeta[noteStatus].className}`}>{statusMeta[noteStatus].label}</span></div>
+                      <span className="calendar-todo-task-meta">{getWorkTypeLabel(note)} · {[note.startTime, note.endTime].filter(Boolean).join(' – ') || 'Cả ngày'}</span>
+                      {note.note ? <span className="calendar-todo-task-note">{note.note}</span> : null}
+                      <span className="calendar-todo-task-engineer"><EngineerAvatar className="size-6 text-[8px]" name={engineerName} photoUrl={note.user?.engineerProfile?.photoUrl} /><span>{engineerName}</span></span>
+                    </div>
+                  </article>
+                );
+              }) : <div className="calendar-todo-empty"><span aria-hidden="true">＋</span>Chưa có việc trong ngày</div>}
+            </div>
+          </article>
+        );
+      })}
     </div>
   );
 }
@@ -632,34 +664,29 @@ function DailyWorkSidePanel({
         ) : null}
       </div>
 
-      <div className="grid gap-2 rounded-[14px] bg-[#fafafa] p-2">
+      <div className="grid gap-2.5">
         {notes.length ? notes.map((note) => (
-          <article className="grid gap-2 rounded-[12px] bg-white p-3 shadow-[inset_0_0_0_1px_rgba(24,24,27,0.06)]" key={note.id}>
-            <div className="grid gap-2">
-              <div className="flex items-start justify-between gap-2">
-                <button className="grid min-w-0 flex-1 gap-1 text-left" onClick={() => onEdit(note)} type="button">
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: note.color || colorOptions[0].value }} />
-                    <strong className="truncate text-sm text-[#18181b]">{note.title}</strong>
-                    <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusMeta[note.status || 'APPROVED'].className}`}>
-                      {statusMeta[note.status || 'APPROVED'].label}
-                    </span>
-                  </span>
-                  <span className="text-xs font-semibold text-[#667085]">
-                    {getWorkTypeLabel(note)} · {[note.startTime, note.endTime].filter(Boolean).join(' - ') || 'Cả ngày'}
-                  </span>
-                </button>
-                {canEditExisting ? (
-                  <div className="flex shrink-0 gap-1">
-                    <button className="secondary-button compact !min-h-8 !px-2.5 text-xs" disabled={saving} onClick={() => onEdit(note)} type="button">
-                      Sửa
-                    </button>
-                    <button className="danger-button compact !min-h-8 !px-2.5 text-xs" disabled={saving} onClick={() => onDeleteNote(note)} type="button">
-                      Xóa
-                    </button>
-                  </div>
-                ) : null}
-              </div>
+          <article className="grid gap-3 rounded-xl border border-[#e8e3df] bg-white p-3.5 shadow-[0_2px_8px_rgba(24,24,27,0.035)] transition hover:border-[#d9c5c2] hover:shadow-md" key={note.id}>
+            <div className="flex min-w-0 items-start gap-3">
+              <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg" style={{ backgroundColor: `${note.color || colorOptions[0].value}14`, color: note.color || colorOptions[0].value }}><CalendarDays size={17} /></span>
+              <button className="grid min-w-0 flex-1 gap-1 text-left" onClick={() => onEdit(note)} type="button">
+                <strong className="truncate text-sm font-semibold text-[#18181b]">{note.title}</strong>
+                <span className="text-xs font-medium text-[#667085]">{getWorkTypeLabel(note)} · {[note.startTime, note.endTime].filter(Boolean).join(' – ') || 'Cả ngày'}</span>
+              </button>
+              <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusMeta[note.status || 'APPROVED'].className}`}>{statusMeta[note.status || 'APPROVED'].label}</span>
+            </div>
+            {note.note ? <p className="line-clamp-3 pl-12 text-xs leading-5 text-[#52525b]">{note.note}</p> : null}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#f0ecea] pt-2">
+              <span className="flex min-w-0 items-center gap-2">
+                <EngineerAvatar className="size-7 text-[9px]" name={note.user?.fullName || note.user?.email || 'Kỹ sư'} photoUrl={note.user?.engineerProfile?.photoUrl} />
+                <span className="truncate text-[11px] font-medium text-[#667085]">{note.user?.fullName || note.user?.email || 'Kỹ sư phụ trách'}</span>
+              </span>
+              {canEditExisting ? (
+                <div className="flex shrink-0 gap-1">
+                  <button className="secondary-button compact !min-h-8 !px-2.5 text-xs" disabled={saving} onClick={() => onEdit(note)} type="button">Sửa</button>
+                  <button className="danger-button compact !min-h-8 !px-2.5 text-xs" disabled={saving} onClick={() => onDeleteNote(note)} type="button">Xóa</button>
+                </div>
+              ) : null}
             </div>
             {showReviewActions && note.status === 'PENDING' ? (
               <div className="flex justify-end gap-2">
@@ -669,7 +696,7 @@ function DailyWorkSidePanel({
             ) : null}
           </article>
         )) : (
-          <div className="rounded-[12px] border border-dashed border-[#d6d6d6] bg-white p-4 text-center text-sm font-semibold text-[#667085]">
+          <div className="rounded-md border border-dashed border-[#d6d6d6] bg-white p-4 text-center text-sm font-semibold text-[#667085]">
             Chưa có lịch.
           </div>
         )}
@@ -712,23 +739,23 @@ function DailyWorkSidePanel({
 
         <label>
           Nội dung
-          <input onChange={(event) => onChange((current) => ({ ...current, title: event.target.value }))} placeholder={workTypeLabels[form.type]} value={form.title} />
+          <Input onChange={(event) => onChange((current) => ({ ...current, title: event.target.value }))} placeholder={workTypeLabels[form.type]} value={form.title} />
         </label>
 
         <div className="grid grid-cols-2 gap-3">
           <label>
             Bắt đầu
-            <input onChange={(event) => onChange((current) => ({ ...current, startTime: event.target.value }))} type="time" value={form.startTime} />
+            <Input onChange={(event) => onChange((current) => ({ ...current, startTime: event.target.value }))} type="time" value={form.startTime} />
           </label>
           <label>
             Kết thúc
-            <input onChange={(event) => onChange((current) => ({ ...current, endTime: event.target.value }))} type="time" value={form.endTime} />
+            <Input onChange={(event) => onChange((current) => ({ ...current, endTime: event.target.value }))} type="time" value={form.endTime} />
           </label>
         </div>
 
         <label>
           Ghi chú
-          <textarea onChange={(event) => onChange((current) => ({ ...current, note: event.target.value }))} value={form.note} />
+          <Textarea onChange={(event) => onChange((current) => ({ ...current, note: event.target.value }))} value={form.note} />
         </label>
 
         <div className="grid gap-2 border-t border-[#eeeeee] pt-3">
@@ -849,7 +876,7 @@ function timeRangeWorkValue(date: Date, startTime: string, endTime: string) {
   const end = parseTimeToMinutes(endTime);
   if (start === null || end === null || end <= start) return 0;
 
-  const weekday = date.getDay();
+
   const morning = overlapMinutes(start, end, 8 * 60, 12 * 60);
   const afternoon = overlapMinutes(start, end, 13 * 60, 17 * 60);
   return (morning + afternoon) / (8 * 60);
@@ -931,10 +958,6 @@ function toDateInput(value: Date | string) {
 function dateFromInput(value: string) {
   const [year, month, day] = value.split('-').map(Number);
   return new Date(year, month - 1, day);
-}
-
-function isSameDate(left: Date, right: Date) {
-  return toDateInput(left) === toDateInput(right);
 }
 
 function monthLabel(date: Date) {

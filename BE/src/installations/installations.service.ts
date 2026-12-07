@@ -1,5 +1,12 @@
 import { sequenceCode } from '../common/sequence-code';
 import {
+  assertSerialNumbersAvailable,
+  claimMachineSerialNumber,
+  normalizeSerialNumber,
+  replaceInstallationSerialClaims,
+  SerialNumberCandidate,
+} from '../machines/serial-number-availability';
+import {
   BadRequestException,
   ForbiddenException,
   Injectable,
@@ -120,6 +127,17 @@ export class InstallationsService {
       await this.assertEngineerCanUseMachine(actor, selectedMachine);
     }
 
+    const installationDeviceItems = this.withPrimaryMachineDraft(dto, machineModel);
+    await assertSerialNumbersAvailable(
+      this.prisma,
+      installationSerialCandidates(
+        installationDeviceItems,
+        selectedMachine?.id,
+        selectedMachine?.serialNumber,
+      ),
+      { ignoreAccessoryClaims: true },
+    );
+
     const installedAt =
       this.parseOptionalDate(dto.installedAt, 'installedAt') ?? new Date();
     if (
@@ -206,6 +224,17 @@ export class InstallationsService {
           },
         });
 
+        await replaceInstallationSerialClaims(
+          tx,
+          { id: installation.id, code: installation.code },
+          installationSerialCandidates(
+            installationDeviceItems,
+            machine?.id,
+            machine?.serialNumber,
+          ),
+          { ignoreAccessoryClaims: true },
+        );
+
         await tx.installationAssignment.createMany({
           data: engineerIds.map((engineerId, index) => ({
             installationId: installation.id,
@@ -239,7 +268,7 @@ export class InstallationsService {
           await this.notificationsService.createForAdmins({
             title: 'Phiếu lắp đặt chờ phê duyệt',
             message: `Phiếu lắp đặt ${installationCode} đã được trình phê duyệt.`,
-            href: '/installations',
+            href: '/my-tasks?area=approval',
             entityType: 'MachineInstallation',
             entityId: installation.id,
             createdById: actor.id,
@@ -630,9 +659,97 @@ export class InstallationsService {
       (installation.status === InstallationStatus.PENDING ||
         installation.reviewStatus === WorkReviewStatus.PENDING) &&
       dto.status === InstallationStatus.INSTALLED;
+    const shouldEnsureInstalledDeviceItemMachines =
+      isAdminApprovingInstallation ||
+      ((isAdmin(actor) || isManager(actor)) &&
+        installation.status === InstallationStatus.INSTALLED &&
+        dto.status === InstallationStatus.INSTALLED);
     const deviceItemsToComplete =
       dto.installedDeviceItems ??
       (installation.installedDeviceItems as unknown as CreateInstallationDto['installedDeviceItems']);
+    if (dto.status === InstallationStatus.INSTALLED) {
+      const primaryDeviceItem = deviceItemsToComplete?.find((item) => item.isPrimary);
+      const primarySerial =
+        dto.machineSerialNumber?.trim() || primaryDeviceItem?.serialNumber?.trim();
+      if (!primarySerial && !installation.machine?.serialNumber?.trim()) {
+        throw new BadRequestException('Vui lòng nhập đầy đủ S/N máy trước khi gửi duyệt lắp đặt');
+      }
+      for (const item of deviceItemsToComplete ?? []) {
+        const serials = (item.serialNumber || '')
+          .split(/[\n,;]+/)
+          .map((serial) => serial.trim())
+          .filter(Boolean);
+        const hasDevice = Boolean(item.itemName?.trim() || item.model?.trim());
+        const expectedQuantity = Math.max(1, Number(item.quantity) || 1);
+        if (hasDevice && serials.length !== expectedQuantity) {
+          throw new BadRequestException(
+            `Vui lòng nhập đủ ${expectedQuantity} S/N cho thiết bị ${item.itemName || item.model || ''}`.trim(),
+          );
+        }
+      }
+    }
+    const serialCandidatesForUpdate = installationSerialCandidates(
+      deviceItemsToComplete,
+      dto.machineId ?? installation.machineId,
+      installation.machine?.serialNumber,
+      dto.machineAccessories,
+    );
+    if (
+      !isAssignedEngineerCompleting &&
+      (dto.installedDeviceItems !== undefined ||
+        dto.machineSerialNumber !== undefined ||
+        dto.machineId !== undefined ||
+        dto.status === InstallationStatus.INSTALLED)
+    ) {
+      const serialCandidates = serialCandidatesForUpdate;
+      const previousSerials = new Set(
+        installationSerialCandidates(
+          installation.installedDeviceItems as unknown as CreateInstallationDto['installedDeviceItems'],
+          installation.machineId,
+          installation.machine?.serialNumber,
+        )
+          .filter((candidate) => candidate.kind === 'máy')
+          .map((candidate) => normalizeSerialNumber(candidate.serialNumber)),
+      );
+      const existingProfiles = serialCandidates.some(
+        (candidate) => candidate.kind === 'máy' && !candidate.allowedMachineId,
+      )
+        ? await this.prisma.machine.findMany({
+            where: {
+              serialNumber: {
+                in: serialCandidates
+                  .filter((candidate) => candidate.kind === 'máy' && !candidate.allowedMachineId)
+                  .map((candidate) => normalizeSerialNumber(candidate.serialNumber)),
+              },
+            },
+            select: { id: true, serialNumber: true, customerId: true },
+          })
+        : [];
+      for (const candidate of serialCandidates) {
+        const serialNumber = normalizeSerialNumber(candidate.serialNumber);
+        const existing = existingProfiles.find(
+          (machine) => normalizeSerialNumber(machine.serialNumber) === serialNumber,
+        );
+        if (
+          candidate.kind === 'máy' &&
+          !candidate.allowedMachineId &&
+          previousSerials.has(serialNumber) &&
+          existing?.customerId === installation.customerId
+        ) {
+          candidate.allowedMachineId = existing.id;
+          candidate.ignoreLinkedReservations = true;
+        }
+      }
+      await assertSerialNumbersAvailable(
+        this.prisma,
+        serialCandidates,
+        {
+          installationId: id,
+          installationCode: installation.code,
+          ignoreAccessoryClaims: true,
+        },
+      );
+    }
     if (
       dto.status === InstallationStatus.INSTALLED &&
       deviceItemsToComplete?.some((item) => item.isInstalled === false)
@@ -642,13 +759,11 @@ export class InstallationsService {
       );
     }
     const installationEffectsAlreadyApplied =
-      isAdminApprovingInstallation &&
       installation.status === InstallationStatus.INSTALLED &&
-      installation.reviewStatus === WorkReviewStatus.PENDING &&
       installation.machine?.id === installation.machineId &&
       installation.machine?.inventoryStatus ===
         MachineInventoryStatus.INSTALLED;
-    const primaryDeviceAccessories = dto.installedDeviceItems?.find(
+    const primaryDeviceAccessories = deviceItemsToComplete?.find(
       (item) => item.isPrimary,
     )?.accessories;
     const requestedMachineAccessories =
@@ -665,8 +780,19 @@ export class InstallationsService {
     }
 
     const updatedInstallation = await this.prisma.$transaction(async (tx) => {
+      const nextStatus = dto.status ?? installation.status;
+      if (nextStatus === InstallationStatus.CANCELLED) {
+        await replaceInstallationSerialClaims(tx, { id, code: installation.code }, []);
+      } else if (nextStatus === InstallationStatus.PENDING) {
+        await replaceInstallationSerialClaims(
+          tx,
+          { id, code: installation.code },
+          serialCandidatesForUpdate,
+          { ignoreAccessoryClaims: true },
+        );
+      }
       let completedMachineId: string | undefined;
-      if (isAdminApprovingInstallation || isAssignedEngineerCompleting) {
+      if (isAdminApprovingInstallation) {
         const actualMachine = await this.resolveActualInstallationMachine(
           tx,
           installation,
@@ -870,9 +996,10 @@ export class InstallationsService {
       });
 
       if (
-        warrantyStartDate ||
-        warrantyEndDate ||
-        dto.warrantyNote !== undefined
+        !isEngineer(actor) &&
+        (warrantyStartDate ||
+          warrantyEndDate ||
+          dto.warrantyNote !== undefined)
       ) {
         const warrantyUpdate = await tx.warrantyCard.updateMany({
           where: { installationId: id },
@@ -909,11 +1036,12 @@ export class InstallationsService {
       }
 
       if (
-        installedAt ||
-        installedBy ||
-        warrantyStartDate ||
-        warrantyEndDate ||
-        dto.businessLineId !== undefined
+        !isEngineer(actor) &&
+        (installedAt ||
+          installedBy ||
+          warrantyStartDate ||
+          warrantyEndDate ||
+          dto.businessLineId !== undefined)
       ) {
         const machineId = updated.machineId;
         if (machineId) {
@@ -934,7 +1062,13 @@ export class InstallationsService {
         }
       }
 
-      if (requestedMachineAccessories !== undefined) {
+      // Keep engineer-submitted accessories on the installation until an
+      // admin approves the ticket, then sync them to the machine.
+      if (
+        requestedMachineAccessories !== undefined &&
+        !isEngineer(actor) &&
+        !installationEffectsAlreadyApplied
+      ) {
         const machineId = updated.machineId;
         // A not-yet-registered primary machine keeps its accessories in the
         // installation's primary device item. They are attached to the machine
@@ -953,6 +1087,11 @@ export class InstallationsService {
             machineId,
             machine?.machineModelId ?? null,
             accessoriesToSync,
+            {
+              installationId: id,
+              installationCode: installation.code,
+              ignoreAccessoryClaims: true,
+            },
           );
           await this.machinesService.refreshMachineAccessoriesSnapshot(
             tx,
@@ -961,10 +1100,7 @@ export class InstallationsService {
         }
       }
 
-      if (
-        (isAdminApprovingInstallation || isAssignedEngineerCompleting) &&
-        !installationEffectsAlreadyApplied
-      ) {
+      if (shouldEnsureInstalledDeviceItemMachines) {
         const model = dto.machineModelId
           ? await tx.machineModel.findUnique({
               where: { id: dto.machineModelId },
@@ -973,6 +1109,7 @@ export class InstallationsService {
           : installation.plannedMachineModel;
 
         await this.ensureInstalledDeviceItemMachines(tx, {
+          installationId: id,
           actor,
           customerId: updated.customerId,
           engineerId:
@@ -999,7 +1136,15 @@ export class InstallationsService {
           installedDeviceItems:
             dto.installedDeviceItems ??
             (installation.installedDeviceItems as unknown as CreateInstallationDto['installedDeviceItems']),
+          allowExistingInstalledProfiles: installationEffectsAlreadyApplied,
         });
+      }
+
+      if (
+        nextStatus === InstallationStatus.INSTALLED &&
+        !isAssignedEngineerCompleting
+      ) {
+        await replaceInstallationSerialClaims(tx, { id, code: installation.code }, []);
       }
 
       await this.auditLogsService.create(
@@ -1040,7 +1185,7 @@ export class InstallationsService {
         .createForAdmins({
           title: 'Phiếu lắp đặt chờ phê duyệt',
           message: `Phiếu ${updatedInstallation.code} đã hoàn tất, chờ phê duyệt hồ sơ lắp đặt.`,
-          href: '/my-tasks',
+          href: '/my-tasks?area=approval',
           entityType: 'MachineInstallation',
           entityId: updatedInstallation.id,
           createdById: actor.id,
@@ -1061,6 +1206,7 @@ export class InstallationsService {
     }
 
     await this.prisma.$transaction(async (tx) => {
+      await replaceInstallationSerialClaims(tx, { id, code: installation.code }, []);
       await tx.warrantyCard.deleteMany({
         where: { installationId: id },
       });
@@ -1250,6 +1396,7 @@ export class InstallationsService {
           }
 
           await this.ensureInstalledDeviceItemMachines(tx, {
+            installationId: id,
             actor,
             customerId: installation.customerId,
             engineerId: installation.installedById ?? actor.id,
@@ -1269,6 +1416,7 @@ export class InstallationsService {
             installationCode: installation.code,
             installedDeviceItems:
               installation.installedDeviceItems as unknown as CreateInstallationDto['installedDeviceItems'],
+            allowExistingInstalledProfiles: installationEffectsAlreadyApplied,
           });
         }
 
@@ -1280,6 +1428,13 @@ export class InstallationsService {
             where: { installationId: id },
             data: { status: WarrantyStatus.CANCELLED },
           });
+        }
+
+        if (
+          dto.status === InstallationStatus.CANCELLED ||
+          (dto.status === InstallationStatus.INSTALLED && isInstallationApprover)
+        ) {
+          await replaceInstallationSerialClaims(tx, { id, code: installation.code }, []);
         }
 
         const updated = await tx.machineInstallation.update({
@@ -1316,6 +1471,7 @@ export class InstallationsService {
           installedAt &&
           (dto.status === InstallationStatus.INSTALLED ||
             installation.status === InstallationStatus.INSTALLED) &&
+          isInstallationApprover &&
           installation.machineId
         ) {
           await tx.machine.update({
@@ -1764,7 +1920,10 @@ export class InstallationsService {
     dto: UpdateInstallationDto,
     actor: RequestUser,
   ) {
-    const primarySourceMachineId = dto.installedDeviceItems?.find(
+    const installedDeviceItems =
+      dto.installedDeviceItems ??
+      (installation.installedDeviceItems as CreateInstallationDto['installedDeviceItems']);
+    const primarySourceMachineId = installedDeviceItems?.find(
       (item) => item.isPrimary,
     )?.sourceMachineId;
     const existingMachineId =
@@ -1799,7 +1958,7 @@ export class InstallationsService {
 
     const serialNumber =
       dto.machineSerialNumber?.trim() ||
-      dto.installedDeviceItems
+      installedDeviceItems
         ?.find((item) => item.serialNumber?.trim())
         ?.serialNumber?.trim();
 
@@ -1809,6 +1968,11 @@ export class InstallationsService {
       );
     }
 
+    const existingMachine = await tx.machine.findUnique({
+      where: { serialNumber: serialNumber.toUpperCase() },
+    });
+    if (existingMachine) return existingMachine;
+
     const machineModelId =
       dto.machineModelId || installation.plannedMachineModelId;
     const machineModel = machineModelId
@@ -1817,12 +1981,12 @@ export class InstallationsService {
           include: { businessLine: true },
         })
       : null;
-    const primaryItem = dto.installedDeviceItems?.find(
+    const primaryItem = installedDeviceItems?.find(
       (item) => item.isPrimary,
     );
     const fallbackModelName =
       dto.modelName?.trim() ||
-      dto.installedDeviceItems
+      installedDeviceItems
         ?.find((item) => item.model?.trim())
         ?.model?.trim() ||
       installation.plannedModelName ||
@@ -1874,6 +2038,14 @@ export class InstallationsService {
       },
     });
 
+    await claimMachineSerialNumber(
+      tx,
+      machine.serialNumber,
+      machine.id,
+      installation.id,
+      { ignoreAccessoryClaims: true },
+    );
+
     await this.machinesService.ensureMachineAccessoryTemplates(
       tx,
       machine.id,
@@ -1886,6 +2058,7 @@ export class InstallationsService {
   private async ensureInstalledDeviceItemMachines(
     tx: Prisma.TransactionClient,
     input: {
+      installationId: string;
       actor: RequestUser;
       customerId: string;
       engineerId: string;
@@ -1898,6 +2071,7 @@ export class InstallationsService {
       mainMachineId: string | null;
       installationCode: string;
       installedDeviceItems?: CreateInstallationDto['installedDeviceItems'];
+      allowExistingInstalledProfiles?: boolean;
     },
   ) {
     const normalizedItems = this.normalizeDeviceItems(
@@ -1937,6 +2111,24 @@ export class InstallationsService {
     const mainMachine = input.mainMachineId
       ? await tx.machine.findUnique({ where: { id: input.mainMachineId } })
       : null;
+    await assertSerialNumbersAvailable(
+      tx,
+      await this.allowExistingInstallationMachineProfiles(
+        tx,
+        installationSerialCandidates(
+        input.installedDeviceItems,
+        input.mainMachineId,
+        mainMachine?.serialNumber,
+        ),
+        input.customerId,
+        input.allowExistingInstalledProfiles ?? false,
+      ),
+      {
+        installationId: input.installationId,
+        installationCode: input.installationCode,
+        ignoreAccessoryClaims: true,
+      },
+    );
     const mainSerial = mainMachine?.serialNumber?.trim().toUpperCase();
     const seenSerials = new Set<string>();
 
@@ -1980,6 +2172,14 @@ export class InstallationsService {
           throw new BadRequestException(
             `Dedicated demo machine ${serialNumber} cannot be installed`,
           );
+        }
+        if (
+          existing.inventoryStatus === MachineInventoryStatus.INSTALLED &&
+          existing.customerId === input.customerId
+        ) {
+          // A repeated installation submission must not fail when this serial
+          // already has its machine profile under the same customer.
+          continue;
         }
         if (existing.inventoryStatus !== MachineInventoryStatus.INSTALLED) {
           validateInventoryMovement(
@@ -2042,6 +2242,11 @@ export class InstallationsService {
             existing.id,
             existing.machineModelId,
             item.accessories,
+            {
+              installationId: input.installationId,
+              installationCode: input.installationCode,
+              ignoreAccessoryClaims: true,
+            },
           );
           await this.machinesService.refreshMachineAccessoriesSnapshot(
             tx,
@@ -2079,6 +2284,14 @@ export class InstallationsService {
         },
       });
 
+      await claimMachineSerialNumber(
+        tx,
+        createdMachine.serialNumber,
+        createdMachine.id,
+        input.installationId,
+        { ignoreAccessoryClaims: true },
+      );
+
       await this.machinesService.ensureMachineAccessoryTemplates(
         tx,
         createdMachine.id,
@@ -2096,6 +2309,11 @@ export class InstallationsService {
           createdMachine.id,
           createdMachine.machineModelId,
           item.accessories,
+          {
+            installationId: input.installationId,
+            installationCode: input.installationCode,
+            ignoreAccessoryClaims: true,
+          },
         );
         await this.machinesService.refreshMachineAccessoriesSnapshot(
           tx,
@@ -2117,6 +2335,44 @@ export class InstallationsService {
         },
       });
     }
+  }
+
+  private async allowExistingInstallationMachineProfiles(
+    tx: Prisma.TransactionClient,
+    candidates: SerialNumberCandidate[],
+    customerId: string,
+    allowExisting: boolean,
+  ) {
+    if (!allowExisting) return candidates;
+    const machineCandidates = candidates.filter(
+      (candidate) => candidate.kind === 'máy' && !candidate.allowedMachineId,
+    );
+    if (!machineCandidates.length) return candidates;
+
+    const existingMachines = await tx.machine.findMany({
+      where: {
+        serialNumber: {
+          in: machineCandidates.map((candidate) =>
+            normalizeSerialNumber(candidate.serialNumber),
+          ),
+        },
+        customerId,
+        inventoryStatus: MachineInventoryStatus.INSTALLED,
+      },
+      select: { id: true, serialNumber: true },
+    });
+    for (const candidate of machineCandidates) {
+      const existing = existingMachines.find(
+        (machine) =>
+          normalizeSerialNumber(machine.serialNumber) ===
+          normalizeSerialNumber(candidate.serialNumber),
+      );
+      if (existing) {
+        candidate.allowedMachineId = existing.id;
+        candidate.ignoreLinkedReservations = true;
+      }
+    }
+    return candidates;
   }
 
   private async syncMachineEngineerAssignments(
@@ -2252,7 +2508,7 @@ export class InstallationsService {
             }
           : {}),
       }))
-      .filter((item) => item.itemName);
+      .filter((item) => item.itemName || item.model || item.serialNumber);
   }
 
   private cleanOptionalString(value?: string | null) {
@@ -2501,6 +2757,18 @@ export class InstallationsService {
           status: true,
           warrantyStartDate: true,
           warrantyEndDate: true,
+          accessories: {
+            select: {
+              id: true,
+              componentAccessoryId: true,
+              code: true,
+              name: true,
+              quantity: true,
+              serialNumber: true,
+              description: true,
+              note: true,
+            },
+          },
         },
       },
       customer: {
@@ -2714,6 +2982,68 @@ function isSameHandoverDevice(
     ((itemName && (itemName === mainName || itemName === mainModel)) ||
       (itemModel && (itemModel === mainModel || itemModel === mainName))),
   );
+}
+
+function installationSerialCandidates(
+  items?: CreateInstallationDto['installedDeviceItems'],
+  mainMachineId?: string | null,
+  mainMachineSerial?: string | null,
+  mainAccessories?: Array<{
+    id?: string;
+    serialNumber?: string | null;
+  }>,
+): SerialNumberCandidate[] {
+  const candidates: SerialNumberCandidate[] = [];
+  const mainSerial = normalizeSerialNumber(mainMachineSerial);
+
+  if (mainSerial) {
+    candidates.push({
+      serialNumber: mainSerial,
+      kind: 'máy',
+      allowedMachineId: mainMachineId,
+    });
+  }
+
+  for (const item of items ?? []) {
+    const itemSerials = (item.serialNumber ?? '')
+      .split(/[\n,;]+/)
+      .map((serial) => serial.trim())
+      .filter(Boolean);
+    for (const serialNumber of itemSerials) {
+      if (mainSerial && normalizeSerialNumber(serialNumber) === mainSerial) continue;
+      candidates.push({
+        serialNumber,
+        kind: 'máy',
+        allowedMachineId: item.sourceMachineId || (item.isPrimary ? mainMachineId : undefined),
+      });
+    }
+
+    for (const accessory of item.accessories ?? []) {
+      candidates.push({
+        serialNumber: accessory.serialNumber,
+        kind: 'phụ kiện',
+        accessoryId: accessory.id,
+        parentMachineId: item.sourceMachineId || (item.isPrimary ? mainMachineId : undefined),
+      });
+    }
+  }
+
+  // The installation form submits the primary machine's accessories in both
+  // machineAccessories and the primary installedDeviceItems entry. Use the
+  // primary entry as the canonical copy so the same S/N is not flagged twice.
+  const primaryItemIncludesAccessories = (items ?? []).some(
+    (item) => item.isPrimary && item.accessories !== undefined,
+  );
+  for (const accessory of primaryItemIncludesAccessories ? [] : mainAccessories ?? []) {
+    candidates.push({
+      serialNumber: accessory.serialNumber,
+      kind: 'phụ kiện',
+      accessoryId: accessory.id,
+      parentMachineId: mainMachineId,
+    });
+  }
+
+  return candidates;
 }
 
 function normalizedDocValue(value?: string | null) {

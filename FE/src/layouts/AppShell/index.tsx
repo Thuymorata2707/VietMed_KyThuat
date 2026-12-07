@@ -1,4 +1,4 @@
-import { Bell, ChevronDown, ChevronsLeft, ChevronsRight, Ellipsis, FileSpreadsheet, LogOut, Plus } from 'lucide-react';
+import { Bell, Ellipsis, FileSpreadsheet, LogOut, Plus, Search, X } from 'lucide-react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -68,8 +68,10 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const mainRef = useRef<HTMLElement>(null);
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
+  const [isSidebarSearchOpen, setIsSidebarSearchOpen] = useState(false);
+  const [sidebarSearch, setSidebarSearch] = useState('');
+  const [sidebarTooltip, setSidebarTooltip] = useState<{ path: string; label: string; top: number } | null>(null);
   const [isMobileMoreOpen, setIsMobileMoreOpen] = useState(false);
   const [notificationPage, setNotificationPage] = useState(1);
   const notificationRef = useRef<HTMLDivElement>(null);
@@ -146,6 +148,21 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
   const role = getRoleName(user);
   const visibleNavItems = navItemsForRole(role, user);
   const visibleNavGroups = navGroupsForRole(role, user).filter((group) => group.items.length > 0);
+  const topNavPaths = role === 'admin'
+    ? ['/', '/my-tasks', '/service-tickets', '/customers', '/product-catalog', '/reports']
+    : role === 'engineer'
+      ? ['/', '/my-tasks', '/service-tickets', '/customers', '/product-catalog', '/reports']
+      : ['/', '/service-tickets', '/customers', '/product-catalog', '/reports'];
+  const topNavItems = topNavPaths
+    .map((path) => visibleNavItems.find((item) => item.path === path))
+    .filter((item): item is NavItem => Boolean(item));
+  const topNavPathsSet = new Set(topNavItems.map((item) => item.path));
+  const secondaryNavGroups = visibleNavGroups
+    .map((group) => ({ ...group, items: group.items.filter((item) => !topNavPathsSet.has(item.path)) }))
+    .filter((group) => group.items.length > 0);
+  const sidebarSearchResults = visibleNavItems.filter((item) =>
+    item.label.toLocaleLowerCase('vi').includes(sidebarSearch.trim().toLocaleLowerCase('vi')),
+  );
   const mobilePrimaryPaths = role === 'engineer'
     ? ['/', '/my-tasks', '/service-tickets', '/daily-work']
     : role === 'admin'
@@ -155,31 +172,6 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
     .map((path) => visibleNavItems.find((item) => item.path === path))
     .filter((item): item is NavItem => Boolean(item));
   const mobileMoreActive = isMobileMoreOpen || !mobilePrimaryItems.some((item) => navItemMatchesPath(item, location.pathname));
-  const activeNavItem = visibleNavItems.find((item) => navItemMatchesPath(item, location.pathname));
-  const activeNavGroup = visibleNavGroups.find((group) => group.items.some((item) => navItemMatchesPath(item, location.pathname)));
-  const pageTitle = location.pathname.startsWith('/account-settings')
-    ? 'Thiết lập tài khoản'
-    : location.pathname.startsWith('/technical-machines')
-      ? 'Máy phòng kỹ thuật'
-    : location.pathname.startsWith('/customers')
-      ? (location.pathname === '/customers' ? 'Khách hàng' : 'Hồ sơ khách hàng')
-    : location.pathname.startsWith('/knowledge-base')
-      ? 'Chia sẻ kinh nghiệm'
-    : location.pathname.startsWith('/application-support')
-      ? 'Hỗ trợ app xét nghiệm'
-    : location.pathname.startsWith('/technical-statistics')
-      ? 'Báo cáo & phân tích'
-    : location.pathname.startsWith('/accessory-inventory')
-      ? 'Phụ kiện'
-    : location.pathname.startsWith('/daily-work') || location.pathname.startsWith('/daily-reports') || location.pathname.startsWith('/weekly-reports')
-      ? 'Lịch & báo cáo'
-    : location.pathname.startsWith('/users') || location.pathname.startsWith('/roles') || location.pathname.startsWith('/audit-logs')
-      ? 'Nhân sự'
-    : location.pathname.startsWith('/reports')
-      ? 'Báo cáo & phân tích'
-    : location.pathname.startsWith('/data-import')
-      ? 'Nhập dữ liệu'
-    : activeNavItem?.label || 'Tổng quan';
   const unreadCount = unreadCountQuery.data?.count ?? 0;
 
   useEffect(() => {
@@ -258,110 +250,120 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
   }
 
   return (
-    <div className={`app-shell grid min-h-screen min-h-dvh w-full overflow-x-hidden transition-[grid-template-columns] duration-200 max-[1180px]:grid-cols-1 min-[1181px]:h-screen min-[1181px]:overflow-hidden ${isSidebarCollapsed ? 'grid-cols-[76px_minmax(0,1fr)]' : 'grid-cols-[280px_minmax(0,1fr)]'}`}>
-      <aside className={`app-sidebar flex h-screen min-h-0 flex-col overflow-hidden overscroll-contain border-r border-[#e4e4e7] px-3.5 py-5 shadow-[1px_0_0_rgba(24,24,27,0.03)] max-[1180px]:static max-[1180px]:h-auto max-[1180px]:overflow-visible max-[1180px]:border-b max-[1180px]:border-r-0 max-[1180px]:p-4 ${isSidebarCollapsed ? 'items-center gap-5 px-3 max-[1180px]:items-stretch max-[1180px]:gap-4' : 'gap-5 max-[1180px]:gap-4'}`}>
-        <div className={`min-w-0 shrink-0 items-center gap-2.5 ${isSidebarCollapsed ? 'grid justify-items-center' : 'grid grid-cols-[minmax(0,1fr)_34px]'} max-[1180px]:flex max-[1180px]:justify-between`}>
-          <Brand compact={isSidebarCollapsed} logoOnly={!isSidebarCollapsed} size={isSidebarCollapsed ? 'default' : 'large'} />
-          <button
-            aria-label={isSidebarCollapsed ? 'Mở rộng thanh menu' : 'Thu gọn thanh menu'}
-            className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-lg border border-[#e5e5e5] bg-white text-[#333333] shadow-[0_1px_2px_rgba(24,24,27,0.05)] hover:border-[#e4e4e7] hover:bg-[#f4f4f5] hover:text-[#18181b] max-[1180px]:hidden"
-            onClick={() => setIsSidebarCollapsed((current) => !current)}
-            title={isSidebarCollapsed ? 'Mở rộng' : 'Thu gọn'}
-            type="button"
-          >
-            {isSidebarCollapsed ? <ChevronsRight size={17} /> : <ChevronsLeft size={17} />}
-          </button>
-        </div>
-
-        <nav className={`${isSidebarCollapsed ? 'grid w-full justify-items-center gap-2' : 'grid gap-3'} min-[1181px]:min-h-0 min-[1181px]:flex-1 min-[1181px]:overflow-y-auto min-[1181px]:overscroll-contain max-[1180px]:flex max-[1180px]:justify-start max-[1180px]:gap-2.5 max-[1180px]:overflow-x-auto`}>
-          {visibleNavGroups.map((group) => {
-            const groupIsActive = group.items.some((item) => navItemMatchesPath(item, location.pathname));
+    <div className="app-shell grid min-h-screen min-h-dvh w-full grid-cols-[88px_minmax(0,1fr)] overflow-x-hidden max-[1180px]:grid-cols-1 min-[1181px]:h-screen min-[1181px]:overflow-hidden">
+      <aside className="app-sidebar flex min-h-0 flex-col items-center gap-4 overflow-visible overscroll-contain">
+        <button
+          aria-expanded={isSidebarSearchOpen}
+          aria-label={isSidebarSearchOpen ? 'Đóng tìm kiếm' : 'Tìm kiếm điều hướng'}
+          className="app-sidebar-search"
+          onClick={() => { setIsSidebarSearchOpen((open) => !open); setSidebarSearch(''); }}
+          title="Tìm kiếm"
+          type="button"
+        >
+          {isSidebarSearchOpen ? <X aria-hidden="true" size={20} /> : <Search aria-hidden="true" size={20} />}
+        </button>
+        {isSidebarSearchOpen ? (
+          <div className="app-sidebar-search-popover">
+            <label className="app-sidebar-search-input-wrap">
+              <Search aria-hidden="true" size={17} />
+              <input autoFocus onChange={(event) => setSidebarSearch(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') setIsSidebarSearchOpen(false); }} placeholder="Tìm trang..." value={sidebarSearch} />
+            </label>
+            <div className="app-sidebar-search-results">
+              {sidebarSearchResults.length ? sidebarSearchResults.map((item) => (
+                <Link key={item.path} onClick={() => setIsSidebarSearchOpen(false)} to={item.path}>
+                  <span>{item.icon}</span><span>{item.label}</span>
+                </Link>
+              )) : <p>Không tìm thấy mục phù hợp</p>}
+            </div>
+          </div>
+        ) : null}
+        <nav aria-label="Điều hướng bổ sung" className="app-secondary-nav min-h-0 flex-1 overflow-y-auto">
+          {secondaryNavGroups.map((group) => {
             const itemList = (
-              <div className={`${isSidebarCollapsed ? 'contents' : 'grid gap-1'} max-[1180px]:flex max-[1180px]:gap-2`}>
+              <div className="app-secondary-links">
                 {group.items.map((item) => {
                   const isActive = navItemMatchesPath(item, location.pathname);
                   return (
-                    <div className="grid gap-1" key={item.path}>
                     <Link
+                      aria-label={item.label}
                       aria-current={isActive ? 'page' : undefined}
-                      className={`relative flex min-h-[42px] items-center whitespace-nowrap rounded-lg text-[14px] font-medium text-[#71717a] transition hover:bg-[#f4f4f5] hover:text-[#18181b] max-[1180px]:shrink-0 max-[1180px]:gap-2.5 max-[1180px]:px-3 ${
-                        isActive ? 'bg-[#f4f4f5] text-[#18181b] shadow-[inset_0_0_0_1px_rgba(228,228,231,0.95),0_8px_22px_rgba(24,24,27,0.05)] before:absolute before:left-0 before:h-[18px] before:w-[3px] before:rounded-full before:bg-[#18181b]' : ''
-                      } ${isSidebarCollapsed ? 'h-[42px] w-[42px] justify-center gap-0 px-0 max-[1180px]:w-auto max-[1180px]:justify-start max-[1180px]:px-3' : 'gap-2.5 px-3'}`}
-                      title={item.label}
+                      className={`app-secondary-link${isActive ? ' is-active' : ''}`}
+                      key={`${group.label}:${item.path}`}
+                      onBlur={() => setSidebarTooltip(null)}
+                      onFocus={(event) => {
+                        const rect = event.currentTarget.getBoundingClientRect();
+                        setSidebarTooltip({ path: item.path, label: item.label, top: rect.top + rect.height / 2 });
+                      }}
+                      onPointerEnter={(event) => {
+                        const rect = event.currentTarget.getBoundingClientRect();
+                        setSidebarTooltip({ path: item.path, label: item.label, top: rect.top + rect.height / 2 });
+                      }}
+                      onPointerLeave={() => setSidebarTooltip(null)}
                       to={item.path}
                     >
-                      {item.icon}
-                      <span className={`transition ${isSidebarCollapsed ? 'w-0 overflow-hidden opacity-0 max-[1180px]:w-auto max-[1180px]:opacity-100' : ''}`}>{item.label}</span>
+                      <span className="app-secondary-link-icon">{item.icon}</span>
+                      {sidebarTooltip?.path === item.path ? (
+                        <span aria-hidden="true" className="app-sidebar-tooltip" style={{ top: sidebarTooltip.top }}>
+                          {sidebarTooltip.label}
+                        </span>
+                      ) : null}
                     </Link>
-                    </div>
                   );
                 })}
               </div>
             );
 
-            if (group.defaultCollapsed && !isSidebarCollapsed) {
-              return (
-                <details className="group grid gap-1.5 max-[1180px]:contents" key={group.label} open={groupIsActive ? true : undefined}>
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-[12px] font-medium text-[#8a8a8a] transition hover:bg-[#f4f4f5] hover:text-[#333333] marker:hidden max-[1180px]:hidden">
-                    <span>{group.label}</span>
-                    <ChevronDown className="transition group-open:rotate-180" size={14} />
-                  </summary>
-                  {itemList}
-                </details>
-              );
-            }
-
             return (
-              <div className={`${isSidebarCollapsed ? 'contents' : 'grid gap-1.5'} max-[1180px]:contents`} key={group.label}>
-                <span className={`${isSidebarCollapsed ? 'hidden' : 'px-3 text-[12px] font-medium text-[#8a8a8a]'} max-[1180px]:hidden`}>{group.label}</span>
+              <div className="app-secondary-group" key={group.label}>
                 {itemList}
               </div>
             );
           })}
         </nav>
 
-        <div className={`mt-auto grid shrink-0 gap-2 border-t border-[#e5e5e5] pt-[18px] max-[1180px]:hidden ${isSidebarCollapsed ? 'w-full justify-items-center' : ''}`}>
-          <Link className={`grid items-center gap-2.5 rounded-lg p-1.5 hover:bg-white ${isSidebarCollapsed ? 'flex h-[42px] w-[42px] justify-center p-0' : 'grid-cols-[40px_minmax(0,1fr)]'}`} title="Thiết lập tài khoản" to="/account-settings">
-            <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl border border-[#e5e5e5] bg-white text-[13px] font-medium text-[#1f1f1f]">
+        <div className="app-sidebar-account mt-auto grid w-full shrink-0 gap-2 border-t pt-4 max-[1180px]:hidden">
+          <Link aria-label={`Tài khoản: ${user.fullName || user.email}`} className="flex justify-center rounded-full p-1.5" title="Thiết lập tài khoản" to="/account-settings">
+            <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border bg-white text-[13px] font-medium text-[#1f1f1f]">
               {user.engineerProfile?.photoUrl ? (
                 <img alt={user.fullName || user.email} className="h-full w-full object-cover" src={user.engineerProfile.photoUrl} />
               ) : (
                 initials(user.fullName || user.email)
               )}
             </div>
-            <div>
-              <strong className={`block overflow-hidden text-ellipsis whitespace-nowrap text-[13px] text-[#1f1f1f] ${isSidebarCollapsed ? 'w-0 opacity-0' : ''}`}>{user.fullName || user.email}</strong>
-              <span className={`block overflow-hidden text-ellipsis whitespace-nowrap text-[12px] font-medium text-[#666666] ${isSidebarCollapsed ? 'w-0 opacity-0' : ''}`}>{roleLabel(role)}</span>
-            </div>
           </Link>
-          <button className={`inline-flex min-h-10 items-center justify-center rounded-lg bg-transparent px-2.5 text-[14px] font-medium text-[#555555] hover:bg-white hover:text-[#18181b] ${isSidebarCollapsed ? 'h-[42px] w-[42px] px-0' : 'gap-2'}`} onClick={logout} title="Đăng xuất" type="button">
+          <button aria-label="Đăng xuất" className="inline-flex min-h-10 items-center justify-center rounded-full bg-transparent px-3 text-[13px] font-medium" onClick={logout} title="Đăng xuất" type="button">
             <LogOut size={17} />
-            <span className={`transition ${isSidebarCollapsed ? 'w-0 overflow-hidden opacity-0' : ''}`}>Đăng xuất</span>
           </button>
         </div>
       </aside>
 
       <main ref={mainRef} id="main-content" className="min-w-0 overflow-x-hidden overscroll-contain bg-transparent [&>*]:min-w-0 min-[1181px]:h-screen min-[1181px]:overflow-y-auto">
-        <header className="app-header sticky top-0 z-[2] flex min-h-[66px] items-center justify-between gap-4 border-b border-[#e4e4e7] px-6 backdrop-blur-md backdrop-saturate-150 [transform:translateZ(0)] [will-change:transform] max-[1366px]:px-4 max-[1180px]:flex-wrap max-sm:items-start max-sm:gap-3 max-sm:p-4">
-          <div className="min-w-0">
-            <nav aria-label="Đường dẫn" className="flex min-w-0 items-center gap-2 overflow-hidden text-[13px] text-muted-foreground">
-              <Link className="shrink-0 transition hover:text-[#8d1825]" to="/">Tổng quan</Link>
-              {activeNavGroup ? <><span aria-hidden="true" className="text-border">/</span><span className="shrink-0">{activeNavGroup.label}</span></> : null}
-              <span aria-hidden="true" className="text-border">/</span>
-              <span aria-current="page" className="truncate font-semibold text-foreground">{pageTitle}</span>
-            </nav>
-          </div>
-          <div className="flex min-w-0 items-center justify-end gap-2.5 max-[1180px]:w-full max-[1180px]:flex-wrap max-[1180px]:justify-start max-sm:w-full">
+        <header className="app-header app-topbar sticky top-0 z-[2] min-h-[82px] px-7 [transform:translateZ(0)] [will-change:transform] max-[1366px]:px-5 max-[1180px]:min-h-[68px] max-sm:gap-3 max-sm:px-4">
+          <div className="app-topbar-brand"><Brand size="large" /></div>
+          <nav aria-label="Điều hướng chính" className="app-top-nav">
+            {topNavItems.map((item) => (
+              <Link
+                aria-current={navItemMatchesPath(item, location.pathname) ? 'page' : undefined}
+                className={navItemMatchesPath(item, location.pathname) ? 'is-active' : ''}
+                key={item.path}
+                to={item.path}
+              >
+                {topNavLabel(item.path, role)}
+              </Link>
+            ))}
+          </nav>
+          <div className="app-topbar-actions flex min-w-0 items-center justify-end gap-2.5">
             {role === 'admin' || role === 'engineer' ? (
               <Link
-                className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-[10px] bg-[#8d1825] px-3.5 text-[13px] font-semibold text-white shadow-none transition hover:bg-[#75131f]"
+                aria-label="Tạo phiếu"
+                className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-full bg-[#8d1825] px-4 text-[13px] font-semibold text-white shadow-none transition hover:bg-[#75131f]"
                 to="/service-tickets/create"
               >
                 <Plus size={16} />
-                Tạo phiếu
+                <span>Tạo phiếu</span>
               </Link>
             ) : null}
-            <span className="min-h-[34px] rounded-lg border border-[#e5e5e5] bg-[#fafafa] px-2.5 py-[7px] text-[12px] font-medium text-[#333333]">{roleLabel(role)}</span>
+            <span className="app-role-pill">{roleLabel(role)}</span>
             <div className="relative" ref={notificationRef}>
               <button
                 aria-label="Thông báo"
@@ -462,6 +464,7 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
           </div>
         </header>
 
+        <div className="route-stage" key={location.pathname}>
         <Suspense fallback={null}>
         <Routes>
           <Route path="/" element={<DashboardPage role={role} user={user} />} />
@@ -977,6 +980,7 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         </Suspense>
+        </div>
       </main>
 
       <nav aria-label="Điều hướng chính" className="app-tabbar">
@@ -1039,4 +1043,15 @@ function formatNotificationDate(value: string) {
 function navItemMatchesPath(item: NavItem, pathname: string) {
   const paths = item.matchPaths?.length ? item.matchPaths : [item.path];
   return paths.some((path) => (path === '/' ? pathname === '/' : pathname.startsWith(path)));
+}
+
+function topNavLabel(path: string, role: RoleName) {
+  if (path === '/') return 'Tổng quan';
+  if (path === '/my-tasks') return role === 'admin' ? 'Điều phối' : 'Công việc';
+  if (path === '/service-tickets') return 'Phiếu kỹ thuật';
+  if (path === '/technical-machines' || path === '/product-catalog') return 'Thiết bị';
+  if (path === '/customers') return 'Khách hàng';
+  if (path === '/reports') return 'Báo cáo';
+  if (path === '/daily-work') return 'Lịch';
+  return path;
 }

@@ -37,13 +37,14 @@ const preservedTables = new Set([
   'Role',
   'User',
   'EngineerProfile',
+  'KnowledgeArticle',
   'ProductIndustry',
   'BusinessLine',
   'MachineModel',
   'MachineComponent',
   'ComponentAccessory',
 ]);
-const preservedAttachmentEntityTypes = ['User', 'EngineerProfile', 'BusinessLine', 'MachineModel'];
+const preservedAttachmentEntityTypes = ['User', 'EngineerProfile', 'KnowledgeArticle', 'BusinessLine', 'MachineModel'];
 
 const prisma = new PrismaClient({
   adapter: new PrismaMariaDb({

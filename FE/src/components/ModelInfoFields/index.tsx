@@ -1,3 +1,4 @@
+import { Input } from '@/components/ui/input';
 import { machineModelName, machineProductName } from '../../utils/machineDisplayName';
 
 type ModelInfo = {
@@ -37,7 +38,7 @@ export function ModelInfoFields({ className = '', model }: ModelInfoFieldsProps)
       {items.map((item) => (
         <label className="grid min-w-0 gap-1.5 text-xs font-medium text-[#475467]" key={item.label}>
           {item.label}
-          <input
+          <Input
             className="h-11 min-w-0 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 text-sm font-medium text-[#475467] outline-none"
             readOnly
             value={item.value || '-'}

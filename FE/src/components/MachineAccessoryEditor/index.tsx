@@ -1,3 +1,5 @@
+import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
 import { Plus, ScanLine, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { endoscopyAccessoriesWithModel, endoscopyAccessoryOptions } from '../../config/endoscopyAccessories';
@@ -107,7 +109,7 @@ export function MachineAccessoryEditor({ value, onChange, compact, mode = 'probe
               </button>
             </div>
           </div>
-          <input
+          <Input
             className="h-10 rounded-xl border border-[#d6d6d6] bg-[#fafafa] px-3 text-sm font-semibold text-[#1f1f1f] outline-none focus:border-[#18181b] focus:bg-white focus:shadow-[0_0_0_3px_rgba(24,24,27,0.10)]"
             onChange={(event) => setAccessorySearch(event.target.value)}
             placeholder="Tìm phụ kiện"
@@ -118,7 +120,7 @@ export function MachineAccessoryEditor({ value, onChange, compact, mode = 'probe
               const checked = items.some((item) => (item.name || item.code) === option.value);
               return (
                 <label className="flex min-h-9 items-center gap-2 rounded-lg border border-[#eeeeee] bg-[#fafafa] px-3 py-2 text-sm font-medium text-[#333333]" key={option.value}>
-                  <input checked={checked} onChange={() => toggleEndoscopyAccessory(option.value)} type="checkbox" />
+                  <Input checked={checked} onChange={() => toggleEndoscopyAccessory(option.value)} type="checkbox" />
                   <span>{option.label}</span>
                 </label>
               );
@@ -153,7 +155,7 @@ export function MachineAccessoryEditor({ value, onChange, compact, mode = 'probe
                 <label className={labelClass}>
                   {isProbe ? <span className="sr-only">Đầu dò</span> : isEndoscopy ? 'Tên phụ kiện' : 'Tên phụ kiện'}
                   {isProbe ? (
-                    <select className={fieldClass} onChange={(event) => {
+                    <NativeSelect className={fieldClass} onChange={(event) => {
                       const option = probeOptions.find((candidate) => candidate.value === event.target.value);
                       updateItem(index, {
                         code: event.target.value,
@@ -167,25 +169,25 @@ export function MachineAccessoryEditor({ value, onChange, compact, mode = 'probe
                           {option.label}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   ) : (
-                    <input className={fieldClass} onChange={(event) => updateItem(index, { code: event.target.value, name: event.target.value })} value={accessoryName} />
+                    <Input className={fieldClass} onChange={(event) => updateItem(index, { code: event.target.value, name: event.target.value })} value={accessoryName} />
                   )}
                 </label>
                 {hasModelField ? (
                   <label className={labelClass}>
                     Model
-                    <input className={fieldClass} onChange={(event) => updateItem(index, { description: event.target.value })} value={item.description || ''} />
+                    <Input className={fieldClass} onChange={(event) => updateItem(index, { description: event.target.value })} value={item.description || ''} />
                   </label>
                 ) : null}
                 <label className={labelClass}>
                   {isProbe ? <span className="sr-only">S/N</span> : 'Serial'}
-                  <input className={fieldClass} onChange={(event) => updateItem(index, { serialNumber: event.target.value })} value={item.serialNumber || ''} />
+                  <Input className={fieldClass} onChange={(event) => updateItem(index, { serialNumber: event.target.value })} value={item.serialNumber || ''} />
                 </label>
                 {hasQuantityField ? (
                   <label className={labelClass}>
                     Số lượng
-                    <input className={fieldClass} min={1} onChange={(event) => updateItem(index, { quantity: Number(event.target.value) || 1 })} type="number" value={item.quantity ?? 1} />
+                    <Input className={fieldClass} min={1} onChange={(event) => updateItem(index, { quantity: Number(event.target.value) || 1 })} type="number" value={item.quantity ?? 1} />
                   </label>
                 ) : null}
               </div>
@@ -194,7 +196,7 @@ export function MachineAccessoryEditor({ value, onChange, compact, mode = 'probe
                   <summary className="cursor-pointer font-semibold text-[#334155]">Thông tin thêm</summary>
                   <label className={`${labelClass} mt-3`}>
                     Ghi chú
-                    <input className={fieldClass} onChange={(event) => updateItem(index, { description: event.target.value })} value={item.description || ''} />
+                    <Input className={fieldClass} onChange={(event) => updateItem(index, { description: event.target.value })} value={item.description || ''} />
                   </label>
                 </details>
               ) : null}

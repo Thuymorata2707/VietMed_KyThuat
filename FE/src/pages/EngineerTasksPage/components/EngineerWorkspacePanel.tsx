@@ -1,10 +1,16 @@
+import { Input } from '@/components/ui/input';
+import { PaginationBar } from '@/components/DataListControls';
+import { SearchField } from '@/components/DataListControls';
+import { NativeSelect } from '@/components/ui/native-select';
 import { FileText, Loader2, Search } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { businessTabs, dailyWorkStatusMeta, dailyWorkTypeLabels } from '../constants';
 import type { BusinessTab, DailyWorkNote, EngineerTask, KindFilter, TaskFilter } from '../types';
-import { dayNumber, formatDailyWorkDate, formatDailyWorkTime, monthLabel, taskDate, weeklyReportHrefForDailyWork } from '../utils';
+import { formatDailyWorkDate, formatDailyWorkTime, weeklyReportHrefForDailyWork } from '../utils';
 import { EngineerTaskRow } from './EngineerTaskRow';
+import { EngineerAvatar } from '../../../components/EngineerAvatar';
+import '../../DailyWorkCalendarPage/calendar.css';
 
 type TaskGroup = {
   key: string;
@@ -15,35 +21,49 @@ type TaskGroup = {
 type EngineerWorkspacePanelProps = {
   businessTab: BusinessTab;
   businessTabCounts: Record<BusinessTab, number>;
+  currentPage: number;
   filter: TaskFilter;
   groupedTasks: TaskGroup[];
   kindFilter: KindFilter;
   loading: boolean;
   loadingDailyWork: boolean;
   notes: DailyWorkNote[];
+  engineerName: string;
+  engineerPhotoUrl?: string | null;
   onBusinessTabChange: (tab: BusinessTab) => void;
   onFilterChange: (filter: TaskFilter) => void;
   onKindFilterChange: (filter: KindFilter) => void;
   onOpenTask: (task: EngineerTask) => void;
+  onPageChange: (page: number) => void;
   onQueryChange: (query: string) => void;
   query: string;
+  pageCount: number;
+  pageSize: number;
+  totalCount: number;
 };
 
 export function EngineerWorkspacePanel({
   businessTab,
   businessTabCounts,
+  currentPage,
   filter,
   groupedTasks,
   kindFilter,
   loading,
   loadingDailyWork,
   notes,
+  engineerName,
+  engineerPhotoUrl,
   onBusinessTabChange,
   onFilterChange,
   onKindFilterChange,
   onOpenTask,
+  onPageChange,
   onQueryChange,
   query,
+  pageCount,
+  pageSize,
+  totalCount,
 }: EngineerWorkspacePanelProps) {
   return (
     <section className="engineer-task-panel">
@@ -63,7 +83,7 @@ export function EngineerWorkspacePanel({
         {loading ? <TaskLoadingState label="Đang tải việc được giao..." /> : null}
 
         {!loading && businessTab === 'calendar' ? (
-          <DailyWorkNotesList loading={loadingDailyWork} notes={notes} />
+          <DailyWorkNotesList engineerName={engineerName} engineerPhotoUrl={engineerPhotoUrl} loading={loadingDailyWork} notes={notes} />
         ) : null}
 
         {!loading && businessTab !== 'calendar' && groupedTasks.length === 0 ? (
@@ -95,6 +115,17 @@ export function EngineerWorkspacePanel({
               </section>
             ))
           : null}
+
+        {!loading && totalCount > pageSize ? (
+          <PaginationBar
+            count={totalCount}
+            itemLabel={businessTab === 'calendar' ? 'lịch công việc' : 'phiếu'}
+            onPageChange={onPageChange}
+            page={currentPage}
+            pageSize={pageSize}
+            totalPages={pageCount}
+          />
+        ) : null}
       </div>
     </section>
   );
@@ -144,26 +175,23 @@ function TaskToolbar({
 }) {
   return (
     <div className="task-toolbar">
-      <div className="task-search">
-        <Search size={17} />
-        <input onChange={(event) => onQueryChange(event.target.value)} placeholder="Tìm mã phiếu, mã máy, serial, khách hàng" value={query} />
-      </div>
+      <SearchField ariaLabel="Tìm công việc" className="task-search" onChange={onQueryChange} onClear={() => onQueryChange('')} placeholder="Tìm mã phiếu, mã máy, serial, khách hàng" value={query} />
       <div className="task-toolbar__filters">
         <label className="task-filter-select task-status-select">
           <span>Trạng thái</span>
-          <select onChange={(event) => onFilterChange(event.target.value as TaskFilter)} value={filter}>
+          <NativeSelect onChange={(event) => onFilterChange(event.target.value as TaskFilter)} value={filter}>
             <option value="action">Cần xử lý</option>
             <option value="revision">Cần bổ sung</option>
             <option value="review">Chờ phê duyệt</option>
             <option value="progress">Đang làm</option>
             <option value="done">Hoàn tất</option>
             <option value="all">Tất cả</option>
-          </select>
+          </NativeSelect>
         </label>
         {businessTab === 'all' || businessTab === 'warranty' ? (
           <label className="task-filter-select">
             <span>Loại công việc</span>
-            <select onChange={(event) => onKindFilterChange(event.target.value as KindFilter)} value={kindFilter}>
+            <NativeSelect onChange={(event) => onKindFilterChange(event.target.value as KindFilter)} value={kindFilter}>
               {businessTab === 'all' ? (
                 <>
                   <option value="all">Tất cả loại việc</option>
@@ -178,7 +206,7 @@ function TaskToolbar({
                   <option value="maintenance">Bảo trì bảo hành</option>
                 </>
               )}
-            </select>
+            </NativeSelect>
           </label>
         ) : null}
       </div>
@@ -186,7 +214,7 @@ function TaskToolbar({
   );
 }
 
-function DailyWorkNotesList({ loading, notes }: { loading: boolean; notes: DailyWorkNote[] }) {
+function DailyWorkNotesList({ loading, notes, engineerName, engineerPhotoUrl }: { loading: boolean; notes: DailyWorkNote[]; engineerName: string; engineerPhotoUrl?: string | null }) {
   if (loading) {
     return <TaskLoadingState label="Đang tải lịch công việc..." />;
   }
@@ -195,45 +223,30 @@ function DailyWorkNotesList({ loading, notes }: { loading: boolean; notes: Daily
     return <TaskEmptyState title="Chưa có lịch công việc phù hợp" />;
   }
 
-  return (
-    <>
-      {notes.map((note) => (
-        <DailyWorkNoteCard key={note.id} note={note} />
-      ))}
-    </>
-  );
-}
-
-function DailyWorkNoteCard({ note }: { note: DailyWorkNote }) {
-  const status = dailyWorkStatusMeta[note.status || 'APPROVED'];
-
-  return (
-    <article className="grid min-w-0 items-center gap-3.5 border-b border-[#eeeeee] p-4 last:border-b-0 min-[640px]:grid-cols-[66px_minmax(0,1fr)]">
-      <div className="grid min-h-16 justify-items-center rounded-lg border border-l-4 bg-[#fffdfb] p-2" style={{ borderColor: note.color || '#18181b' }}>
-        <strong className="text-2xl leading-none text-[#1f1f1f]">{dayNumber(note.workDate)}</strong>
-        <span className="text-xs font-medium text-[#666666]">{monthLabel(note.workDate)}</span>
-      </div>
-      <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-2 text-[13px] text-[#666666]">
-          <span>{dailyWorkTypeLabels[note.type || 'WORK']}</span>
-          <span className={`rounded-full border px-2 py-0.5 text-[12px] font-semibold ${status.className}`}>{status.label}</span>
-          <span>{formatDailyWorkDate(note.workDate)}</span>
-          <span>{formatDailyWorkTime(note)}</span>
-        </div>
-        <h2 className="mt-1 text-[17px] font-medium text-[#1f1f1f] [overflow-wrap:anywhere]">{note.title}</h2>
-        <p className="mt-1.5 leading-6 text-[#333333] [overflow-wrap:anywhere]">{note.note || 'Chưa có ghi chú chi tiết.'}</p>
-        {note.rejectReason ? <p className="mt-2 rounded-lg border border-[#fecdd3] bg-[#fff1f3] px-3 py-2 text-sm text-[#b5121b]">Lý do từ chối: {note.rejectReason}</p> : null}
-        {note.status === 'REJECTED' || note.status === 'CANCELLED' ? null : (
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Link className="secondary-button" to={weeklyReportHrefForDailyWork(note)}>
-              <FileText size={16} />
-              Báo cáo tuần
-            </Link>
-          </div>
-        )}
-      </div>
-    </article>
-  );
+  const todayKey = new Date().toISOString().slice(0, 10);
+  const lanes = [
+    { id: 'pending', title: 'Chờ xác nhận', notes: notes.filter((note) => note.status === 'DRAFT' || note.status === 'PENDING') },
+    { id: 'today', title: 'Hôm nay', notes: notes.filter((note) => (note.status || 'APPROVED') === 'APPROVED' && note.workDate.slice(0, 10) === todayKey) },
+    { id: 'upcoming', title: 'Sắp tới', notes: notes.filter((note) => (note.status || 'APPROVED') === 'APPROVED' && note.workDate.slice(0, 10) > todayKey) },
+    { id: 'history', title: 'Cần xem lại', notes: notes.filter((note) => note.status === 'REJECTED' || note.status === 'CANCELLED' || note.workDate.slice(0, 10) < todayKey) },
+  ];
+  return <div aria-label="Bảng to-do lịch công việc" className="calendar-kanban engineer-calendar-kanban" role="region">
+    {lanes.map((lane) => <section className={`calendar-kanban-lane lane-${lane.id}`} key={lane.id}>
+      <header><span><strong>{lane.title}</strong><small>{lane.notes.length} lịch</small></span><em>{lane.notes.length}</em></header>
+      <div className="calendar-kanban-cards">{lane.notes.length ? lane.notes.map((note) => {
+        const status = dailyWorkStatusMeta[note.status || 'APPROVED'];
+        return <article className="calendar-kanban-card" key={note.id}>
+          <span className="calendar-kanban-card-date">{formatDailyWorkDate(note.workDate)} · {dailyWorkTypeLabels[note.type || 'WORK']}</span>
+          <strong>{note.title}</strong>
+          {note.note ? <span className="calendar-kanban-card-note">{note.note}</span> : null}
+          {note.rejectReason ? <span className="calendar-kanban-card-note">Lý do: {note.rejectReason}</span> : null}
+          <span className={`rounded-full border px-2 py-1 text-[11px] font-semibold ${status.className}`}>{status.label}</span>
+          <span className="calendar-kanban-card-footer"><EngineerAvatar className="size-7 text-[9px]" name={engineerName} photoUrl={engineerPhotoUrl} /><span>{engineerName}</span><i>{formatDailyWorkTime(note)}</i></span>
+          {note.status === 'REJECTED' || note.status === 'CANCELLED' ? null : <Link className="secondary-button compact justify-center" to={weeklyReportHrefForDailyWork(note)}><FileText size={15} />Báo cáo tuần</Link>}
+        </article>;
+      }) : <p className="calendar-kanban-empty">Không có lịch trong nhóm này</p>}</div>
+    </section>)}
+  </div>;
 }
 
 function TaskLoadingState({ label }: { label: string }) {

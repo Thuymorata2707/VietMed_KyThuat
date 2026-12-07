@@ -1,3 +1,6 @@
+import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
 import { ArrowLeft, Loader2, Save, Trash2 } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -236,6 +239,10 @@ export function RepairUpdatePage({ user }: { user: ApiUser }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (form.status === 'COMPLETED' && !form.machineId && !form.serialNumber.trim()) {
+      setError('Vui lòng nhập đầy đủ S/N máy trước khi hoàn thành phiếu sửa chữa.');
+      return;
+    }
     setSaving(true);
     setError('');
     setSuccess('');
@@ -373,36 +380,36 @@ export function RepairUpdatePage({ user }: { user: ApiUser }) {
               <div className="grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-4">
                 <label className={labelClass}>
                   Trạng thái xử lý
-                  <select className={fieldClass} onChange={(event) => updateForm({ status: event.target.value })} required value={form.status}>
+                  <NativeSelect className={fieldClass} onChange={(event) => updateForm({ status: event.target.value })} required value={form.status}>
                     {statusOptionsForCurrent(form.status).map((option) => (
                       <option key={option.value} value={option.value}>
                         {option.label}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </label>
                 {isAdmin ? (
                   <label className={labelClass}>
                     Mức ưu tiên
-                    <select className={fieldClass} onChange={(event) => updateForm({ priority: event.target.value })} value={form.priority}>
+                    <NativeSelect className={fieldClass} onChange={(event) => updateForm({ priority: event.target.value })} value={form.priority}>
                       <option value="LOW">Thấp</option>
                       <option value="NORMAL">Bình thường</option>
                       <option value="HIGH">Cao</option>
                       <option value="URGENT">Khẩn cấp</option>
-                    </select>
+                    </NativeSelect>
                   </label>
                 ) : null}
                 {isAdmin ? (
                   <label className={labelClass}>
                     Kỹ sư xử lý
-                    <select className={fieldClass} onChange={(event) => updateForm({ engineerId: event.target.value })} value={form.engineerId}>
+                    <NativeSelect className={fieldClass} onChange={(event) => updateForm({ engineerId: event.target.value })} value={form.engineerId}>
                       <option value="">Chưa phân công</option>
                       {engineers.map((engineer) => (
                         <option key={engineer.id} value={engineer.id}>
                           {engineer.fullName || engineer.email}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </label>
                 ) : null}
                 <Button
@@ -438,21 +445,22 @@ export function RepairUpdatePage({ user }: { user: ApiUser }) {
                   onChange={updateMachineForm}
                   selectedMachineId={form.machineId}
                   serialNumber={form.serialNumber}
+                  serialRequired={form.status === 'COMPLETED' && !form.machineId}
                 />
                 <div className="md:col-span-2 mt-1 border-t border-[#eee9e5] pt-4">
                   <span className="text-sm font-semibold text-[#292524]">Thông tin tiếp nhận</span>
                 </div>
                 <label className={labelClass}>
                   Thời hạn bảo hành
-                  <input className={fieldClass} onChange={(event) => updateForm({ warrantyTerm: event.target.value })} value={form.warrantyTerm} />
+                  <Input className={fieldClass} onChange={(event) => updateForm({ warrantyTerm: event.target.value })} value={form.warrantyTerm} />
                 </label>
                 <label className={labelClass}>
                   Tình trạng lúc nhận
-                  <textarea className={`${textareaClass} !min-h-24`} onChange={(event) => updateForm({ conditionAssessment: event.target.value })} value={form.conditionAssessment} />
+                  <Textarea className={`${textareaClass} !min-h-24`} onChange={(event) => updateForm({ conditionAssessment: event.target.value })} value={form.conditionAssessment} />
                 </label>
                 <label className={`${labelClass} md:col-span-2`}>
                   Phụ kiện nhận kèm
-                  <textarea className={`${textareaClass} !min-h-24`} onChange={(event) => updateForm({ receivedAccessories: event.target.value })} value={form.receivedAccessories} />
+                  <Textarea className={`${textareaClass} !min-h-24`} onChange={(event) => updateForm({ receivedAccessories: event.target.value })} value={form.receivedAccessories} />
                 </label>
               </div>
             </div>
@@ -468,23 +476,23 @@ export function RepairUpdatePage({ user }: { user: ApiUser }) {
               <div className="grid min-w-0 gap-4 md:grid-cols-2">
                 <label className={`${labelClass} md:col-span-2`}>
                   Nguyên nhân
-                  <textarea className={textareaClass} onChange={(event) => updateForm({ preliminaryCause: event.target.value })} value={form.preliminaryCause} />
+                  <Textarea className={textareaClass} onChange={(event) => updateForm({ preliminaryCause: event.target.value })} value={form.preliminaryCause} />
                 </label>
                 <label className={`${labelClass} md:col-span-2`}>
                   Phương án sửa chữa
-                  <textarea className={textareaClass} onChange={(event) => updateForm({ repairMethod: event.target.value })} value={form.repairMethod} />
+                  <Textarea className={textareaClass} onChange={(event) => updateForm({ repairMethod: event.target.value })} value={form.repairMethod} />
                 </label>
                 <label className={`${labelClass} md:col-span-2`}>
                   Hư hỏng, biện pháp và chi phí
-                  <textarea className={textareaClass} onChange={(event) => updateForm({ repairCostItems: event.target.value })} value={form.repairCostItems} />
+                  <Textarea className={textareaClass} onChange={(event) => updateForm({ repairCostItems: event.target.value })} value={form.repairCostItems} />
                 </label>
                 <label className={labelClass}>
                   Tổng chi phí
-                  <input className={fieldClass} onChange={(event) => updateForm({ totalRepairCost: event.target.value })} value={form.totalRepairCost} />
+                  <Input className={fieldClass} onChange={(event) => updateForm({ totalRepairCost: event.target.value })} value={form.totalRepairCost} />
                 </label>
                 <label className={labelClass}>
                   Bằng chữ
-                  <input className={fieldClass} onChange={(event) => updateForm({ repairCostInWords: event.target.value })} value={form.repairCostInWords} />
+                  <Input className={fieldClass} onChange={(event) => updateForm({ repairCostInWords: event.target.value })} value={form.repairCostInWords} />
                 </label>
               </div>
             </div>
@@ -518,7 +526,7 @@ export function RepairUpdatePage({ user }: { user: ApiUser }) {
               />
               <label className={`${labelClass} mt-5`}>
                 Chức vụ người đại diện
-                <input className={fieldClass} onChange={(event) => updateForm({ representativePosition: event.target.value })} value={form.representativePosition} />
+                <Input className={fieldClass} onChange={(event) => updateForm({ representativePosition: event.target.value })} value={form.representativePosition} />
               </label>
             </div>
 
@@ -533,11 +541,11 @@ export function RepairUpdatePage({ user }: { user: ApiUser }) {
               <div className="grid min-w-0 gap-5">
                 <label className={labelClass}>
                   Kết quả xử lý
-                  <textarea className={textareaClass} onChange={(event) => updateForm({ resultNote: event.target.value })} value={form.resultNote} />
+                  <Textarea className={textareaClass} onChange={(event) => updateForm({ resultNote: event.target.value })} value={form.resultNote} />
                 </label>
                 <label className={labelClass}>
                   Phản hồi khách hàng
-                  <textarea className={textareaClass} onChange={(event) => updateForm({ customerFeedback: event.target.value })} value={form.customerFeedback} />
+                  <Textarea className={textareaClass} onChange={(event) => updateForm({ customerFeedback: event.target.value })} value={form.customerFeedback} />
                 </label>
               </div>
             </div>

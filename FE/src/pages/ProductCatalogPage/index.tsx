@@ -1,4 +1,8 @@
-import { ArrowLeft, BarChart3, Boxes, ChevronDown, ClipboardPaste, ImageOff, Layers3, Loader2, PackagePlus, Plus, RefreshCw, Save, Search, Trash2 } from 'lucide-react';
+import { DataTable } from '@/components/DataTable';
+import { PaginationBar, SearchField } from '@/components/DataListControls';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
+import { ArrowDownWideNarrow, ArrowLeft, Boxes, ChevronDown, ClipboardPaste, Grid2X2, ImageOff, Layers3, List, Loader2, PackagePlus, Plus, RefreshCw, Save, Search, Trash2, Warehouse } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, FocusEvent, FormEvent, ReactNode } from 'react';
@@ -23,6 +27,7 @@ import {
 } from '../../styles/workFormClasses';
 import { machineDisplayName, machineModelOptionLabel } from '../../utils/machineDisplayName';
 import { formatMachineAccessoriesText, parseMachineAccessoriesInput, serializeMachineAccessories } from '../../utils/machineAccessories';
+import './catalog.css';
 
 type ExpertiseGroup = 'IMAGING' | 'LAB_TESTING' | 'PHYSIOTHERAPY' | 'ICU';
 
@@ -39,6 +44,7 @@ type BusinessLine = {
   code: string;
   name: string;
   imageUrl?: string | null;
+  manufacturer?: string | null;
   productCategory?: string | null;
   countryOfOrigin?: string | null;
   note?: string | null;
@@ -56,8 +62,24 @@ type MachineModel = {
   productCategory?: string | null;
   description?: string | null;
   note?: string | null;
+  status?: 'ACTIVE' | 'INACTIVE';
   businessLine?: BusinessLine | null;
   components?: MachineComponent[];
+};
+
+type ModelEditDraft = {
+  productIndustryId: string;
+  businessLineId: string;
+  code: string;
+  name: string;
+  displayName: string;
+  manufacturer: string;
+  countryOfOrigin: string;
+  productCategory: string;
+  productLine: string;
+  description: string;
+  note: string;
+  status: 'ACTIVE' | 'INACTIVE';
 };
 
 type MachineModelDetail = MachineModel & {
@@ -160,11 +182,24 @@ type ProductCatalogOverview = {
 };
 
 const allIndustriesKey = 'all';
+const productCategoryOptions = [
+  { label: 'Máy siêu âm', value: 'ULTRASOUND' },
+  { label: 'Máy xét nghiệm', value: 'LAB_TESTING' },
+  { label: 'Sinh hóa', value: 'BIOCHEMISTRY' },
+  { label: 'Miễn dịch', value: 'IMMUNOLOGY' },
+  { label: 'Huyết học', value: 'HEMATOLOGY' },
+  { label: 'X-quang', value: 'X_RAY' },
+  { label: 'Nội soi', value: 'ENDOSCOPY' },
+  { label: 'Khác', value: 'OTHER' },
+];
 
 export function ProductCatalogPage({ user }: { user: ApiUser }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [selectedIndustryId, setSelectedIndustryId] = useState(searchParams.get('industry') || allIndustriesKey);
   const [query, setQuery] = useState(searchParams.get('q') || '');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'ACTIVE' | 'INACTIVE'>('all');
+  const [catalogView, setCatalogView] = useState<'grid' | 'table'>('grid');
+  const [sortBy, setSortBy] = useState<'name' | 'machines' | 'stock'>('name');
 
   const role = getRoleName(user);
   const userExpertise = getExpertiseGroups(user);
@@ -198,70 +233,45 @@ export function ProductCatalogPage({ user }: { user: ApiUser }) {
     return industries.filter((industry) => userExpertise.includes(industry.expertiseGroup));
   }, [industries, role, userExpertise]);
 
+  const accessibleModels = useMemo(() => models.filter((model) => {
+    const group = model.businessLine?.productIndustry?.expertiseGroup;
+    return role !== 'engineer' || !userExpertise.length || Boolean(group && userExpertise.includes(group));
+  }), [models, role, userExpertise]);
+
   const visibleModels = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
 
-    return models.filter((model) => {
+    return accessibleModels.filter((model) => {
       const industryId = model.businessLine?.productIndustry?.id;
       const matchesIndustry = selectedIndustryId === allIndustriesKey || industryId === selectedIndustryId;
-      const group = model.businessLine?.productIndustry?.expertiseGroup;
-      const matchesExpertise = role !== 'engineer' || !userExpertise.length || Boolean(group && userExpertise.includes(group));
+      const matchesStatus = statusFilter === 'all' || (statusFilter === 'ACTIVE' ? model.status !== 'INACTIVE' : model.status === 'INACTIVE');
       const matchesQuery =
         !normalizedQuery ||
         [model.code, model.name, model.displayName, model.manufacturer, model.productLine, model.businessLine?.name]
           .filter(Boolean)
           .some((value) => String(value).toLowerCase().includes(normalizedQuery));
 
-      return matchesIndustry && matchesExpertise && matchesQuery;
+      return matchesIndustry && matchesStatus && matchesQuery;
     });
-  }, [models, query, role, selectedIndustryId, userExpertise]);
-
-  const stockByIndustry = useMemo(() => {
-    const next: Record<string, ModelStock> = {};
-
-    models.forEach((model) => {
-      const industryId = model.businessLine?.productIndustry?.id;
-      if (!industryId) return;
-
-      const current = next[industryId] ?? { inStock: 0, total: 0 };
-      const stock = stockByModel[model.id] ?? { inStock: 0, total: 0 };
-      next[industryId] = {
-        inStock: current.inStock + stock.inStock,
-        total: current.total + stock.total,
-      };
-    });
-
-    return next;
-  }, [models, stockByModel]);
-
-  const visibleIndustryStock = useMemo(
-    () =>
-      visibleIndustries.reduce(
-        (total, industry) => {
-          const stock = stockByIndustry[industry.id] ?? { inStock: 0, total: 0 };
-          return {
-            inStock: total.inStock + stock.inStock,
-            total: total.total + stock.total,
-          };
-        },
-        { inStock: 0, total: 0 },
-      ),
-    [stockByIndustry, visibleIndustries],
-  );
+  }, [accessibleModels, query, selectedIndustryId, statusFilter]);
 
   const catalogTotals = useMemo(() => {
-    const businessLineIds = new Set(visibleModels.map((model) => model.businessLine?.id).filter(Boolean));
-    return {
-      models: visibleModels.length,
-      businessLines: businessLineIds.size,
-      machines: visibleIndustryStock.total,
-      inStock: visibleIndustryStock.inStock,
-    };
-  }, [visibleIndustryStock, visibleModels]);
-  const overviewIndustries = useMemo(
-    () => buildIndustryOverviewItems(visibleIndustries, visibleModels, stockByIndustry),
-    [stockByIndustry, visibleIndustries, visibleModels],
-  );
+    const industriesInScope = new Set(accessibleModels.map((model) => model.businessLine?.productIndustry?.id).filter(Boolean));
+    return accessibleModels.reduce((totals, model) => {
+      const stock = stockByModel[model.id] ?? { inStock: 0, total: 0 };
+      return { ...totals, models: totals.models + 1, machines: totals.machines + stock.total, inStock: totals.inStock + stock.inStock };
+    }, { models: 0, machines: 0, inStock: 0, industries: industriesInScope.size });
+  }, [accessibleModels, stockByModel]);
+  const sortedModels = useMemo(() => [...visibleModels].sort((a, b) => {
+    if (sortBy === 'machines') return (stockByModel[b.id]?.total ?? 0) - (stockByModel[a.id]?.total ?? 0) || modelShortLabel(a).localeCompare(modelShortLabel(b), 'vi');
+    if (sortBy === 'stock') return (stockByModel[b.id]?.inStock ?? 0) - (stockByModel[a.id]?.inStock ?? 0) || modelShortLabel(a).localeCompare(modelShortLabel(b), 'vi');
+    return modelShortLabel(a).localeCompare(modelShortLabel(b), 'vi');
+  }), [sortBy, stockByModel, visibleModels]);
+  const statusCounts = useMemo(() => ({
+    all: accessibleModels.length,
+    ACTIVE: accessibleModels.filter((model) => model.status !== 'INACTIVE').length,
+    INACTIVE: accessibleModels.filter((model) => model.status === 'INACTIVE').length,
+  }), [accessibleModels]);
 
   function updateCatalogState(nextIndustryId: string, nextQuery: string) {
     setSelectedIndustryId(nextIndustryId);
@@ -276,97 +286,99 @@ export function ProductCatalogPage({ user }: { user: ApiUser }) {
   const catalogSearch = buildCatalogSearch(selectedIndustryId, query);
 
   return (
-    <PageFrame>
+    <PageFrame className="product-catalog-page">
       <EquipmentAreaNav active="catalog" />
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="catalog-heading">
         <PageTitle
           eyebrow="Danh mục thiết bị"
-          title="Danh sách sản phẩm"
+          title="Danh mục sản phẩm"
         />
-        <div className="flex flex-wrap justify-end gap-2 max-sm:w-full max-sm:justify-start">
-          {canAddProduct ? (
-          <Button asChild>
-            <Link to="/business-lines/add-product">
-              <Plus size={17} />
-              Thêm sản phẩm
-            </Link>
-          </Button>
-          ) : null}
-          <Button variant="outline" disabled={loading} onClick={() => void catalogQuery.refetch()} type="button">
+        <div className="catalog-heading-actions">
+          <span className="catalog-live-count"><i aria-hidden="true" />{catalogTotals.models} model · {catalogTotals.machines} thiết bị</span>
+          <Button className="catalog-refresh" variant="outline" disabled={loading} onClick={() => void catalogQuery.refetch()} type="button">
             {loading ? <Loader2 className="spin-icon" size={17} /> : <RefreshCw size={17} />}
-            {loading ? 'Đang tải' : 'Làm mới dữ liệu'}
+            {loading ? 'Đang tải' : 'Làm mới'}
           </Button>
         </div>
       </div>
 
       {error ? <Notice message={error} /> : null}
 
-      <Card className="grid gap-5 p-4 shadow-sm md:p-5 xl:grid-cols-[minmax(0,1fr)_420px]">
-          <div className="grid content-between gap-6">
-            <div>
-              <span className="inline-flex min-h-7 items-center rounded-full bg-[#f8ecec] px-2.5 text-[11px] font-semibold tracking-[0.06em] text-[#8d1825]">
-                DANH MỤC THEO NGÀNH HÀNG
-              </span>
-              <h2 className="mt-3 max-w-3xl text-[clamp(24px,2.5vw,32px)] font-semibold leading-tight tracking-[-0.03em] text-[#30383c]">
-                Thiết bị theo ngành hàng
-              </h2>
-            </div>
-            <div className="grid gap-3 md:grid-cols-3">
-              <Link to="/technical-machines" className="block cursor-pointer rounded-[18px] transition hover:-translate-y-0.5 hover:shadow-[0_12px_30px_rgba(24,24,27,0.08)]">
-                <IndustryStockCard icon={<Boxes size={18} />} label="Tổng máy" value={catalogTotals.machines} subLabel={`${catalogTotals.inStock} còn kho`} />
-              </Link>
-              <IndustryStockCard icon={<Layers3 size={18} />} label="Model" value={catalogTotals.models} subLabel={`${catalogTotals.businessLines} nhóm sản phẩm`} />
-              <IndustryStockCard icon={<BarChart3 size={18} />} label="Đang xem" value={visibleModels.length} subLabel="model sau lọc" />
-            </div>
-            <IndustryOverviewRail items={overviewIndustries} />
-          </div>
-          <IndustryMachineChart industries={visibleIndustries} stockByIndustry={stockByIndustry} />
-      </Card>
+      <section aria-label="Tổng quan danh mục" className="catalog-stats">
+        <CatalogStat icon={<Layers3 size={17} />} label="Model máy" value={catalogTotals.models} detail={`${catalogTotals.industries} ngành hàng`} tone="brand" />
+        <CatalogStat icon={<Boxes size={17} />} label="Tổng thiết bị" value={catalogTotals.machines} detail="Theo các model trong danh mục" />
+        <CatalogStat icon={<Warehouse size={17} />} label="Trong kho" value={catalogTotals.inStock} detail="Sẵn sàng xuất kho" />
+        <CatalogStat icon={<ArrowDownWideNarrow size={17} />} label="Ngoài kho" value={Math.max(catalogTotals.machines - catalogTotals.inStock, 0)} detail="Đã xuất hoặc đang quản lý" />
+      </section>
 
-      <section className="grid gap-4">
-        <Card className="grid gap-3 p-3 shadow-sm min-[1180px]:grid-cols-[minmax(0,1fr)_minmax(260px,380px)]">
-          <div className="flex min-w-0 gap-2 overflow-x-auto pb-1">
+      <section className="catalog-workspace">
+        <div className="catalog-controls">
+          <SearchField ariaLabel="Tìm model sản phẩm" className="catalog-search" onChange={(value) => updateCatalogState(selectedIndustryId, value)} onClear={() => updateCatalogState(selectedIndustryId, '')} placeholder="Tìm model, hãng hoặc nhóm sản phẩm" value={query} />
+          <span className="catalog-result-count">{visibleModels.length} model</span>
+          <div className="catalog-control-actions">
+            <label className="catalog-sort">
+              <ArrowDownWideNarrow size={15} aria-hidden="true" />
+              <NativeSelect aria-label="Sắp xếp model" onChange={(event) => setSortBy(event.target.value as typeof sortBy)} value={sortBy}>
+                <option value="name">Tên model</option>
+                <option value="machines">Nhiều thiết bị</option>
+                <option value="stock">Còn trong kho</option>
+              </NativeSelect>
+            </label>
+            <div aria-label="Kiểu hiển thị" className="catalog-view-toggle" role="group">
+              <button aria-label="Hiển thị dạng thẻ" aria-pressed={catalogView === 'grid'} className={catalogView === 'grid' ? 'is-active' : ''} onClick={() => setCatalogView('grid')} type="button"><Grid2X2 size={16} /></button>
+              <button aria-label="Hiển thị dạng bảng" aria-pressed={catalogView === 'table'} className={catalogView === 'table' ? 'is-active' : ''} onClick={() => setCatalogView('table')} type="button"><List size={17} /></button>
+            </div>
+            {canAddProduct ? <Button className="catalog-add" asChild><Link to="/business-lines/add-product"><Plus size={17} />Thêm model</Link></Button> : null}
+          </div>
+        </div>
+
+        <div className="catalog-filter-row">
+          <div aria-label="Lọc theo ngành hàng" className="catalog-industry-filters">
             <button
               className={industryTabClass(selectedIndustryId === allIndustriesKey)}
+              aria-pressed={selectedIndustryId === allIndustriesKey}
               onClick={() => updateCatalogState(allIndustriesKey, query)}
               type="button"
             >
-              <span>Tất cả</span>
-              <StockPill stock={visibleIndustryStock} />
+              <span>Tất cả ngành</span>
             </button>
             {visibleIndustries.map((industry) => (
               <button
                 className={industryTabClass(industry.id === selectedIndustryId)}
+                aria-pressed={industry.id === selectedIndustryId}
                 key={industry.id}
                 onClick={() => updateCatalogState(industry.id, query)}
                 type="button"
               >
                 <span>{industry.name}</span>
-                <StockPill stock={stockByIndustry[industry.id] ?? { inStock: 0, total: 0 }} />
               </button>
             ))}
           </div>
-          <label className="flex h-10 min-w-0 items-center gap-2 rounded-md border border-input bg-background px-3 text-muted-foreground focus-within:ring-[3px] focus-within:ring-ring/35">
-            <Search size={16} aria-hidden="true" />
-            <Input
-              className="h-full min-w-0 flex-1 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0"
-              onChange={(event) => updateCatalogState(selectedIndustryId, event.target.value)}
-              placeholder="Tìm model, hãng, nhóm sản phẩm"
-              value={query}
-            />
-          </label>
-        </Card>
+          <div aria-label="Lọc trạng thái model" className="catalog-status-filters" role="group">
+            {([
+              ['all', 'Tất cả', statusCounts.all],
+              ['ACTIVE', 'Đang hoạt động', statusCounts.ACTIVE],
+              ['INACTIVE', 'Ngừng hoạt động', statusCounts.INACTIVE],
+            ] as const).map(([value, label, count]) => (
+              <button aria-pressed={statusFilter === value} className={statusFilter === value ? 'is-active' : ''} key={value} onClick={() => setStatusFilter(value)} type="button">
+                {label}<span>{count}</span>
+              </button>
+            ))}
+          </div>
+        </div>
 
         {loading ? (
-          <div className="rounded-lg border border-dashed border-[#d7e0eb] bg-[#fafafa] p-8 text-center text-sm font-semibold text-[#666666]">
-            <Loader2 className="spin-icon mx-auto mb-2" size={20} />
+          <div className="catalog-state">
+            <Loader2 className="spin-icon" size={20} />
             Đang tải danh sách sản phẩm
           </div>
         ) : null}
 
         {!loading && visibleModels.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-[#d7e0eb] bg-[#fafafa] p-8 text-center text-sm text-[#666666]">
-            Không có model phù hợp với bộ lọc.
+          <div className="catalog-state catalog-empty">
+            <PackagePlus size={22} />
+            <strong>Không tìm thấy model phù hợp</strong>
+            <span>Hãy thử đổi ngành hàng, trạng thái hoặc từ khóa tìm kiếm.</span>
           </div>
         ) : null}
 
@@ -374,13 +386,24 @@ export function ProductCatalogPage({ user }: { user: ApiUser }) {
           <ProductModelTable
             canAddProduct={canAddProduct}
             catalogSearch={catalogSearch}
-            models={visibleModels}
+            models={sortedModels}
             stockByModel={stockByModel}
+            view={catalogView}
           />
         ) : null}
       </section>
 
     </PageFrame>
+  );
+}
+
+function CatalogStat({ icon, label, value, detail, tone }: { icon: ReactNode; label: string; value: number; detail: string; tone?: 'brand' }) {
+  return (
+    <Card className={`catalog-stat${tone === 'brand' ? ' is-brand' : ''}`}>
+      <div><span>{label}</span><i>{icon}</i></div>
+      <strong>{value.toLocaleString('vi-VN')}</strong>
+      <small>{detail}</small>
+    </Card>
   );
 }
 
@@ -391,6 +414,7 @@ export function ProductModelDetailPage({ user }: { user: ApiUser }) {
   const queryClient = useQueryClient();
   const [selectedMachineId, setSelectedMachineId] = useState('');
   const [imageUrlDraft, setImageUrlDraft] = useState('');
+  const [modelDraft, setModelDraft] = useState<ModelEditDraft | null>(null);
   const [formError, setFormError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -398,6 +422,7 @@ export function ProductModelDetailPage({ user }: { user: ApiUser }) {
   const userExpertise = getExpertiseGroups(user);
   const canAddProduct = role === 'admin' || role === 'engineer';
   const canEditModelImage = role === 'admin';
+  const canEditModel = role === 'admin';
   const backIndustryId = searchParams.get('industry') || '';
   const backQuery = searchParams.get('q') || '';
   const backToCatalogHref = backIndustryId
@@ -419,6 +444,46 @@ export function ProductModelDetailPage({ user }: { user: ApiUser }) {
 
   const detail = modelDetailQuery.data ?? null;
 
+  const businessLinesQuery = useQuery({
+    enabled: canEditModel,
+    queryKey: queryKeys.productCatalog.businessLines,
+    queryFn: () => apiFetch<BusinessLine[]>('/business-lines'),
+  });
+  const businessLines = businessLinesQuery.data ?? [];
+  const industries = useMemo(() => {
+    const unique = new Map<string, NonNullable<BusinessLine['productIndustry']>>();
+    businessLines.forEach((line) => {
+      if (line.productIndustry) unique.set(line.productIndustry.id, line.productIndustry);
+    });
+    return [...unique.values()].sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+  }, [businessLines]);
+  const selectableBusinessLines = useMemo(
+    () => businessLines.filter((line) => !modelDraft?.productIndustryId || line.productIndustry?.id === modelDraft.productIndustryId),
+    [businessLines, modelDraft?.productIndustryId],
+  );
+
+  function changeModelIndustry(productIndustryId: string) {
+    setModelDraft((current) => current ? {
+      ...current,
+      productIndustryId,
+      businessLineId: '',
+      manufacturer: '',
+      countryOfOrigin: '',
+      productCategory: '',
+    } : current);
+  }
+
+  function changeModelBusinessLine(businessLineId: string) {
+    const line = businessLines.find((item) => item.id === businessLineId);
+    setModelDraft((current) => current ? {
+      ...current,
+      businessLineId,
+      manufacturer: line?.manufacturer ?? '',
+      countryOfOrigin: line?.countryOfOrigin ?? '',
+      productCategory: line?.productCategory ?? '',
+    } : current);
+  }
+
   useEffect(() => {
     setSelectedMachineId('');
   }, [modelId]);
@@ -426,6 +491,20 @@ export function ProductModelDetailPage({ user }: { user: ApiUser }) {
   useEffect(() => {
     if (detail) {
       setImageUrlDraft(detail.businessLine?.imageUrl ?? '');
+      setModelDraft({
+        productIndustryId: detail.businessLine?.productIndustry?.id ?? '',
+        businessLineId: detail.businessLine?.id ?? '',
+        code: detail.code ?? '',
+        name: detail.name ?? '',
+        displayName: detail.displayName ?? '',
+        manufacturer: detail.manufacturer ?? '',
+        countryOfOrigin: detail.countryOfOrigin ?? '',
+        productCategory: detail.productCategory ?? '',
+        productLine: detail.productLine ?? '',
+        description: detail.description ?? '',
+        note: detail.note ?? '',
+        status: detail.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
+      });
     }
   }, [detail]);
 
@@ -452,14 +531,45 @@ export function ProductModelDetailPage({ user }: { user: ApiUser }) {
     },
   });
 
+  const saveModelMutation = useMutation({
+    mutationFn: (draft: ModelEditDraft) => apiFetch<MachineModel>(`/machine-models/${modelId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        code: draft.code.trim().toUpperCase(),
+        name: draft.name.trim(),
+        businessLineId: draft.businessLineId,
+        displayName: draft.displayName.trim() || null,
+        manufacturer: draft.manufacturer.trim() || null,
+        countryOfOrigin: draft.countryOfOrigin.trim() || null,
+        productCategory: draft.productCategory || undefined,
+        productLine: draft.productLine.trim() || null,
+        description: draft.description.trim() || null,
+        note: draft.note.trim() || null,
+        status: draft.status,
+      }),
+    }),
+    onSuccess: async () => {
+      setSuccess('Đã cập nhật thông tin model.');
+      setFormError('');
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.productCatalog.overview }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.productCatalog.modelDetail(modelId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.productCatalog.addProductModels }),
+      ]);
+    },
+  });
+
   const loadingModelDetail = modelDetailQuery.isLoading || modelDetailQuery.isFetching;
   const loadingMachineDetail = machineDetailQuery.isLoading || machineDetailQuery.isFetching;
   const savingModelImage = saveModelImageMutation.isPending;
+  const savingModel = saveModelMutation.isPending;
   const selectedMachineDetail = machineDetailQuery.data ?? null;
   const error =
     formError ||
     (modelDetailQuery.error instanceof Error ? modelDetailQuery.error.message : '') ||
+    (businessLinesQuery.error instanceof Error ? businessLinesQuery.error.message : '') ||
     (machineDetailQuery.error instanceof Error ? machineDetailQuery.error.message : '') ||
+    (saveModelMutation.error instanceof Error ? saveModelMutation.error.message : '') ||
     (saveModelImageMutation.error instanceof Error ? saveModelImageMutation.error.message : '');
 
   async function saveModelImage() {
@@ -478,6 +588,18 @@ export function ProductModelDetailPage({ user }: { user: ApiUser }) {
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Không cập nhật được ảnh model.');
     }
+  }
+
+  function submitModelEdit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!modelDraft) return;
+    if (!modelDraft.code.trim() || !modelDraft.name.trim()) {
+      setFormError('Vui lòng nhập mã model và tên sản phẩm.');
+      return;
+    }
+    setFormError('');
+    setSuccess('');
+    saveModelMutation.mutate(modelDraft);
   }
 
   return (
@@ -515,6 +637,35 @@ export function ProductModelDetailPage({ user }: { user: ApiUser }) {
       ) : null}
 
       {!loadingModelDetail && detail ? (
+        <>
+        {canEditModel && modelDraft ? (
+          <Card className="p-4 sm:p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-base font-semibold text-foreground">Thông tin model</h2>
+              <span className="text-sm text-muted-foreground">Chỉnh sửa thông tin danh mục</span>
+            </div>
+            <form className="grid gap-4" onSubmit={submitModelEdit}>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <label className={workLabelClass}>Ngành hàng<NativeSelect className={workFieldClass} disabled={businessLinesQuery.isLoading} onChange={(event) => changeModelIndustry(event.target.value)} value={modelDraft.productIndustryId}><option value="">Chọn ngành hàng</option>{industries.map((industry) => <option key={industry.id} value={industry.id}>{industry.name}</option>)}</NativeSelect></label>
+                <label className={workLabelClass}>Nhóm sản phẩm / hãng<NativeSelect className={workFieldClass} disabled={businessLinesQuery.isLoading} onChange={(event) => changeModelBusinessLine(event.target.value)} required value={modelDraft.businessLineId}><option value="">Chọn nhóm sản phẩm</option>{selectableBusinessLines.map((line) => <option key={line.id} value={line.id}>{line.name}{line.manufacturer && !line.name.toLocaleLowerCase('vi').includes(line.manufacturer.toLocaleLowerCase('vi')) ? ` · ${line.manufacturer}` : ''}</option>)}</NativeSelect></label>
+                <label className={workLabelClass}>Mã model<Input className={workFieldClass} onChange={(event) => setModelDraft({ ...modelDraft, code: event.target.value })} required value={modelDraft.code} /></label>
+                <label className={workLabelClass}>Tên sản phẩm<Input className={workFieldClass} onChange={(event) => setModelDraft({ ...modelDraft, name: event.target.value })} required value={modelDraft.name} /></label>
+                <label className={workLabelClass}>Tên hiển thị<Input className={workFieldClass} onChange={(event) => setModelDraft({ ...modelDraft, displayName: event.target.value })} value={modelDraft.displayName} /></label>
+                <label className={workLabelClass}>Hãng sản xuất<Input className={workFieldClass} onChange={(event) => setModelDraft({ ...modelDraft, manufacturer: event.target.value })} value={modelDraft.manufacturer} /></label>
+                <label className={workLabelClass}>Xuất xứ<Input className={workFieldClass} onChange={(event) => setModelDraft({ ...modelDraft, countryOfOrigin: event.target.value })} value={modelDraft.countryOfOrigin} /></label>
+                <label className={workLabelClass}>Loại sản phẩm<NativeSelect className={workFieldClass} onChange={(event) => setModelDraft({ ...modelDraft, productCategory: event.target.value })} value={modelDraft.productCategory}><option value="">Theo nhóm sản phẩm</option>{productCategoryOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</NativeSelect></label>
+                <label className={workLabelClass}>Dòng sản phẩm<Input className={workFieldClass} onChange={(event) => setModelDraft({ ...modelDraft, productLine: event.target.value })} value={modelDraft.productLine} /></label>
+                <label className={workLabelClass}>Trạng thái<NativeSelect className={workFieldClass} onChange={(event) => setModelDraft({ ...modelDraft, status: event.target.value as ModelEditDraft['status'] })} value={modelDraft.status}><option value="ACTIVE">Đang hoạt động</option><option value="INACTIVE">Ngừng hoạt động</option></NativeSelect></label>
+                <label className={`${workLabelClass} sm:col-span-2 lg:col-span-1`}>Ghi chú<Input className={workFieldClass} onChange={(event) => setModelDraft({ ...modelDraft, note: event.target.value })} value={modelDraft.note} /></label>
+                <label className={`${workLabelClass} sm:col-span-2 lg:col-span-3`}>Mô tả<Textarea className={`${workFieldClass} min-h-20 py-2`} onChange={(event) => setModelDraft({ ...modelDraft, description: event.target.value })} value={modelDraft.description} /></label>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="text-sm text-muted-foreground">Model sẽ được chuyển sang nhóm sản phẩm đã chọn.</span>
+                <Button disabled={savingModel || businessLinesQuery.isLoading || !modelDraft.businessLineId} type="submit">{savingModel ? <Loader2 className="spin-icon" size={16} /> : <Save size={16} />}{savingModel ? 'Đang lưu' : 'Lưu thông tin model'}</Button>
+              </div>
+            </form>
+          </Card>
+        ) : null}
         <ModelDetailBlock
           canEditImage={canEditModelImage}
           detail={detail}
@@ -533,6 +684,7 @@ export function ProductModelDetailPage({ user }: { user: ApiUser }) {
           savingImage={savingModelImage}
           selectedMachineId={selectedMachineId}
         />
+        </>
       ) : null}
     </PageFrame>
   );
@@ -757,10 +909,10 @@ export function ProductAddPage({ user }: { user: ApiUser }) {
             <div className="grid min-w-0 gap-4 md:grid-cols-2">
               <label className={workLabelClass}>
                 Sản phẩm
-                <select className={workFieldClass} disabled={loading} onChange={(event) => selectProduct(event.target.value)} required value={selectedProductId}>
+                <NativeSelect className={workFieldClass} disabled={loading} onChange={(event) => selectProduct(event.target.value)} required value={selectedProductId}>
                   <option value="">Chọn sản phẩm</option>
                   {productOptions.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
-                </select>
+                </NativeSelect>
               </label>
               <label className={workLabelClass}>
                 Model
@@ -905,7 +1057,7 @@ function ProductMachineRowsEditor({
             <div className="grid gap-3 min-[1180px]:grid-cols-[minmax(200px,1.2fr)_minmax(160px,0.8fr)_minmax(220px,1.2fr)_auto]">
               <label className={workLabelClass}>
                 Serial
-                <input
+                <Input
                   className={`${workFieldClass} !bg-card`}
                   onChange={(event) => updateRow(index, { serialNumber: event.target.value })}
                   placeholder="AF3-2605-00012"
@@ -914,7 +1066,7 @@ function ProductMachineRowsEditor({
               </label>
               <label className={workLabelClass}>
                 Mã máy
-                <input
+                <Input
                   className={`${workFieldClass} !bg-card`}
                   disabled
                   placeholder="Đang sinh mã..."
@@ -923,7 +1075,7 @@ function ProductMachineRowsEditor({
               </label>
               <label className={workLabelClass}>
                 Tên máy / ghi chú
-                <input
+                <Input
                   className={`${workFieldClass} !bg-card`}
                   onChange={(event) => updateRow(index, { name: event.target.value })}
                   placeholder="Có thể bỏ trống"
@@ -985,7 +1137,7 @@ function ProductMachineRowsEditor({
               <h3 className="text-lg font-semibold text-foreground" id="bulk-machine-import-title">Nhập nhiều máy</h3>
               <p className="mt-1 text-sm text-muted-foreground">Mỗi dòng là một máy.</p>
             </div>
-            <textarea
+            <Textarea
               autoFocus
               className="min-h-40 w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-sm leading-6 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:ring-offset-1 placeholder:font-sans placeholder:text-muted-foreground"
               onChange={(event) => setBulkText(event.target.value)}
@@ -1008,11 +1160,13 @@ function ProductModelTable({
   catalogSearch,
   models,
   stockByModel,
+  view,
 }: {
   canAddProduct: boolean;
   catalogSearch: string;
   models: MachineModel[];
   stockByModel: Record<string, ModelStock>;
+  view: 'grid' | 'table';
 }) {
   const [page, setPage] = useState(1);
   const pageSize = 10;
@@ -1029,25 +1183,26 @@ function ProductModelTable({
   }, [totalPages]);
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-[#d8e0ea] bg-white shadow-[0_10px_28px_rgba(15,23,42,0.05)]">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e4e4e7] bg-[#f8fafc] px-4 py-3">
+    <section className={`product-model-results ${view === 'table' ? 'is-table-view' : 'is-grid-view'}`}>
+      <div className="product-model-results-head">
         <div>
-          <span className="text-xs font-bold uppercase tracking-[0.12em] text-[#64748b]">Model máy</span>
-          <h3 className="mt-1 text-lg font-semibold text-[#172033]">Danh sách model</h3>
+          <span>THIẾT BỊ Y TẾ</span>
+          <h3>Model máy</h3>
         </div>
-        <span className="rounded-full border border-[#dbe6f3] bg-white px-3 py-1 text-xs font-bold text-[#334155]">{models.length} model</span>
+        <span>{models.length} model</span>
       </div>
-      <div className="grid gap-3 p-3 md:grid-cols-2 xl:grid-cols-3">
-        {pagedModels.map((model) => (
-          <ProductModelCard
-            canAddProduct={canAddProduct}
-            catalogSearch={catalogSearch}
-            key={model.id}
-            model={model}
-            stock={stockByModel[model.id]}
-          />
-        ))}
-      </div>
+      {view === 'grid' ? (
+        <div className="product-model-grid">
+          {pagedModels.map((model) => <ProductModelCard canAddProduct={canAddProduct} catalogSearch={catalogSearch} key={model.id} model={model} stock={stockByModel[model.id]} />)}
+        </div>
+      ) : (
+        <div className="product-model-table-scroll">
+          <DataTable className="product-model-table">
+            <thead><tr><th>Model</th><th>Ngành hàng</th><th>Hãng / nhóm</th><th>Thiết bị</th><th>Kho</th><th>Trạng thái</th><th /></tr></thead>
+            <tbody>{pagedModels.map((model) => <ModelRow canAddProduct={canAddProduct} catalogSearch={catalogSearch} key={model.id} model={model} stock={stockByModel[model.id]} />)}</tbody>
+          </DataTable>
+        </div>
+      )}
       <ProductTablePager
         disabled={false}
         page={currentPage}
@@ -1074,70 +1229,36 @@ function ProductModelCard({
   const detailHref = `/business-lines/models/${model.id}${catalogSearch}`;
   const total = stock?.total ?? 0;
   const inStock = stock?.inStock ?? 0;
-  const soldOrManaged = Math.max(total - inStock, 0);
+  const ratio = total ? Math.round((inStock / total) * 100) : 0;
+  const industry = model.businessLine?.productIndustry?.name ?? 'Chưa phân ngành';
+  const category = productCategoryLabel(model.productCategory ?? model.businessLine?.productCategory);
 
   return (
-    <Card className="grid min-h-[246px] content-between gap-4 p-4 shadow-sm transition hover:-translate-y-px hover:shadow-md">
-      <Link className="grid gap-4 text-left" to={detailHref}>
-        <div className="flex min-w-0 gap-3">
-          <ModelImage model={model} />
-          <div className="min-w-0">
-            <span className="text-xs font-bold text-[#64748b]">{model.businessLine?.productIndustry?.name ?? 'Chưa phân ngành'}</span>
-            <strong className="mt-1 block truncate text-[17px] font-semibold text-[#172033]">{modelShortLabel(model)}</strong>
-            <span className="mt-1 block line-clamp-2 text-sm leading-5 text-[#667085]">{modelDetailLabel(model)}</span>
-          </div>
+    <article className="product-model-card">
+      <Link aria-label={`Xem model ${modelShortLabel(model)}`} className="product-model-card-main" to={detailHref}>
+        <div className="product-model-card-head">
+          {model.businessLine?.imageUrl ? <ModelImage model={model} /> : <span className="product-model-monogram">{model.code.slice(0, 2).toUpperCase() || 'VM'}</span>}
+          <span className={`product-model-status ${model.status === 'INACTIVE' ? 'is-inactive' : ''}`}><i aria-hidden="true" />{model.status === 'INACTIVE' ? 'Ngừng hoạt động' : 'Đang hoạt động'}</span>
         </div>
-
-        <div className="grid gap-2 rounded-md bg-muted/50 p-3">
-          <div className="flex items-center justify-between gap-2 text-sm">
-            <span className="font-semibold text-[#667085]">Hãng</span>
-            <strong className="truncate text-[#172033]">{model.manufacturer || 'Chưa có'}</strong>
-          </div>
-          <div className="flex items-center justify-between gap-2 text-sm">
-            <span className="font-semibold text-[#667085]">Nhóm</span>
-            <strong className="truncate text-[#172033]">{productCategoryLabel(model.productCategory ?? model.businessLine?.productCategory)}</strong>
-          </div>
+        <div className="product-model-card-title">
+          <span className="product-model-industry">{industry}</span>
+          <strong>{modelShortLabel(model)}</strong>
+          <span>{model.name}{model.productLine ? ` · ${model.productLine}` : ''}</span>
         </div>
-
-        <div className="grid grid-cols-3 gap-2">
-          <ModelStockBox label="Còn kho" value={inStock} tone="good" />
-          <ModelStockBox label="Đang quản lý" value={soldOrManaged} tone="neutral" />
-          <ModelStockBox label="Tổng" value={total} tone="dark" />
+        <div className="product-model-meta">
+          <span><small>Hãng</small><strong>{model.manufacturer || model.businessLine?.manufacturer || 'Chưa cập nhật'}</strong></span>
+          <span><small>Nhóm</small><strong>{category}</strong></span>
+        </div>
+        <div className="product-model-stock">
+          <div><span>{total} thiết bị</span><strong>{inStock} trong kho</strong></div>
+          <div className="product-model-stock-track"><i style={{ width: `${ratio}%` }} /></div>
         </div>
       </Link>
-
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#eef2f7] pt-3">
-        <Button asChild variant="outline" size="sm">
-          <Link to={detailHref}>Xem chi tiết</Link>
-        </Button>
-        {canAddProduct ? (
-          <Button asChild size="sm">
-            <Link to={`/business-lines/add-product?modelId=${model.id}`}>
-              <PackagePlus size={16} />
-              Thêm máy
-            </Link>
-          </Button>
-        ) : (
-          <span className="text-[13px] font-semibold text-[#667085]">Chỉ xem</span>
-        )}
+      <div className="product-model-card-actions">
+        <Link className="product-model-detail-link" to={detailHref}>Xem chi tiết</Link>
+        {canAddProduct ? <Button className="product-model-add" asChild size="sm"><Link aria-label={`Thêm máy theo model ${modelShortLabel(model)}`} to={`/business-lines/add-product?modelId=${model.id}`}><PackagePlus size={15} />Thêm máy</Link></Button> : <span className="product-model-readonly">Chỉ xem</span>}
       </div>
-    </Card>
-  );
-}
-
-function ModelStockBox({ label, tone, value }: { label: string; tone: 'dark' | 'good' | 'neutral'; value: number }) {
-  const toneClass =
-    tone === 'good'
-      ? 'border-[#b9e8ca] bg-[#eefaf3] text-[#177245]'
-      : tone === 'dark'
-        ? 'border-border bg-secondary text-secondary-foreground'
-        : 'border-border bg-background text-foreground';
-
-  return (
-    <span className={`grid rounded-[12px] border px-2 py-2 text-center ${toneClass}`}>
-      <strong className="text-lg leading-none">{value}</strong>
-      <span className="mt-1 text-[11px] font-bold leading-tight">{label}</span>
-    </span>
+    </article>
   );
 }
 
@@ -1156,23 +1277,7 @@ function ProductTablePager({
   totalPages: number;
   onPageChange: (page: number) => void;
 }) {
-  const first = total ? (page - 1) * pageSize + 1 : 0;
-  const last = Math.min(total, page * pageSize);
-
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/30 px-4 py-3 text-sm font-medium text-muted-foreground">
-      <span>{total ? `${first}-${last}/${total} model` : '0 model'}</span>
-      <div className="flex items-center gap-2">
-        <Button variant="outline" size="sm" disabled={disabled || page <= 1} onClick={() => onPageChange(Math.max(1, page - 1))} type="button">
-          Trước
-        </Button>
-        <span>Trang {page}/{totalPages}</span>
-        <Button variant="outline" size="sm" disabled={disabled || page >= totalPages} onClick={() => onPageChange(Math.min(totalPages, page + 1))} type="button">
-          Sau
-        </Button>
-      </div>
-    </div>
-  );
+  return <PaginationBar count={total} itemLabel="model" loading={disabled} onPageChange={onPageChange} page={page} pageSize={pageSize} totalPages={totalPages} />;
 }
 
 function ModelRow({
@@ -1201,35 +1306,19 @@ function ModelRow({
       }}
       tabIndex={0}
     >
-      <td className="px-4 py-4">
-        <div className="flex min-w-0 items-center gap-3 text-left">
-          <ModelImage model={model} />
-          <div className="min-w-0">
-            <strong className="block text-sm text-[#1f1f1f]">{modelShortLabel(model)}</strong>
-            <span className="block max-w-[340px] truncate text-[13px] text-[#666666]">{modelDetailLabel(model)}</span>
-          </div>
+      <td>
+        <div className="product-table-model">
+          {model.businessLine?.imageUrl ? <ModelImage model={model} /> : <span className="product-model-monogram">{model.code.slice(0, 2).toUpperCase() || 'VM'}</span>}
+          <div><strong>{modelShortLabel(model)}</strong><small>{model.name}</small></div>
         </div>
       </td>
-      <td className="px-4 py-4 text-sm text-[#333333]">
-        <span className="block font-semibold">{model.businessLine?.productIndustry?.name ?? 'Chưa phân ngành'}</span>
-        <span className="text-[13px] text-[#666666]">{productCategoryLabel(model.productCategory ?? model.businessLine?.productCategory)}</span>
-      </td>
-      <td className="px-4 py-4 text-sm font-semibold text-[#333333]">{model.manufacturer || 'Chưa có hãng'}</td>
-      <td className="px-4 py-4">
-        <div className="flex flex-wrap gap-2 text-xs font-medium">
-          <span className="rounded-full border border-[#b9e8ca] bg-[#eefaf3] px-2.5 py-1 text-[#177245]">Còn kho {stock?.inStock ?? 0}</span>
-          <span className="rounded-full border border-[#e5e5e5] bg-[#f4f7fb] px-2.5 py-1 text-[#333333]">Tổng {stock?.total ?? 0}</span>
-        </div>
-      </td>
-      <td className="px-4 py-4">
-        {canAddProduct ? (
-          <Link className="primary-button compact" onClick={(event) => event.stopPropagation()} to={`/business-lines/add-product?modelId=${model.id}`}>
-            <PackagePlus size={16} />
-            Thêm sản phẩm
-          </Link>
-        ) : (
-          <span className="text-[13px] text-[#666666]">Chỉ xem</span>
-        )}
+      <td>{model.businessLine?.productIndustry?.name ?? 'Chưa phân ngành'}</td>
+      <td><strong>{model.manufacturer || model.businessLine?.manufacturer || 'Chưa có hãng'}</strong><small>{productCategoryLabel(model.productCategory ?? model.businessLine?.productCategory)}</small></td>
+      <td className="product-table-number">{stock?.total ?? 0}</td>
+      <td className="product-table-number">{stock?.inStock ?? 0}</td>
+      <td><span className={`product-model-status ${model.status === 'INACTIVE' ? 'is-inactive' : ''}`}><i aria-hidden="true" />{model.status === 'INACTIVE' ? 'Ngừng hoạt động' : 'Đang hoạt động'}</span></td>
+      <td>
+        {canAddProduct ? <Button className="product-model-add" asChild size="sm"><Link onClick={(event) => event.stopPropagation()} to={`/business-lines/add-product?modelId=${model.id}`}><PackagePlus size={15} />Thêm máy</Link></Button> : <span className="product-model-readonly">Chỉ xem</span>}
       </td>
     </tr>
   );
@@ -1313,7 +1402,7 @@ function ModelSearchSelect({
     <div className="relative" onBlur={closeIfFocusLeaves} ref={wrapperRef}>
       <div className="flex h-11 items-center gap-2 rounded-lg border border-input bg-white px-3 text-foreground transition focus-within:border-[#8d1825] focus-within:shadow-[0_0_0_3px_rgba(141,24,37,0.12)]">
           <Search className="shrink-0 text-[#667085]" size={16} />
-        <input
+        <Input
           className="min-w-0 flex-1 border-0 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
           disabled={disabled}
           onChange={(event) => {
@@ -1344,7 +1433,7 @@ function ModelSearchSelect({
           </button>
         ) : null}
       </div>
-      {!value ? <input className="pointer-events-none absolute h-px w-px opacity-0" required value="" onChange={() => null} /> : null}
+      {!value ? <Input className="pointer-events-none absolute h-px w-px opacity-0" required value="" onChange={() => null} /> : null}
 
       {open ? (
         <div className="fixed z-[80] overflow-hidden rounded-lg border border-[#d8e0ea] bg-white shadow-[0_18px_42px_rgba(23,32,42,0.16)]" style={dropdownStyle}>
@@ -1663,96 +1752,6 @@ function DetailItem({ label, value }: { label: string; value?: string }) {
   );
 }
 
-function IndustryMachineChart({
-  industries,
-  stockByIndustry,
-}: {
-  industries: ProductIndustry[];
-  stockByIndustry: Record<string, ModelStock>;
-}) {
-  const items = industries
-    .map((industry) => ({
-      id: industry.id,
-      name: industry.name,
-      stock: stockByIndustry[industry.id] ?? { inStock: 0, total: 0 },
-    }))
-    .sort((a, b) => b.stock.total - a.stock.total);
-  const maxTotal = Math.max(1, ...items.map((item) => item.stock.total));
-
-  return (
-    <Card className="grid gap-4 p-4 shadow-sm md:p-5">
-      <div className="mb-4 flex items-start justify-between gap-3">
-        <div>
-          <span className="text-[12px] font-medium text-[#9f3340]">Biểu đồ ngành hàng</span>
-          <h2 className="mt-1 text-lg font-medium text-[#1f1f1f]">Số lượng máy theo ngành</h2>
-        </div>
-        <BarChart3 className="text-[#18181b]" size={20} />
-      </div>
-      <div className="grid gap-4">
-        {items.map((item) => {
-          const width = Math.max(6, Math.round((item.stock.total / maxTotal) * 100));
-          return (
-            <div className="grid gap-1.5" key={item.id}>
-              <div className="flex items-center justify-between gap-3 text-sm">
-                <span className="font-medium text-[#333333]">{item.name}</span>
-                <span className="font-semibold tabular-nums text-[#1f1f1f]">{item.stock.total}</span>
-              </div>
-              <div className="h-2 overflow-hidden rounded-full bg-muted">
-                <div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${width}%` }} />
-              </div>
-              <span className="text-xs text-[#666666]">{item.stock.inStock} máy còn kho</span>
-            </div>
-          );
-        })}
-        {!items.length ? <p className="rounded-lg bg-[#fafafa] p-4 text-sm text-[#666666]">Chưa có ngành hàng để hiển thị biểu đồ.</p> : null}
-      </div>
-    </Card>
-  );
-}
-
-function IndustryStockCard({ icon, label, subLabel, value }: { icon: ReactNode; label: string; subLabel: string; value: number }) {
-  return (
-    <Card className="grid gap-3 p-4 shadow-sm transition hover:-translate-y-px hover:shadow-md">
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-sm font-semibold text-[#667985]">{label}</span>
-        <span className="inline-flex h-9 w-9 items-center justify-center rounded-md bg-primary/10 text-primary">{icon}</span>
-      </div>
-      <div className="grid gap-1">
-        <strong className="text-3xl font-semibold leading-none text-[#1f1f1f]">{value}</strong>
-        <span className="text-xs font-medium text-[#7d666b]">{subLabel}</span>
-      </div>
-    </Card>
-  );
-}
-
-function IndustryOverviewRail({ items }: { items: Array<{ id: string; name: string; modelCount: number; stock: ModelStock }> }) {
-  if (!items.length) {
-    return <p className="rounded-2xl bg-white/70 p-4 text-sm text-[#667985]">Chưa có ngành hàng để tổng hợp.</p>;
-  }
-
-  return (
-    <div className="grid gap-2 sm:grid-cols-2 min-[1180px]:grid-cols-4">
-      {items.slice(0, 4).map((item) => (
-        <div className="rounded-2xl border border-white/80 bg-white/66 p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]" key={item.id}>
-          <span className="block truncate text-sm font-semibold text-[#1f1f1f]">{item.name}</span>
-          <span className="mt-1 block text-xs text-[#7d666b]">
-            {item.modelCount} model · {item.stock.total} máy · {item.stock.inStock} còn kho
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function StockPill({ stock }: { stock: ModelStock }) {
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-current/20 bg-white/70 px-2 py-0.5 text-[11px] font-medium">
-      <span>{stock.total}</span>
-      <span className="opacity-70">/ còn {stock.inStock}</span>
-    </span>
-  );
-}
-
 function industryTabClass(active: boolean) {
   return `inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg border px-3 text-sm font-medium transition ${
     active ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -1858,28 +1857,6 @@ function groupModelsByIndustry(models: MachineModel[]): ModelIndustryGroupItem[]
   });
 
   return Array.from(groups.values()).sort((a, b) => a.name.localeCompare(b.name, 'vi'));
-}
-
-function buildIndustryOverviewItems(
-  industries: ProductIndustry[],
-  models: MachineModel[],
-  stockByIndustry: Record<string, ModelStock>,
-) {
-  const modelCountByIndustry = models.reduce<Record<string, number>>((count, model) => {
-    const industryId = model.businessLine?.productIndustry?.id;
-    if (!industryId) return count;
-    count[industryId] = (count[industryId] ?? 0) + 1;
-    return count;
-  }, {});
-
-  return industries
-    .map((industry) => ({
-      id: industry.id,
-      name: industry.name,
-      modelCount: modelCountByIndustry[industry.id] ?? 0,
-      stock: stockByIndustry[industry.id] ?? { inStock: 0, total: 0 },
-    }))
-    .sort((first, second) => second.stock.total - first.stock.total || second.modelCount - first.modelCount);
 }
 
 function modelShortLabel(model: MachineModel) {

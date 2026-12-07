@@ -10,14 +10,14 @@ export function Brand({ compact = false, logoOnly = false, size = 'default' }: B
   const isLarge = size === 'large';
   const markClass = compact
     ? isLarge
-      ? 'h-14 w-[168px]'
+      ? 'h-[52px] w-[146px]'
       : 'h-[30px] w-[50px]'
     : logoOnly
       ? isLarge
         ? 'h-12 w-[154px]'
         : 'h-10 w-[128px]'
     : isLarge
-      ? 'h-11 w-[126px] max-[420px]:h-10 max-[420px]:w-[132px]'
+      ? 'h-[50px] w-[142px] max-[420px]:h-10 max-[420px]:w-[132px]'
       : 'h-[34px] w-[86px] max-[420px]:h-10 max-[420px]:w-[132px]';
 
   return (

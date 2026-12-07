@@ -1,3 +1,5 @@
+import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
 import { CalendarCheck, ChevronLeft, ChevronRight, Download, Loader2, Plus, Save, Send, Sparkles, Trash2 } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
@@ -12,6 +14,7 @@ import { queryKeys } from '../../lib/queryKeys';
 import { exportReportXlsx } from '../../utils/xlsxExport';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
+import { EngineerAvatar } from '../../components/EngineerAvatar';
 
 type WeeklyReportsPageProps = {
   currentRole: RoleName;
@@ -459,7 +462,7 @@ export function WeeklyReportsPage({ currentRole, user }: WeeklyReportsPageProps)
             <h2 className="mt-1 text-xl text-[#1f1f1f]">
               {formatDate(weekStart)} - {formatDate(weekEnd)}
             </h2>
-            {!isAdmin ? <span className="mt-1 inline-flex w-fit items-center rounded-md bg-[#f8ecee] px-2 py-1 text-xs font-semibold text-[#991b2b]">{user.fullName || user.email}</span> : null}
+            {!isAdmin ? <span className="mt-2 inline-flex max-w-full items-center gap-2 rounded-full border border-[#eee5e1] bg-[#fffaf8] py-1 pl-1 pr-3 text-xs font-semibold text-[#52525b]"><EngineerAvatar className="size-7 text-[9px]" name={user.fullName || user.email} photoUrl={user.engineerProfile?.photoUrl} /><span className="truncate">{user.fullName || user.email}</span></span> : null}
           </div>
           <div className="flex min-w-0 flex-wrap gap-2.5">
             <Button variant="outline" onClick={() => setWeekStart(toDateInput(addDays(new Date(`${weekStart}T00:00:00`), -7)))} type="button">
@@ -481,7 +484,7 @@ export function WeeklyReportsPage({ currentRole, user }: WeeklyReportsPageProps)
           {isAdmin ? (
             <label className="grid min-w-[280px] gap-1.5 text-sm font-medium text-[#333333]">
               Kỹ sư
-              <select
+              <NativeSelect
                 className="h-10 rounded-md border border-input bg-background px-3 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:ring-offset-1"
                 onChange={(event) => setSelectedEngineerId(event.target.value)}
                 value={selectedEngineerId}
@@ -491,7 +494,7 @@ export function WeeklyReportsPage({ currentRole, user }: WeeklyReportsPageProps)
                     {engineer.fullName || engineer.email}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
           ) : null}
           <div className="ml-auto flex min-w-0 flex-wrap gap-2.5 max-[760px]:ml-0">
@@ -557,7 +560,7 @@ export function WeeklyReportsPage({ currentRole, user }: WeeklyReportsPageProps)
           {canReview ? (
             <label className="grid gap-2 text-sm font-medium text-[#333333]">
               Nội dung cần chỉnh nếu trả báo cáo
-              <textarea
+              <Textarea
                 className="min-h-28 rounded-lg border border-[#ded9d5] bg-white px-3.5 py-3 leading-6 text-foreground outline-none transition-colors focus-visible:border-[#bb5964] focus-visible:ring-2 focus-visible:ring-[#991b2b]/15 disabled:bg-[#f7f5f3]"
                 onChange={(event) => setReviewNoteDraft(event.target.value)}
                 placeholder="Ví dụ: bổ sung kết quả sửa chữa tại khách hàng A và ghi rõ tồn đọng còn lại."
@@ -586,8 +589,9 @@ export function WeeklyReportsPage({ currentRole, user }: WeeklyReportsPageProps)
             <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#991b2b]">BÁO CÁO DẠNG TÀI LIỆU</span>
             <h2 className="mt-1 text-xl font-semibold tracking-[-0.02em] text-[#252c30]">Nội dung báo cáo</h2>
           </div>
-          <span className="rounded-md border border-[#e5e5e5] bg-white px-2.5 py-1.5 text-xs font-medium text-[#666666]">
-            {isAdmin ? selectedEngineer?.fullName || selectedEngineer?.email || 'Kỹ sư' : user.fullName || user.email}
+          <span className="inline-flex max-w-full items-center gap-2 rounded-full border border-[#eee5e1] bg-white py-1 pl-1 pr-3 text-xs font-semibold text-[#52525b]">
+            <EngineerAvatar className="size-7 text-[9px]" name={isAdmin ? selectedEngineer?.fullName || selectedEngineer?.email || 'Kỹ sư' : user.fullName || user.email} photoUrl={isAdmin ? selectedEngineer?.engineerProfile?.photoUrl : user.engineerProfile?.photoUrl} />
+            <span className="truncate">{isAdmin ? selectedEngineer?.fullName || selectedEngineer?.email || 'Kỹ sư' : user.fullName || user.email}</span>
           </span>
         </div>
         <div className="grid gap-5 bg-[#faf8f6] p-4 sm:gap-6 sm:p-5 lg:p-6">
@@ -720,71 +724,26 @@ export function WeeklyReportsPage({ currentRole, user }: WeeklyReportsPageProps)
           </div>
         ) : (
           <>
-          <div className="hidden overflow-x-auto md:block">
-            <table className="min-w-[1120px] border-collapse text-left text-sm">
-              <thead>
-                <tr className="bg-[#fafafa] text-xs text-[#666666]">
-                  <th className="w-[140px] border-b border-[#eeeeee] px-4 py-3.5">Ngày</th>
-                  <th className="w-[180px] border-b border-[#eeeeee] px-4 py-3.5">Khách hàng</th>
-                  <th className="w-[170px] border-b border-[#eeeeee] px-4 py-3.5">Máy</th>
-                  <th className="border-b border-[#eeeeee] px-4 py-3.5">Nội dung</th>
-                  <th className="border-b border-[#eeeeee] px-4 py-3.5">Kết quả</th>
-                  <th className="border-b border-[#eeeeee] px-4 py-3.5">Tồn đọng</th>
-                  <th className="border-b border-[#eeeeee] px-4 py-3.5">Đề xuất</th>
-                  <th className="w-[54px] border-b border-[#eeeeee] p-3"></th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row, index) => (
-                  <tr className="align-top" key={`${row.id || 'new'}-${index}`}>
-                    <td className="border-b border-[#eeeeee] p-3">
-                      <DateInput className="min-w-[150px]" disabled={!canEdit || isAdmin} onChange={(value) => updateRow(index, { workDate: value })} value={toDateInput(new Date(row.workDate))} />
-                    </td>
-                    <td className="border-b border-[#eeeeee] p-3">
-                      <textarea className="weekly-cell" disabled={!canEdit || isAdmin} onChange={(event) => updateRow(index, { customer: event.target.value })} value={row.customer} />
-                    </td>
-                    <td className="border-b border-[#eeeeee] p-3">
-                      <textarea className="weekly-cell" disabled={!canEdit || isAdmin} onChange={(event) => updateRow(index, { machine: event.target.value })} value={row.machine} />
-                    </td>
-                    <td className="border-b border-[#eeeeee] p-3">
-                      <textarea className="weekly-cell min-h-[72px]" disabled={!canEdit || isAdmin} onChange={(event) => updateRow(index, { content: event.target.value })} value={row.content} />
-                    </td>
-                    <td className="border-b border-[#eeeeee] p-3">
-                      <textarea className="weekly-cell min-h-[72px]" disabled={!canEdit || isAdmin} onChange={(event) => updateRow(index, { result: event.target.value })} value={row.result} />
-                    </td>
-                    <td className="border-b border-[#eeeeee] p-3">
-                      <textarea className="weekly-cell min-h-[72px]" disabled={!canEdit || isAdmin} onChange={(event) => updateRow(index, { pending: event.target.value })} value={row.pending} />
-                    </td>
-                    <td className="border-b border-[#eeeeee] p-3">
-                      <textarea className="weekly-cell min-h-[72px]" disabled={!canEdit || isAdmin} onChange={(event) => updateRow(index, { proposal: event.target.value })} value={row.proposal} />
-                    </td>
-                    <td className="border-b border-[#eeeeee] p-2">
-                      {!isAdmin ? (
-                        <button className="icon-button" disabled={!canEdit} onClick={() => removeRow(index)} title="Xóa dòng" type="button">
-                          <Trash2 size={15} />
-                        </button>
-                      ) : null}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="grid gap-3 p-3 md:hidden">
+          <div className="grid gap-3 p-3 sm:p-4">
             {rows.map((row, index) => (
-              <article className="grid min-w-0 gap-3 rounded-lg border border-[#e7e3df] bg-white p-3" key={`mobile-${row.id || 'new'}-${index}`}>
-                <div className="flex items-center justify-between gap-3 border-b border-[#eeeeee] pb-2">
-                  <strong className="text-sm font-semibold text-[#252c30]">Ngày {formatDate(row.workDate)}</strong>
+              <article className="weekly-todo-card" key={`${row.id || 'new'}-${index}`}>
+                <div className="weekly-todo-card-head">
+                  <span className="weekly-todo-icon"><CalendarCheck aria-hidden="true" size={17} /></span>
+                  <div className="weekly-todo-title">
+                    <strong>Công việc {String(index + 1).padStart(2, '0')}</strong>
+                    <span>{formatDate(row.workDate)}{row.customer ? ` · ${row.customer}` : ''}</span>
+                  </div>
                   {!isAdmin ? <button aria-label={`Xóa dòng ${index + 1}`} className="icon-button" disabled={!canEdit} onClick={() => removeRow(index)} title="Xóa dòng" type="button"><Trash2 size={15} /></button> : null}
                 </div>
-                <DateInput label="Ngày thực hiện" disabled={!canEdit || isAdmin} onChange={(value) => updateRow(index, { workDate: value })} value={toDateInput(new Date(row.workDate))} />
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                   {([
-                    ['Khách hàng', 'customer'], ['Thiết bị', 'machine'], ['Nội dung', 'content'], ['Kết quả', 'result'], ['Tồn đọng', 'pending'], ['Đề xuất', 'proposal'],
-                  ] as const).map(([label, key]) => (
+                    ['Ngày thực hiện', 'workDate'], ['Khách hàng', 'customer'], ['Thiết bị / model', 'machine'], ['Công việc đã làm', 'content'], ['Kết quả', 'result'], ['Tồn đọng', 'pending'], ['Đề xuất / hỗ trợ', 'proposal'],
+                  ] as const).map(([label, key]) => key === 'workDate' ? (
+                    <DateInput className="grid min-w-0 gap-1.5 text-sm font-medium text-[#333333]" key={key} label={label} disabled={!canEdit || isAdmin} onChange={(value) => updateRow(index, { workDate: value })} value={toDateInput(new Date(row.workDate))} />
+                  ) : (
                     <label className="grid min-w-0 gap-1.5 text-sm font-medium text-[#333333]" key={key}>
                       {label}
-                      <textarea className="weekly-cell min-h-[72px] w-full" disabled={!canEdit || isAdmin} onChange={(event) => updateRow(index, { [key]: event.target.value })} value={row[key]} />
+                      <Textarea className={`weekly-cell w-full ${key === 'content' || key === 'result' || key === 'pending' || key === 'proposal' ? 'min-h-[76px]' : 'min-h-[52px]'}`} disabled={!canEdit || isAdmin} onChange={(event) => updateRow(index, { [key]: event.target.value })} value={row[key]} />
                     </label>
                   ))}
                 </div>
@@ -828,7 +787,7 @@ function WeeklyReflectionField({
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#f8ecee] text-[11px] font-semibold tabular-nums text-[#991b2b]">{index}</span>
         <span className="pt-1 text-sm font-semibold leading-5 text-[#252c30]">{label}</span>
       </span>
-      <textarea
+      <Textarea
         className="min-h-40 w-full resize-y rounded-lg border border-[#ded9d5] bg-[#fffefd] px-4 py-3.5 text-sm leading-6 text-[#252c30] outline-none transition placeholder:text-[#85807d] focus:border-[#a94b57] focus:bg-white focus:ring-2 focus:ring-[#991b2b]/10 disabled:bg-[#f8f6f4] disabled:text-[#666666]"
         disabled={disabled}
         onChange={(event) => onChange(event.target.value)}

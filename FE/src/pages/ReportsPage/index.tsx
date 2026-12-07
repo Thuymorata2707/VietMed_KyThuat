@@ -1,3 +1,7 @@
+import { DataTable } from '@/components/DataTable';
+import { PaginationBar } from '@/components/DataListControls';
+import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ChevronDown, ChevronUp, Download, Filter, Loader2, Search, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -14,6 +18,7 @@ import { displayLabel } from '../../utils/displayLabels';
 import { exportReportXlsx } from '../../utils/xlsxExport';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
+import { EngineerAvatar } from '../../components/EngineerAvatar';
 
 type ReportView = 'summary' | 'operations' | 'customers' | 'machines' | 'models' | 'details' | 'customer';
 type WorkKind = 'installation' | 'repair' | 'maintenance' | 'demo' | 'deviceService' | 'applicationSupport';
@@ -23,6 +28,7 @@ type EngineerFilterOption = {
   email: string;
   fullName?: string | null;
   region?: { id: string; name: string } | null;
+  engineerProfile?: { photoUrl?: string | null } | null;
 };
 
 type WorkReportRow = {
@@ -317,14 +323,14 @@ function SelectFilter({ label, onChange, options, value }: { label: string; onCh
   return (
     <label className="grid min-w-0 gap-1.5 text-xs font-semibold text-[#667085]">
       {label}
-      <select className={reportFieldClass} onChange={(event) => onChange(event.target.value)} value={value}>
+      <NativeSelect className={reportFieldClass} onChange={(event) => onChange(event.target.value)} value={value}>
         <option value="">Tất cả</option>
         {options.map((option) => (
           <option key={option.id} value={option.id}>
             {option.label}
           </option>
         ))}
-      </select>
+      </NativeSelect>
     </label>
   );
 }
@@ -374,7 +380,7 @@ function ReportEntitySearch({ customerId, customerLabel, modelId, modelLabel, on
         Tìm khách hàng hoặc model máy
         <span className="relative block">
           <Search aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-[#817a75]" size={16} />
-          <input aria-label="Tìm khách hàng hoặc model máy" autoComplete="off" className={`${reportFieldClass} w-full pl-9`} onChange={(event) => setSearch(event.target.value)} placeholder="Nhập tên, mã khách hàng hoặc mã model…" value={search} />
+          <Input aria-label="Tìm khách hàng hoặc model máy" autoComplete="off" className={`${reportFieldClass} w-full pl-9`} onChange={(event) => setSearch(event.target.value)} placeholder="Nhập tên, mã khách hàng hoặc mã model…" value={search} />
           {canSearch ? <div aria-live="polite" className="absolute left-0 right-0 top-[calc(100%+8px)] z-30 max-h-[min(360px,60vh)] overflow-y-auto rounded-lg border border-[#e8e3df] bg-white p-3 shadow-[0_12px_32px_rgba(34,24,20,0.14)]">
             <div className="grid gap-3 sm:grid-cols-2">
               {searching ? <div className="flex min-h-16 items-center gap-2 text-xs font-normal text-[#77716c] sm:col-span-2"><Loader2 className="animate-spin" size={14} />Đang tìm model và khách hàng sử dụng model…</div> : null}
@@ -498,14 +504,14 @@ function ReportContent({ onChangeView, onOperationsFocus, onOpenCustomer, report
     return (
       <div className="grid gap-4">
         {hasMultipleYears(report.filters.from, report.filters.to) ? <YearComparisonPanel from={report.filters.from} rows={report.rows} to={report.filters.to} /> : null}
-        <div className="grid items-stretch gap-4 xl:grid-cols-2"><TrendPanel from={report.filters.from} rows={report.rows} to={report.filters.to} /><EngineerWorkChart rows={report.byEngineer} /></div>
+        <div className="grid items-stretch gap-4 xl:grid-cols-2"><TrendPanel from={report.filters.from} rows={report.rows} to={report.filters.to} /><EngineerWorkChart engineers={report.filters.engineers ?? []} rows={report.byEngineer} /></div>
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e8e3df] bg-[#f8f6f4] px-4 py-3"><div><h3 className="text-sm font-semibold text-[#303438]">Xem sâu dữ liệu</h3><p className="mt-0.5 text-xs text-[#77716c]">Mở phân tích vận hành, khách hàng hoặc danh sách phiếu.</p></div><div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" onClick={() => onOperationsFocus('engineers')} type="button">Phân tích vận hành</Button><Button variant="outline" size="sm" onClick={() => onChangeView('details')} type="button">Toàn bộ hoạt động</Button><Button variant="outline" size="sm" onClick={() => onChangeView('customers')} type="button">Khách hàng</Button></div></div>
       </div>
     );
   }
   if (view === 'operations' || view === 'machines' || view === 'models' || view === 'details') {
     const equipment = focus === 'equipment' || view === 'machines' || view === 'models';
-    return <div className="grid gap-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold text-[#303438]">Phân tích vận hành</h2><p className="mt-1 text-sm text-[#77716c]">Khối lượng công việc, loại nghiệp vụ và thiết bị phát sinh trong kỳ.</p></div><div className="inline-flex rounded-lg border border-[#e8e3df] bg-white p-1"><button className={`rounded-md px-3 py-2 text-sm font-medium ${!equipment ? 'bg-[#f8ecee] text-[#8f1d2c]' : 'text-[#625c58]'}`} onClick={() => onOperationsFocus('engineers')} type="button">Theo kỹ sư</button><button className={`rounded-md px-3 py-2 text-sm font-medium ${equipment ? 'bg-[#f8ecee] text-[#8f1d2c]' : 'text-[#625c58]'}`} onClick={() => onOperationsFocus('equipment')} type="button">Thiết bị &amp; model</button></div></div>{view === 'details' ? <DetailTable rows={report.rows} /> : equipment ? <div className="grid items-start gap-4"><WorkGroupChart detailMode="models" getHref={(row) => `/technical-statistics?view=models&modelId=${encodeURIComponent(row.id)}&from=${report.filters.from}&to=${report.filters.to}`} rows={report.byModel} subtitle="Số hồ sơ, phân tách theo nghiệp vụ" title="Công việc theo model máy" /><MachineGroupTable rows={report.byMachine} title="Thiết bị có phát sinh" /></div> : <div className="grid items-start gap-4 xl:grid-cols-2"><EngineerWorkChart rows={report.byEngineer} /><KindTable report={report} /><div className="xl:col-span-2 flex justify-end"><Button variant="outline" onClick={() => onChangeView('details')} type="button">Xem toàn bộ hoạt động</Button></div></div>}</div>;
+    return <div className="grid gap-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold text-[#303438]">Phân tích vận hành</h2><p className="mt-1 text-sm text-[#77716c]">Khối lượng công việc, loại nghiệp vụ và thiết bị phát sinh trong kỳ.</p></div><div className="inline-flex rounded-lg border border-[#e8e3df] bg-white p-1"><button className={`rounded-md px-3 py-2 text-sm font-medium ${!equipment ? 'bg-[#f8ecee] text-[#8f1d2c]' : 'text-[#625c58]'}`} onClick={() => onOperationsFocus('engineers')} type="button">Theo kỹ sư</button><button className={`rounded-md px-3 py-2 text-sm font-medium ${equipment ? 'bg-[#f8ecee] text-[#8f1d2c]' : 'text-[#625c58]'}`} onClick={() => onOperationsFocus('equipment')} type="button">Thiết bị &amp; model</button></div></div>{view === 'details' ? <DetailTable rows={report.rows} /> : equipment ? <div className="grid items-start gap-4"><WorkGroupChart detailMode="models" getHref={(row) => `/technical-statistics?view=models&modelId=${encodeURIComponent(row.id)}&from=${report.filters.from}&to=${report.filters.to}`} rows={report.byModel} subtitle="Số hồ sơ, phân tách theo nghiệp vụ" title="Công việc theo model máy" /><MachineGroupTable rows={report.byMachine} title="Thiết bị có phát sinh" /></div> : <div className="grid items-start gap-4 xl:grid-cols-2"><EngineerWorkChart engineers={report.filters.engineers ?? []} rows={report.byEngineer} /><KindTable report={report} /><div className="xl:col-span-2 flex justify-end"><Button variant="outline" onClick={() => onChangeView('details')} type="button">Xem toàn bộ hoạt động</Button></div></div>}</div>;
   }
   if (view === 'customers') return <div className="grid items-start gap-4"><WorkGroupChart onSelect={onOpenCustomer} rows={report.byCustomer} subtitle="Số hồ sơ theo khách hàng, phân tách theo nghiệp vụ" title="Khách hàng phát sinh nhiều công việc" /><GroupTable onSelect={onOpenCustomer} rows={report.byCustomer} title="Chi tiết hoạt động khách hàng" /></div>;
   return <DetailTable rows={report.rows} />;
@@ -587,7 +593,7 @@ function GroupTable({ linkRow, onSelect, rows, title }: { linkRow?: (row: Techni
     <section className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
       <TableTitle count={rows.length} title={title} />
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[900px] text-left text-sm">
+        <DataTable className="w-full min-w-[900px] text-left text-sm">
           <thead className="text-xs uppercase text-[#667085]">
             <tr>
               <th className="border-b border-[#eef0f3] px-4 py-3">Tên</th>
@@ -632,7 +638,7 @@ function GroupTable({ linkRow, onSelect, rows, title }: { linkRow?: (row: Techni
             ))}
             <EmptyRow colSpan={10} show={!rows.length} />
           </tbody>
-        </table>
+        </DataTable>
       </div>
       <ReportTablePager {...pagination} label="kết quả" />
     </section>
@@ -646,7 +652,7 @@ function MachineGroupTable({ rows, title }: { rows: TechnicalMachineGroup[]; tit
     <section className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
       <TableTitle count={rows.length} title={title} />
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[1000px] text-left text-sm">
+        <DataTable className="w-full min-w-[1000px] text-left text-sm">
           <thead className="text-xs uppercase text-[#667085]">
             <tr>
               <th className="border-b border-[#eef0f3] px-4 py-3">Máy</th>
@@ -687,7 +693,7 @@ function MachineGroupTable({ rows, title }: { rows: TechnicalMachineGroup[]; tit
             ))}
             <EmptyRow colSpan={12} show={!rows.length} />
           </tbody>
-        </table>
+        </DataTable>
       </div>
       <ReportTablePager {...pagination} label="máy" />
     </section>
@@ -695,27 +701,50 @@ function MachineGroupTable({ rows, title }: { rows: TechnicalMachineGroup[]; tit
 }
 
 function TrendPanel({ from, rows, to }: { from: string; rows: WorkReportRow[]; to: string }) {
+  const [metric, setMetric] = useState<WorkKind | 'all'>('all');
   const buckets = buildTrendBuckets(rows, from, to);
-  const max = Math.max(1, ...buckets.map((item) => item.total));
+  const metricMeta = metric === 'all' ? null : workKindBreakdown.find((item) => item.key === metric) ?? null;
+  const metricValue = (item: (typeof buckets)[number]) => metric === 'all' ? item.total : item.counts[metric];
+  const total = buckets.reduce((sum, item) => sum + metricValue(item), 0);
+  const max = Math.max(1, ...buckets.map(metricValue));
   return (
-    <section className="min-w-0 rounded-xl border border-[#e8e3df] bg-white p-4">
-      <div className="mb-3 flex items-start justify-between gap-3"><div><h3 className="font-semibold text-[#303438]">Xu hướng công việc</h3><p className="mt-1 text-xs text-[#77716c]">Hồ sơ theo ngày, tuần hoặc tháng; phân tách theo nghiệp vụ</p></div><strong className="text-sm tabular-nums text-[#303438]">{rows.length.toLocaleString('vi-VN')} việc</strong></div>
-      {buckets.length ? <><WorkTypeLegend /><div className="mt-3 overflow-x-auto">
-        <div className="grid min-h-[190px] items-end gap-2 border-b border-[#eee9e5] pb-2" style={{ gridTemplateColumns: `repeat(${buckets.length}, minmax(30px, 1fr))`, minWidth: `${Math.max(0, buckets.length * 42)}px` }}>
-        {buckets.map((item) => <div className="group grid h-full grid-rows-[1fr_auto] items-end gap-2 text-center" key={item.label} title={`${item.label}: ${item.total} việc · ${workKindBreakdown.map(({ key, label }) => `${label} ${item.counts[key]}`).join(' · ')}`}><div className="flex h-[150px] items-end justify-center"><div className="flex h-full w-full max-w-9 flex-col-reverse overflow-hidden rounded-t-md" role="img" aria-label={`${item.label}: ${item.total} hồ sơ`}>
-          {workKindBreakdown.map(({ key, color }) => item.counts[key] ? <span key={key} style={{ backgroundColor: color, height: `${(item.counts[key] / max) * 100}%`, flexShrink: 0 }} /> : null)}
-        </div></div><span className="text-[10px] font-medium text-[#77716c]">{item.label}</span></div>)}
+    <section className="min-w-0 rounded-xl border border-[#e8e3df] bg-white p-4 sm:p-5">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold text-[#303438]">Xu hướng công việc</h3><p className="mt-1 text-xs text-[#77716c]">Chọn nghiệp vụ để xem nhịp phát sinh theo kỳ</p></div><div className="text-right"><strong className="block text-lg tabular-nums text-[#303438]">{total.toLocaleString('vi-VN')}</strong><span className="text-[11px] text-[#77716c]">{metricMeta?.label ?? 'Tất cả hồ sơ'}</span></div></div>
+      <div aria-label="Chọn chỉ số biểu đồ" className="mb-4 flex flex-wrap gap-1 rounded-lg bg-[#f7f5f3] p-1" role="group">
+        <button aria-pressed={metric === 'all'} className={`min-h-9 rounded-md px-2.5 text-xs font-semibold transition-colors ${metric === 'all' ? 'bg-white text-[#8f1d2c] shadow-sm' : 'text-[#68615e] hover:bg-white/70'}`} onClick={() => setMetric('all')} type="button">Tất cả</button>
+        {workKindBreakdown.map((item) => <button aria-pressed={metric === item.key} className={`min-h-9 rounded-md px-2.5 text-xs font-semibold transition-colors ${metric === item.key ? 'bg-white text-[#8f1d2c] shadow-sm' : 'text-[#68615e] hover:bg-white/70'}`} key={item.key} onClick={() => setMetric(item.key)} type="button">{item.shortLabel}</button>)}
+      </div>
+      {buckets.length ? <div className="overflow-x-auto rounded-lg bg-[#fbfaf9] px-2 pt-3">
+        <div className="grid min-h-[196px] items-end gap-2 border-b border-[#e8e3df] pb-2" style={{ gridTemplateColumns: `repeat(${buckets.length}, minmax(30px, 1fr))`, minWidth: `${Math.max(0, buckets.length * 42)}px`, backgroundImage: 'linear-gradient(to top, transparent 24%, #ece8e4 25%, transparent 25.5%, transparent 49%, #ece8e4 50%, transparent 50.5%, transparent 74%, #ece8e4 75%, transparent 75.5%)' }}>
+        {buckets.map((item) => {
+          const value = metricValue(item);
+          const barColor = metricMeta?.color;
+          return <div className="group grid h-full grid-rows-[1fr_auto] items-end gap-2 text-center" key={item.label} title={`${item.label}: ${value} ${metricMeta?.label.toLocaleLowerCase('vi') ?? 'hồ sơ'}`}><div className="flex h-[150px] items-end justify-center"><div className="flex h-full w-full max-w-9 flex-col-reverse overflow-hidden rounded-t-md" role="img" aria-label={`${item.label}: ${value} hồ sơ`}>
+            {metric === 'all'
+              ? workKindBreakdown.map(({ key, color }) => item.counts[key] ? <span key={key} style={{ backgroundColor: color, height: `${(item.counts[key] / max) * 100}%`, flexShrink: 0 }} /> : null)
+              : value ? <span style={{ backgroundColor: barColor, height: `${(value / max) * 100}%`, flexShrink: 0 }} /> : null}
+          </div></div><span className="text-[10px] font-medium text-[#77716c]">{item.label}</span></div>;
+        })}
         </div>
-      </div></> : <ChartEmpty message="Chưa có công việc trong khoảng thời gian này." />}
+      </div> : <ChartEmpty message="Chưa có công việc trong khoảng thời gian này." />}
+      {metric === 'all' ? <div className="mt-3"><WorkTypeLegend /></div> : null}
     </section>
   );
 }
 
-function EngineerWorkChart({ rows }: { rows: TechnicalReportGroup[] }) {
+function EngineerWorkChart({ rows, engineers }: { rows: TechnicalReportGroup[]; engineers: EngineerFilterOption[] }) {
   const ranked = [...rows].filter((row) => row.total > 0).sort((a, b) => b.total - a.total);
   const visible = ranked.slice(0, 8);
   const max = Math.max(1, ...visible.map((row) => row.total));
-  return <section className="min-w-0 rounded-xl border border-[#e8e3df] bg-white p-4"><div className="mb-3 flex items-start justify-between gap-3"><div><h3 className="font-semibold text-[#303438]">Khối lượng theo kỹ sư</h3><p className="mt-1 text-xs text-[#77716c]">Tổng hồ sơ, phân tách theo loại công việc</p></div><span className="text-xs text-[#77716c]">{ranked.length ? `Top ${visible.length} / ${ranked.length}` : '0 kỹ sư'}</span></div>{visible.length ? <><WorkTypeLegend /><div className="mt-4 grid gap-3">{visible.map((row) => <div className="grid grid-cols-[minmax(90px,0.8fr)_minmax(80px,2fr)_30px] items-center gap-x-3 gap-y-1" key={row.id}><span className="truncate text-xs font-medium text-[#4e4945]" title={row.label}>{row.label}</span><WorkBreakdownBar max={max} row={row} /><strong className="text-right text-xs tabular-nums text-[#303438]">{row.total}</strong><span className="col-start-2 truncate text-[10px] text-[#817a75]">{formatGroupBreakdown(row)}</span></div>)}</div></> : <ChartEmpty message="Chưa có dữ liệu phân công trong kỳ này." />}</section>;
+  return <section className="min-w-0 rounded-xl border border-[#e8e3df] bg-white p-4"><div className="mb-3 flex items-start justify-between gap-3"><div><h3 className="font-semibold text-[#303438]">Khối lượng theo kỹ sư</h3><p className="mt-1 text-xs text-[#77716c]">Tổng hồ sơ, phân tách theo loại công việc</p></div><span className="text-xs text-[#77716c]">{ranked.length ? `Top ${visible.length} / ${ranked.length}` : '0 kỹ sư'}</span></div>{visible.length ? <><WorkTypeLegend /><div className="mt-4 grid gap-3">{visible.map((row) => {
+    const engineer = engineers.find((item) => item.id === row.id);
+    return <div className="grid grid-cols-[minmax(0,1fr)_34px] items-center gap-x-2 gap-y-1.5 sm:grid-cols-[minmax(120px,0.9fr)_minmax(80px,2fr)_30px] sm:gap-x-3" key={row.id}>
+      <span className="flex min-w-0 items-center gap-2 sm:row-span-2"><EngineerAvatar className="size-7 text-[9px]" name={row.label} photoUrl={engineer?.engineerProfile?.photoUrl} /><span className="truncate text-xs font-medium text-[#4e4945]" title={row.label}>{row.label}</span></span>
+      <WorkBreakdownBar max={max} row={row} />
+      <strong className="text-right text-xs tabular-nums text-[#303438]">{row.total}</strong>
+      <span className="col-start-1 row-start-2 pl-9 text-[10px] text-[#817a75] sm:col-start-2 sm:row-start-auto sm:pl-0">{formatGroupBreakdown(row)}</span>
+    </div>;
+  })}</div></> : <ChartEmpty message="Chưa có dữ liệu phân công trong kỳ này." />}</section>;
 }
 
 function ChartEmpty({ message }: { message: string }) {
@@ -729,7 +758,7 @@ function DetailTable({ rows }: { rows: WorkReportRow[] }) {
     <section className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
       <TableTitle count={rows.length} title="Chi tiết tất cả phiếu trong kỳ" />
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[1100px] text-left text-sm">
+        <DataTable className="w-full min-w-[1100px] text-left text-sm">
           <thead className="text-xs uppercase text-[#667085]">
             <tr>
               <th className="border-b border-[#eef0f3] px-4 py-3">Phiếu</th>
@@ -762,7 +791,7 @@ function DetailTable({ rows }: { rows: WorkReportRow[] }) {
             ))}
             <EmptyRow colSpan={8} show={!rows.length} />
           </tbody>
-        </table>
+        </DataTable>
       </div>
       <ReportTablePager {...pagination} label="phiếu" />
     </section>
@@ -845,7 +874,7 @@ function CustomerDetailView({ customerId, onBack, report }: { customerId: string
         <TableTitle count={machineRows.length} title={`Máy của ${group.label}`} />
         {machineRows.length ? (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[860px] text-left text-sm">
+            <DataTable className="w-full min-w-[860px] text-left text-sm">
               <thead className="text-xs uppercase text-[#667085]">
                 <tr>
                   {['Máy', 'Model', 'Khách hàng', 'Tỉnh', 'Tổng', 'Lắp', 'Sửa', 'Bảo trì', 'Demo', 'App', 'Gần nhất'].map((header) => (
@@ -876,7 +905,7 @@ function CustomerDetailView({ customerId, onBack, report }: { customerId: string
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         ) : (
           <div className="px-4 py-8 text-center text-sm text-[#667085]">Chưa có máy phát sinh trong kỳ.</div>
@@ -904,7 +933,7 @@ function CustomerDetailView({ customerId, onBack, report }: { customerId: string
         </div>
         {visibleWorks.length ? (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[980px] text-left text-sm">
+            <DataTable className="w-full min-w-[980px] text-left text-sm">
               <thead className="text-xs uppercase text-[#667085]">
                 <tr>
                   {['Phiếu', 'Loại', 'Ngày', 'Kỹ sư', 'Máy/model', 'Nội dung', 'Trạng thái'].map((header) => (
@@ -930,7 +959,7 @@ function CustomerDetailView({ customerId, onBack, report }: { customerId: string
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         ) : (
           <div className="px-4 py-8 text-center text-sm text-[#667085]">Chưa có phiếu nào cho loại này trong kỳ.</div>
@@ -1001,23 +1030,7 @@ function ReportTablePager({
   totalPages: number;
   onPageChange: (page: number) => void;
 }) {
-  const first = total ? (page - 1) * pageSize + 1 : 0;
-  const last = Math.min(total, page * pageSize);
-
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#eef0f3] bg-[#fafafa] px-4 py-3 text-sm font-medium text-[#667085]">
-      <span>{total ? `${first}-${last}/${total} ${label}` : `0 ${label}`}</span>
-      <div className="flex items-center gap-2">
-        <Button size="sm" variant="outline" disabled={disabled || page <= 1} onClick={() => onPageChange(Math.max(1, page - 1))} type="button">
-          Trước
-        </Button>
-        <span>Trang {page}/{totalPages}</span>
-        <Button size="sm" variant="outline" disabled={disabled || page >= totalPages} onClick={() => onPageChange(Math.min(totalPages, page + 1))} type="button">
-          Sau
-        </Button>
-      </div>
-    </div>
-  );
+  return <PaginationBar count={total} itemLabel={label} loading={disabled} onPageChange={onPageChange} page={page} pageSize={pageSize} totalPages={totalPages} />;
 }
 
 function EmptyRow({ colSpan, show }: { colSpan: number; show: boolean }) {

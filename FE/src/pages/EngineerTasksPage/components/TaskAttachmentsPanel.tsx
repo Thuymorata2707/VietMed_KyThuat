@@ -1,3 +1,6 @@
+import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
 import { Download, Eye, FileUp, Loader2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { AttachmentType, EngineerTask, TaskAttachment } from '../types';
@@ -74,7 +77,7 @@ export function TaskAttachmentsPanel({
   }
 
   return (
-    <section className="mt-[22px] grid gap-3.5 rounded-[18px] border border-[#e4e4e7] bg-white p-4">
+    <section className="mt-[22px] grid gap-3.5 rounded-xl border border-[#e4e4e7] bg-white p-4">
       <div className="flex items-center justify-between">
         <div>
           <span className="text-[12px] font-bold text-[#18181b]">Tài liệu hiện trường</span>
@@ -115,28 +118,28 @@ export function TaskAttachmentsPanel({
           ))}
       </div>
 
-      <div className="grid grid-cols-2 gap-3 rounded-[14px] border border-[#e4e4e7] bg-[#f8fafc] p-3.5 max-[760px]:grid-cols-1">
+      <div className="grid grid-cols-2 gap-3 rounded-lg border border-[#e4e4e7] bg-[#f8fafc] p-3.5 max-[760px]:grid-cols-1">
         <label className={drawerFieldClass}>
           Loại tài liệu
-          <select className={drawerInputClass} onChange={(event) => onTypeChange(event.target.value as AttachmentType)} value={attachmentType}>
+          <NativeSelect className={drawerInputClass} onChange={(event) => onTypeChange(event.target.value as AttachmentType)} value={attachmentType}>
             {attachmentOptionsByKind[task.kind].map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <label className={drawerFieldClass}>
           Tên hiển thị
-          <input className={drawerInputClass} onChange={(event) => onTitleChange(event.target.value)} value={attachmentTitle} />
+          <Input className={drawerInputClass} onChange={(event) => onTitleChange(event.target.value)} value={attachmentTitle} />
         </label>
         <label className={`col-span-full ${drawerFieldClass}`}>
           Ghi chú
-          <textarea className={drawerTextareaClass} onChange={(event) => onDescriptionChange(event.target.value)} value={attachmentDescription} />
+          <Textarea className={drawerTextareaClass} onChange={(event) => onDescriptionChange(event.target.value)} value={attachmentDescription} />
         </label>
         <label className={`col-span-full ${drawerFieldClass}`}>
           File ảnh/PDF
-          <input
+          <Input
             accept="image/jpeg,image/png,image/webp,application/pdf"
             className={`${drawerInputClass} flex items-center px-2.5 py-2`}
             key={fileInputKey}

@@ -1,9 +1,10 @@
 import { CalendarDays, Clock3, FileText, Loader2 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiUser, Paginated, apiFetch, apiFetchAllPages, getApiBaseUrl, getToken } from '../../api';
 import { Notice } from '../../components/Notice';
 import { PageFrame } from '../../components/PageFrame';
+import { EngineerAvatar } from '../../components/EngineerAvatar';
 import { EngineerTaskDrawer } from './components/EngineerTaskDrawer';
 import { EngineerWorkspacePanel } from './components/EngineerWorkspacePanel';
 import { attachmentOptionsByKind } from './constants';
@@ -46,6 +47,7 @@ import {
   sameMachineHistory,
   startOfDay,
   startOfWeek,
+  taskPriorityScore,
   taskCustomer,
   taskDescription,
   taskKindLabel,
@@ -71,6 +73,7 @@ type EngineerDemoLoan = {
 };
 
 export function EngineerTasksPage({ user }: { user: ApiUser }) {
+  const pageSize = 10;
   const [tasks, setTasks] = useState<EngineerTask[]>([]);
   const [demoLoans, setDemoLoans] = useState<EngineerDemoLoan[]>([]);
   const [loadingDemos, setLoadingDemos] = useState(true);
@@ -84,6 +87,7 @@ export function EngineerTasksPage({ user }: { user: ApiUser }) {
   const [success, setSuccess] = useState('');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<TaskFilter>('all');
+  const [currentPage, setCurrentPage] = useState(1);
   const [kindFilter, setKindFilter] = useState<KindFilter>('all');
   const [businessTab, setBusinessTab] = useState<BusinessTab>('all');
   const [selectedTask, setSelectedTask] = useState<EngineerTask | null>(null);
@@ -104,6 +108,9 @@ export function EngineerTasksPage({ user }: { user: ApiUser }) {
   const [savingWorkspace, setSavingWorkspace] = useState(false);
   const [savingKnowledge, setSavingKnowledge] = useState(false);
   const [installationEditForm, setInstallationEditForm] = useState<CreateTicketForm>(() => emptyCreateTicketForm('installation'));
+  const selectedTaskRequestKey = useRef('');
+  const [loadingTaskDetail, setLoadingTaskDetail] = useState(false);
+  const [taskDetailError, setTaskDetailError] = useState('');
 
   useEffect(() => {
     loadTasks();
@@ -155,10 +162,8 @@ export function EngineerTasksPage({ user }: { user: ApiUser }) {
         .join(' ')
         .toLowerCase()
         .includes(normalizedQuery);
-    }).sort(compareTasks);
+    }).sort((a, b) => taskPriorityScore(b) - taskPriorityScore(a) || compareTasks(a, b));
   }, [businessTab, filter, kindFilter, query, tasks]);
-
-  const groupedFilteredTasks = useMemo(() => groupTasksByDate(filteredTasks), [filteredTasks]);
 
   const businessTabCounts = useMemo(
     () => ({
@@ -184,6 +189,19 @@ export function EngineerTasksPage({ user }: { user: ApiUser }) {
         .includes(normalizedQuery);
     });
   }, [dailyWorkNotes, query]);
+
+  const pageCount = Math.max(1, Math.ceil((businessTab === 'calendar' ? filteredDailyWorkNotes.length : filteredTasks.length) / pageSize));
+  const pagedTasks = useMemo(() => filteredTasks.slice((currentPage - 1) * pageSize, currentPage * pageSize), [currentPage, filteredTasks]);
+  const groupedFilteredTasks = useMemo(() => groupTasksByDate(pagedTasks), [pagedTasks]);
+  const pagedDailyWorkNotes = useMemo(() => filteredDailyWorkNotes.slice((currentPage - 1) * pageSize, currentPage * pageSize), [currentPage, filteredDailyWorkNotes]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [businessTab, filter, kindFilter, query]);
+
+  useEffect(() => {
+    setCurrentPage((page) => Math.min(page, pageCount));
+  }, [pageCount]);
 
   const taskStats = useMemo(
     () => ({
@@ -307,7 +325,11 @@ export function EngineerTasksPage({ user }: { user: ApiUser }) {
   }
 
   function openTask(task: EngineerTask) {
+    const requestKey = `${task.kind}:${task.id}`;
+    selectedTaskRequestKey.current = requestKey;
     setSelectedTask(task);
+    setLoadingTaskDetail(true);
+    setTaskDetailError('');
     setAttachments([]);
     setAttachmentType(attachmentOptionsByKind[task.kind][0].value);
     setAttachmentTitle('');
@@ -321,6 +343,7 @@ export function EngineerTasksPage({ user }: { user: ApiUser }) {
     loadAttachments(task);
     loadWorkOperations(task);
     loadAccessoryOptions(task);
+    void loadFullTaskDetail(task, requestKey);
 
     if (task.kind === 'installation') {
       setResultNote(task.note || '');
@@ -336,6 +359,26 @@ export function EngineerTasksPage({ user }: { user: ApiUser }) {
     setNextDueDate(task.kind === 'maintenance' && task.nextDueDate ? task.nextDueDate.slice(0, 10) : '');
     setError('');
     setSuccess('');
+  }
+
+  async function loadFullTaskDetail(task: EngineerTask, requestKey: string) {
+    const endpoint = task.kind === 'repair'
+      ? `/repairs/${task.id}`
+      : task.kind === 'maintenance'
+        ? `/maintenance/${task.id}`
+        : `/installations/${task.id}`;
+
+    try {
+      const detail = await apiFetch<RepairTask | MaintenanceTask | InstallationTask>(endpoint);
+      if (selectedTaskRequestKey.current !== requestKey) return;
+      setSelectedTask({ ...detail, kind: task.kind } as EngineerTask);
+    } catch (err) {
+      if (selectedTaskRequestKey.current === requestKey) {
+        setTaskDetailError(err instanceof Error ? err.message : 'Không tải được đầy đủ thông tin phiếu.');
+      }
+    } finally {
+      if (selectedTaskRequestKey.current === requestKey) setLoadingTaskDetail(false);
+    }
   }
 
   async function loadAttachments(task: EngineerTask) {
@@ -589,7 +632,7 @@ export function EngineerTasksPage({ user }: { user: ApiUser }) {
   }
 
   return (
-    <PageFrame>
+    <PageFrame className="engineer-tasks-page">
       <section className="engineer-task-hero">
         <div className="engineer-task-hero__copy">
           <span>Kỹ sư hiện trường</span>
@@ -623,6 +666,10 @@ export function EngineerTasksPage({ user }: { user: ApiUser }) {
           <CalendarDays size={16} />
           Lịch công tác
         </Link>
+        <button onClick={() => focusTaskList('review')} type="button">
+          <strong>{taskStats.review}</strong>
+          <span>Chờ duyệt</span>
+        </button>
         <Link to={`/weekly-reports?weekStart=${toDateInput(startOfWeek(new Date()))}`}>
           <FileText size={16} />
           Báo cáo tuần
@@ -667,7 +714,9 @@ export function EngineerTasksPage({ user }: { user: ApiUser }) {
         kindFilter={kindFilter}
         loading={loading}
         loadingDailyWork={loadingDailyWork}
-        notes={filteredDailyWorkNotes}
+        notes={pagedDailyWorkNotes}
+        engineerName={user.fullName || user.email || 'Tôi'}
+        engineerPhotoUrl={user.engineerProfile?.photoUrl}
         onBusinessTabChange={(tab) => {
           setBusinessTab(tab);
           setKindFilter('all');
@@ -677,6 +726,11 @@ export function EngineerTasksPage({ user }: { user: ApiUser }) {
         onOpenTask={openTask}
         onQueryChange={setQuery}
         query={query}
+        currentPage={currentPage}
+        onPageChange={setCurrentPage}
+        pageCount={pageCount}
+        pageSize={pageSize}
+        totalCount={businessTab === 'calendar' ? filteredDailyWorkNotes.length : filteredTasks.length}
       />
 
       {selectedTask ? (
@@ -694,12 +748,14 @@ export function EngineerTasksPage({ user }: { user: ApiUser }) {
           fileInputKey={fileInputKey}
           loadingAccessoryOptions={loadingAccessoryOptions}
           loadingAttachments={loadingAttachments}
+          loadingTaskDetail={loadingTaskDetail}
           mapAddress={selectedMapAddress}
           materialsText={materialsText}
           machineHistory={selectedMachineHistory}
           savingKnowledge={savingKnowledge}
           savingWorkspace={savingWorkspace}
           task={selectedTask}
+          taskDetailError={taskDetailError}
           todaySummary={todayTaskSummary}
           uploadingAttachment={uploadingAttachment}
           workLogText={workLogText}
@@ -713,7 +769,11 @@ export function EngineerTasksPage({ user }: { user: ApiUser }) {
           onAttachmentUpload={() => void handleAttachmentUpload()}
           onAttachmentView={viewAttachment}
           onChecklistLineChange={toggleChecklistLine}
-          onClose={() => setSelectedTask(null)}
+          onClose={() => {
+            selectedTaskRequestKey.current = '';
+            setLoadingTaskDetail(false);
+            setSelectedTask(null);
+          }}
           onCreateKnowledge={() => void createKnowledgeFromTask()}
           onMaterialsTextChange={setMaterialsText}
           onSaveWorkspace={() => void saveSelectedWorkOperations()}

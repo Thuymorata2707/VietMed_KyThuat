@@ -1,3 +1,7 @@
+import { DataTable } from '@/components/DataTable';
+import { PaginationBar } from '@/components/DataListControls';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
 import { Boxes, ClipboardCheck, History, Loader2, PackageCheck, RotateCcw, Search, ShoppingCart, Split, Wrench, X } from 'lucide-react';
 import { FormEvent, ReactNode, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -348,21 +352,21 @@ export function InventoryMovementsPage({ currentRole }: { currentRole: RoleName 
             {activeMove.action.requiresCustomer ? (
               <label className="grid gap-2 text-sm font-semibold text-[#333333]">
                 Khách hàng
-                <select className={fieldClass} disabled={!customersLoaded} onChange={(event) => setMovementCustomerId(event.target.value)} required value={movementCustomerId}>
+                <NativeSelect className={fieldClass} disabled={!customersLoaded} onChange={(event) => setMovementCustomerId(event.target.value)} required value={movementCustomerId}>
                   <option value="">Chọn khách hàng</option>
                   {customers.map((customer) => (
                     <option key={customer.id} value={customer.id}>
                       {customerLabel(customer)}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
                 {!customersLoaded ? <span className="text-xs font-medium text-[#667085]">Đang tải danh sách khách hàng…</span> : null}
               </label>
             ) : null}
 
             <label className="grid gap-2 text-sm font-semibold text-[#333333]">
               Ghi chú
-              <textarea className={`${fieldClass} min-h-24 py-2.5`} onChange={(event) => setMovementNote(event.target.value)} value={movementNote} />
+              <Textarea className={`${fieldClass} min-h-24 py-2.5`} onChange={(event) => setMovementNote(event.target.value)} value={movementNote} />
             </label>
 
             <div className="flex justify-end gap-2 border-t border-[#eeeeee] pt-4">
@@ -395,10 +399,10 @@ function SummaryCard({
   value: number;
 }) {
   return (
-    <div className="grid gap-2 rounded-[18px] border border-[#e4e4e7] bg-white p-4 font-sans shadow-[0_10px_26px_rgba(24,24,27,0.05)]">
+    <div className="grid gap-2 rounded-xl border border-[#e4e4e7] bg-white p-4 font-sans shadow-[0_10px_26px_rgba(24,24,27,0.05)]">
       <div className="flex items-center justify-between gap-3">
         <span className="text-sm text-[#666666]">{label}</span>
-        <span className={`inline-flex h-9 w-9 items-center justify-center rounded-[14px] ${summaryIconTone[tone]}`}>{icon}</span>
+        <span className={`inline-flex h-9 w-9 items-center justify-center rounded-lg ${summaryIconTone[tone]}`}>{icon}</span>
       </div>
       <strong className="text-3xl leading-none text-[#1f1f1f]">{value}</strong>
       {detail ? <span className="text-xs text-[#666666]">{detail}</span> : null}
@@ -423,7 +427,7 @@ function InventoryMetric({
         <span className="block truncate text-xs font-bold text-[#667085]">{label}</span>
         <strong className="mt-1 block text-2xl leading-none tracking-[-0.04em] text-[#18181b]">{value}</strong>
       </span>
-      <span className={`inline-flex h-9 w-9 items-center justify-center rounded-[13px] ${summaryIconTone[tone]}`}>{icon}</span>
+      <span className={`inline-flex h-9 w-9 items-center justify-center rounded-lg ${summaryIconTone[tone]}`}>{icon}</span>
     </Card>
   );
 }
@@ -571,7 +575,7 @@ function MachineTable({
   return (
     <>
       <div className="responsive-table-wrap overflow-x-auto font-sans">
-        <table className="inventory-table-heading responsive-data-table w-full min-w-[1120px] !table-fixed border-collapse">
+        <DataTable className="inventory-table-heading responsive-data-table w-full min-w-[1120px] !table-fixed border-collapse">
           <colgroup>
             <col className="w-[18%]" />
             <col className="w-[18%]" />
@@ -708,7 +712,7 @@ function MachineTable({
             ))}
             {!loading && machines.length === 0 ? <EmptyRow columns={6} /> : null}
           </tbody>
-        </table>
+        </DataTable>
       </div>
       <InventoryTablePager {...pagination} disabled={loading} label="máy" />
     </>
@@ -728,7 +732,7 @@ function MachinePreviewModal({ machine, onClose, returnTo }: { machine: Machine;
     >
       <section
         aria-modal="true"
-        className="grid max-h-[92vh] w-full max-w-[880px] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden rounded-[24px] border border-[#e4e4e7] bg-white font-sans shadow-[0_34px_90px_rgba(24,24,27,0.24)]"
+        className="grid max-h-[92vh] w-full max-w-[880px] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden rounded-xl border border-[#e4e4e7] bg-white font-sans shadow-[0_34px_90px_rgba(24,24,27,0.24)]"
         onClick={(event) => event.stopPropagation()}
         role="dialog"
       >
@@ -754,7 +758,7 @@ function MachinePreviewModal({ machine, onClose, returnTo }: { machine: Machine;
         <div className="overflow-y-auto px-5 py-5">
           <div className="grid gap-4 lg:grid-cols-[1.25fr_0.75fr]">
             <div className="grid gap-4">
-              <section className="rounded-[18px] border border-[#e4e4e7] bg-[#ffffff] p-4">
+              <section className="rounded-xl border border-[#e4e4e7] bg-[#ffffff] p-4">
                 <div className="mb-3 flex items-center justify-between gap-3">
                   <h3 className="font-semibold text-[#182033]">Thông tin máy</h3>
                   {machine.status && machine.status !== 'ACTIVE' ? (
@@ -769,7 +773,7 @@ function MachinePreviewModal({ machine, onClose, returnTo }: { machine: Machine;
                 </div>
               </section>
 
-              <section className="rounded-[18px] border border-[#e6edf5] bg-[#fafafa] p-4">
+              <section className="rounded-xl border border-[#e6edf5] bg-[#fafafa] p-4">
                 <h3 className="mb-3 font-semibold text-[#182033]">Khách hàng & bảo hành</h3>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <PreviewField label="Khách hàng" value={machine.customer?.name || 'Chưa gắn khách hàng'} />
@@ -781,7 +785,7 @@ function MachinePreviewModal({ machine, onClose, returnTo }: { machine: Machine;
             </div>
 
             <aside className="grid content-start gap-4">
-              <section className="rounded-[18px] border border-[#e4e4e7] bg-white p-4 shadow-[0_12px_30px_rgba(24,24,27,0.05)]">
+              <section className="rounded-xl border border-[#e4e4e7] bg-white p-4 shadow-[0_12px_30px_rgba(24,24,27,0.05)]">
                 <h3 className="font-semibold text-[#182033]">Phụ trách</h3>
                 <div className="mt-3 grid gap-3">
                   <PreviewField label="Kỹ sư chính" value={machine.primaryEngineer?.fullName || machine.primaryEngineer?.email || 'Chưa phân kỹ sư'} />
@@ -840,7 +844,7 @@ function MachineSerialLink({ machine }: { machine: Machine }) {
 
 function PreviewField({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <div className="rounded-[14px] border border-white/70 bg-white px-3 py-2.5 shadow-[0_8px_20px_rgba(24,24,27,0.04)]">
+    <div className="rounded-lg border border-white/70 bg-white px-3 py-2.5 shadow-[0_8px_20px_rgba(24,24,27,0.04)]">
       <span className="block text-[11px] font-semibold uppercase tracking-[0.12em] text-[#98a2b3]">{label}</span>
       <strong className="mt-1 block break-words text-sm font-semibold text-[#202939]">{value}</strong>
     </div>
@@ -869,7 +873,7 @@ function HistoryTable({
   return (
     <>
       <div className="responsive-table-wrap overflow-x-auto font-sans">
-        <table className="inventory-table-heading responsive-data-table w-full min-w-[980px] border-collapse">
+        <DataTable className="inventory-table-heading responsive-data-table w-full min-w-[980px] border-collapse">
           <thead>
             <tr>
               {['Mã phiếu', 'Loại', 'Máy', 'Chuyển trạng thái', 'Khách hàng', 'Người tạo', 'Ngày'].map((header) => (
@@ -898,7 +902,7 @@ function HistoryTable({
             ))}
             {!loading && movements.length === 0 ? <EmptyRow columns={7} /> : null}
           </tbody>
-        </table>
+        </DataTable>
       </div>
       <InventoryTablePager {...pagination} disabled={loading} label="phiếu" />
     </>
@@ -922,23 +926,7 @@ function InventoryTablePager({
   totalPages: number;
   onPageChange: (page: number) => void;
 }) {
-  const first = total ? (page - 1) * pageSize + 1 : 0;
-  const last = Math.min(total, page * pageSize);
-
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#ece9e4] bg-[#fcfbf9] px-4 py-3 text-sm font-medium text-[#666666]">
-      <span>{disabled ? 'Đang tải…' : total ? `${first}-${last}/${total} ${label}` : `0 ${label}`}</span>
-      <div className="flex items-center gap-2">
-        <Button size="sm" variant="outline" disabled={disabled || page <= 1} onClick={() => onPageChange(Math.max(1, page - 1))} type="button">
-          Trước
-        </Button>
-        <span>Trang {page}/{totalPages}</span>
-        <Button size="sm" variant="outline" disabled={disabled || page >= totalPages} onClick={() => onPageChange(Math.min(totalPages, page + 1))} type="button">
-          Sau
-        </Button>
-      </div>
-    </div>
-  );
+  return <PaginationBar count={total} itemLabel={label} loading={disabled} onPageChange={onPageChange} page={page} pageSize={pageSize} totalPages={totalPages} />;
 }
 
 function StatusBadge({ value }: { value: InventoryStatus }) {

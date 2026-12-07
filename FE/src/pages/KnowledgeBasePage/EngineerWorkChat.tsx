@@ -1,3 +1,4 @@
+import { Textarea } from '@/components/ui/textarea';
 import { Loader2, MessageCircle, Send, Users } from 'lucide-react';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -115,7 +116,7 @@ export function EngineerWorkChat({ user }: { user: ApiUser }) {
       {error ? <div className="border-t border-[#fecdd3] bg-[#fff1f3] px-4 py-3 text-sm text-[#b5121b]">Không tải/gửi được tin nhắn: {error}</div> : null}
       <form className="flex items-end gap-2 border-t border-border bg-card p-3 sm:p-4" onSubmit={handleSubmit}>
         <label className="sr-only" htmlFor="engineer-chat-message">Tin nhắn</label>
-        <textarea
+        <Textarea
           className="form-input min-h-11 max-h-32 flex-1 resize-y py-2.5"
           id="engineer-chat-message"
           maxLength={2000}

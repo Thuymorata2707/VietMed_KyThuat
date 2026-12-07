@@ -1,3 +1,6 @@
+import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
 import { ArrowLeft, Loader2, Plus } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
@@ -132,7 +135,7 @@ type DemoLoanOptions = {
 };
 type SelectedDemoMachine = { machineId: string; machineUse: DemoLoanForm['machineUse'] };
 
-const panelClass = 'grid min-w-0 gap-5 rounded-[24px] bg-white p-5 shadow-[inset_0_0_0_1px_rgba(24,24,27,0.07),0_12px_30px_rgba(24,24,27,0.05)]';
+const panelClass = 'grid min-w-0 gap-5 rounded-xl bg-white p-5 shadow-[inset_0_0_0_1px_rgba(24,24,27,0.07),0_12px_30px_rgba(24,24,27,0.05)]';
 const fieldClass = 'h-12 w-full min-w-0 rounded-xl border border-input bg-white px-3 text-sm font-medium text-foreground outline-none transition focus:border-[#8d1825] focus:shadow-[0_0_0_3px_rgba(141,24,37,0.12)] disabled:bg-muted disabled:text-muted-foreground';
 const textAreaClass = 'min-h-[104px] w-full min-w-0 rounded-xl border border-input bg-white px-3 py-2.5 text-sm font-medium leading-6 text-foreground outline-none transition focus:border-[#8d1825] focus:shadow-[0_0_0_3px_rgba(141,24,37,0.12)]';
 const labelClass = 'grid min-w-0 gap-2 text-sm font-semibold text-[#334155]';
@@ -468,7 +471,7 @@ export function DemoLoanCreatePage({ user }: { user: ApiUser }) {
                   <div aria-label="Kỹ sư thực hiện" className="grid max-h-36 gap-1 overflow-y-auto rounded-2xl border border-[#cbd5e1] bg-white p-2 sm:grid-cols-2 lg:grid-cols-4">
                     {engineers.map((engineer) => (
                       <label className="flex min-w-0 cursor-pointer items-center gap-2 rounded-xl px-2 py-1.5 text-sm font-medium text-[#334155] hover:bg-[#f8fafc]" key={engineer.id}>
-                        <input checked={form.engineerIds.includes(engineer.id)} disabled={loading} onChange={(event) => updateForm({ engineerIds: event.target.checked ? [...form.engineerIds, engineer.id] : form.engineerIds.filter((id) => id !== engineer.id) })} type="checkbox" />
+                        <Input checked={form.engineerIds.includes(engineer.id)} disabled={loading} onChange={(event) => updateForm({ engineerIds: event.target.checked ? [...form.engineerIds, engineer.id] : form.engineerIds.filter((id) => id !== engineer.id) })} type="checkbox" />
                         <span className="truncate">{technicalUserName(engineer)}</span>
                       </label>
                     ))}
@@ -522,11 +525,11 @@ export function DemoLoanCreatePage({ user }: { user: ApiUser }) {
                         {machine?.demoCategory === 'DEMO_UNIT' || machine?.demoCategory === 'DEMO_USED' ? (
                           <div className={`${fieldClass} flex items-center`}>{machineUseLabel(machineUse)}</div>
                         ) : (
-                          <select aria-label={`Loại máy demo ${index + 1}`} className={fieldClass} onChange={(event) => setSelectedDemoMachines((current) => current.map((item) => item.machineId === machineId ? { ...item, machineUse: event.target.value as DemoLoanForm['machineUse'] } : item))} value={machineUse}>
+                          <NativeSelect aria-label={`Loại máy demo ${index + 1}`} className={fieldClass} onChange={(event) => setSelectedDemoMachines((current) => current.map((item) => item.machineId === machineId ? { ...item, machineUse: event.target.value as DemoLoanForm['machineUse'] } : item))} value={machineUse}>
                             <option value="">Chọn loại máy</option>
                             <option value="DEMO_UNIT">Máy demo chuyên dụng</option>
                             <option value="NEW_STOCK">Máy mới mang đi demo</option>
-                          </select>
+                          </NativeSelect>
                         )}
                         <button aria-label={`Bỏ máy ${index + 1}`} className="secondary-button compact" onClick={() => setSelectedDemoMachines((current) => current.filter((item) => item.machineId !== machineId))} type="button">Bỏ</button>
                       </div>
@@ -584,38 +587,38 @@ export function DemoLoanCreatePage({ user }: { user: ApiUser }) {
 
               <label className={labelClass}>
                 Người nhận
-                <input className={fieldClass} onChange={(event) => updateForm({ receiverName: event.target.value })} value={form.receiverName} />
+                <Input className={fieldClass} onChange={(event) => updateForm({ receiverName: event.target.value })} value={form.receiverName} />
               </label>
 
               <label className={labelClass}>
                 Chức vụ
-                <input className={fieldClass} onChange={(event) => updateForm({ receiverPosition: event.target.value })} value={form.receiverPosition} />
+                <Input className={fieldClass} onChange={(event) => updateForm({ receiverPosition: event.target.value })} value={form.receiverPosition} />
               </label>
 
               <label className={labelClass}>
                 SĐT người nhận
-                <input className={fieldClass} onChange={(event) => updateForm({ receiverPhone: event.target.value })} value={form.receiverPhone} />
+                <Input className={fieldClass} onChange={(event) => updateForm({ receiverPhone: event.target.value })} value={form.receiverPhone} />
               </label>
 
               <label className={labelClass}>
                 Địa điểm bàn giao
-                <input className={fieldClass} onChange={(event) => updateForm({ handoverAddress: event.target.value })} value={form.handoverAddress} />
+                <Input className={fieldClass} onChange={(event) => updateForm({ handoverAddress: event.target.value })} value={form.handoverAddress} />
               </label>
 
               <label className={`${labelClass} md:col-span-2`}>
                 Mục đích demo
-                <textarea className={textAreaClass} onChange={(event) => updateForm({ purpose: event.target.value })} value={form.purpose} />
+                <Textarea className={textAreaClass} onChange={(event) => updateForm({ purpose: event.target.value })} value={form.purpose} />
               </label>
               <label className={labelClass}>
                 Tình trạng khi bàn giao
-                <textarea className={textAreaClass} onChange={(event) => updateForm({ handoverCondition: event.target.value })} value={form.handoverCondition} />
+                <Textarea className={textAreaClass} onChange={(event) => updateForm({ handoverCondition: event.target.value })} value={form.handoverCondition} />
               </label>
               <div className="md:col-span-2">
                 <MachineAccessoryEditor mode="generic" onChange={(handoverAccessoriesText) => updateForm({ handoverAccessoriesText })} value={form.handoverAccessoriesText} />
               </div>
               <label className={labelClass}>
                 Ghi chú bàn giao
-                <textarea className={textAreaClass} onChange={(event) => updateForm({ handoverNote: event.target.value })} value={form.handoverNote} />
+                <Textarea className={textAreaClass} onChange={(event) => updateForm({ handoverNote: event.target.value })} value={form.handoverNote} />
               </label>
             </div>
             <div className="flex flex-wrap justify-end gap-2">
@@ -656,12 +659,12 @@ function DemoCreateStepper({ currentStep }: { currentStep: DemoCreateStep }) {
   const currentIndex = steps.findIndex((step) => step.key === currentStep);
 
   return (
-    <section className="grid gap-2 rounded-[24px] bg-[#f6f8f7] p-3 shadow-[inset_0_0_0_1px_rgba(24,24,27,0.06)] md:grid-cols-2">
+    <section className="grid gap-2 rounded-xl bg-[#f6f8f7] p-3 shadow-[inset_0_0_0_1px_rgba(24,24,27,0.06)] md:grid-cols-2">
       {steps.map((step, index) => {
         const active = step.key === currentStep;
         const done = index < currentIndex;
         return (
-          <div className={`grid gap-1 rounded-[18px] px-4 py-3 ${active ? 'bg-white shadow-[0_10px_24px_rgba(24,24,27,0.08)]' : done ? 'bg-[#eefaf3]' : 'bg-transparent'}`} key={step.key}>
+          <div className={`grid gap-1 rounded-xl px-4 py-3 ${active ? 'bg-white shadow-[0_10px_24px_rgba(24,24,27,0.08)]' : done ? 'bg-[#eefaf3]' : 'bg-transparent'}`} key={step.key}>
             <span className={`text-xs font-bold uppercase ${active || done ? 'text-[#2f6f63]' : 'text-[#8a94a6]'}`}>Bước {index + 1}</span>
             <strong className="text-sm text-[#202124]">{step.label}</strong>
           </div>
@@ -704,11 +707,11 @@ function QuickCustomerPanel({
       <div className="grid gap-3 md:grid-cols-2">
         <label className={labelClass}>
           Tên khách hàng
-          <input className={fieldClass} onChange={(event) => onChange({ name: event.target.value })} value={form.name} />
+          <Input className={fieldClass} onChange={(event) => onChange({ name: event.target.value })} value={form.name} />
         </label>
         <label className={labelClass}>
           Loại khách hàng
-          <select className={fieldClass} onChange={(event) => onChange({ customerType: event.target.value })} value={form.customerType}>
+          <NativeSelect className={fieldClass} onChange={(event) => onChange({ customerType: event.target.value })} value={form.customerType}>
             <option value="HOSPITAL">Bệnh viện</option>
             <option value="CLINIC">Phòng khám</option>
             <option value="HEALTH_CENTER">Trung tâm y tế</option>
@@ -716,19 +719,19 @@ function QuickCustomerPanel({
             <option value="DISTRIBUTOR">Nhà phân phối</option>
             <option value="COMPANY">Công ty</option>
             <option value="OTHER">Khác</option>
-          </select>
+          </NativeSelect>
         </label>
         <label className={labelClass}>
           Số điện thoại
-          <input className={fieldClass} onChange={(event) => onChange({ phone: event.target.value })} value={form.phone} />
+          <Input className={fieldClass} onChange={(event) => onChange({ phone: event.target.value })} value={form.phone} />
         </label>
         <label className={labelClass}>
           Người liên hệ
-          <input className={fieldClass} onChange={(event) => onChange({ contactPerson: event.target.value })} value={form.contactPerson} />
+          <Input className={fieldClass} onChange={(event) => onChange({ contactPerson: event.target.value })} value={form.contactPerson} />
         </label>
         <label className={labelClass}>
           Tỉnh/Thành
-          <select
+          <NativeSelect
             className={fieldClass}
             onChange={(event) => {
               const province = provinces.find((item) => item.id === event.target.value);
@@ -742,7 +745,7 @@ function QuickCustomerPanel({
                 {province.name}{province.branch?.name ? ` · ${province.branch.name}` : ''}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <VietnamAddressSelects
           fieldClassName={fieldClass}
@@ -786,7 +789,7 @@ function QuickMachinePanel({
       <div className="grid gap-3 md:grid-cols-3">
         <label className={`${labelClass} md:col-span-3`}>
           Model
-          <select
+          <NativeSelect
             className={fieldClass}
             onChange={(event) => {
               const model = machineModels.find((item) => item.id === event.target.value);
@@ -808,19 +811,19 @@ function QuickMachinePanel({
                 {machineModelLabel(model)}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <label className={labelClass}>
           Serial
-          <input className={fieldClass} onChange={(event) => onChange({ serialNumber: event.target.value })} value={form.serialNumber} />
+          <Input className={fieldClass} onChange={(event) => onChange({ serialNumber: event.target.value })} value={form.serialNumber} />
         </label>
         <label className={labelClass}>
           Mã máy (ước tính)
-          <input className={fieldClass} disabled placeholder="Đang sinh mã..." value={form.machineCode || previewCode || 'Đang sinh mã...'} />
+          <Input className={fieldClass} disabled placeholder="Đang sinh mã..." value={form.machineCode || previewCode || 'Đang sinh mã...'} />
         </label>
         <label className={`${labelClass} md:col-span-3`}>
           Tên máy
-          <input className={fieldClass} onChange={(event) => onChange({ name: event.target.value })} value={form.name} />
+          <Input className={fieldClass} onChange={(event) => onChange({ name: event.target.value })} value={form.name} />
         </label>
         <div className="md:col-span-3">
           <MachineAccessoryEditor
