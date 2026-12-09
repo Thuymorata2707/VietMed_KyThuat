@@ -1314,6 +1314,7 @@ model MachineInstallation {
   installedBy   User?   @relation("MachineInstallationEngineer", fields: [installedById], references: [id], onDelete: SetNull)
 
   installedAt DateTime
+  completedAt DateTime?
   accessories Json     @default("[]")
   note        String?
 
@@ -1527,6 +1528,7 @@ model Repair {
   createdBy   User?   @relation("RepairCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
 
   reportedAt  DateTime  @default(now())
+  scheduledDate DateTime?
   assignedAt  DateTime?
   startedAt   DateTime?
   completedAt DateTime?
