@@ -526,6 +526,8 @@ function RepairDetails({ task }: { task: Extract<EngineerTask, { kind: 'repair' 
       <h3>Thông tin phiếu sửa chữa tại chỗ</h3>
       <dl className="task-repair-detail-grid">
         <DetailItem label="Ngày tiếp nhận" value={task.reportedAt ? formatDate(task.reportedAt) : '-'} />
+        <DetailItem label="Ngày dự kiến sửa chữa" value={task.scheduledDate ? formatDate(task.scheduledDate) : '-'} />
+        <DetailItem label="Ngày kết thúc sửa chữa" value={task.completedAt ? formatDate(task.completedAt) : '-'} />
         <DetailItem label="Mức độ ưu tiên" value={priorityLabel(task.priority)} />
         <DetailItem label="Người tạo phiếu" value={task.createdBy?.fullName || task.createdBy?.email || '-'} />
         <DetailItem label="Kỹ sư phụ trách" value={task.assignments?.map((assignment) => assignment.engineer?.fullName || assignment.engineer?.email).filter(Boolean).join(', ') || task.engineer?.fullName || task.engineer?.email || '-'} />

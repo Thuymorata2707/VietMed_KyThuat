@@ -190,6 +190,51 @@ export class CustomersService {
     return { total, active, assigned, withMachines };
   }
 
+  async getProvinceCounts(user?: RequestUser) {
+    assertPermission(user, PERMISSIONS.CUSTOMER_READ);
+    const accessScope = customerAccessWhere(user);
+    const [byProvinceId, byProvinceName, byProvinceIdAndName] =
+      await Promise.all([
+        this.prisma.customer.groupBy({
+          by: ['provinceId'],
+          where: { AND: [accessScope, { provinceId: { not: null } }] },
+          _count: { _all: true },
+        }),
+        this.prisma.customer.groupBy({
+          by: ['province'],
+          where: { AND: [accessScope, { province: { not: null } }] },
+          _count: { _all: true },
+        }),
+        this.prisma.customer.groupBy({
+          by: ['provinceId', 'province'],
+          where: {
+            AND: [
+              accessScope,
+              { provinceId: { not: null } },
+              { province: { not: null } },
+            ],
+          },
+          _count: { _all: true },
+        }),
+      ]);
+
+    return {
+      byProvinceId: byProvinceId.map((row) => ({
+        provinceId: row.provinceId,
+        count: row._count._all,
+      })),
+      byProvinceName: byProvinceName.map((row) => ({
+        province: row.province,
+        count: row._count._all,
+      })),
+      byProvinceIdAndName: byProvinceIdAndName.map((row) => ({
+        provinceId: row.provinceId,
+        province: row.province,
+        count: row._count._all,
+      })),
+    };
+  }
+
   async findOne(id: string, user?: RequestUser) {
     assertPermission(user, PERMISSIONS.CUSTOMER_READ);
     const customer = await this.prisma.customer.findFirst({

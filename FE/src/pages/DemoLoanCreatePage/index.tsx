@@ -7,6 +7,7 @@ import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiUser, apiFetch, apiFetchAllPages } from '../../api';
 import { DateInput } from '../../components/DateInput';
+import { EngineerPicker } from '../../components/EngineerPicker';
 import { MachineAccessoryEditor } from '../../components/MachineAccessoryEditor';
 import { isEndoscopyMachineModel } from '../../config/endoscopyAccessories';
 import { isUltrasoundMachineModel } from '../../config/ultrasoundProbes';
@@ -18,7 +19,7 @@ import { AsyncEntityPicker, type PickerOption } from '../EngineerTasksPage/compo
 import { getRoleName } from '../../auth/roles';
 import { displayLabel } from '../../utils/displayLabels';
 import { parseMachineAccessoriesInput, serializeMachineAccessories } from '../../utils/machineAccessories';
-import { isTechnicalUser, technicalUserName } from '../../utils/technicalUsers';
+import { isTechnicalUser } from '../../utils/technicalUsers';
 
 type DemoCreateStep = 'records' | 'handover';
 
@@ -458,25 +459,16 @@ export function DemoLoanCreatePage({ user }: { user: ApiUser }) {
                 </button>
               </div>
 
-              <div className="order-2 grid min-w-0 gap-2 md:col-span-2">
-                <span className="text-sm font-semibold text-[#334155]">Kỹ sư thực hiện</span>
+              <div className="order-2 min-w-0 md:col-span-2">
                 {isEngineer ? (
                   <div className="rounded-2xl border border-[#cbd5e1] bg-[#f8fafc] p-2">
                     <label className="flex min-w-0 items-center gap-2 rounded-xl px-2 py-1.5 text-sm font-medium text-[#334155]">
-                      <input checked readOnly type="checkbox" />
+                      <span className="size-4 shrink-0 rounded-full border-[5px] border-[#8d1825] bg-white" aria-hidden="true" />
                       <span className="truncate">{user.fullName || user.email}</span>
                     </label>
                   </div>
                 ) : (
-                  <div aria-label="Kỹ sư thực hiện" className="grid max-h-36 gap-1 overflow-y-auto rounded-2xl border border-[#cbd5e1] bg-white p-2 sm:grid-cols-2 lg:grid-cols-4">
-                    {engineers.map((engineer) => (
-                      <label className="flex min-w-0 cursor-pointer items-center gap-2 rounded-xl px-2 py-1.5 text-sm font-medium text-[#334155] hover:bg-[#f8fafc]" key={engineer.id}>
-                        <Input checked={form.engineerIds.includes(engineer.id)} disabled={loading} onChange={(event) => updateForm({ engineerIds: event.target.checked ? [...form.engineerIds, engineer.id] : form.engineerIds.filter((id) => id !== engineer.id) })} type="checkbox" />
-                        <span className="truncate">{technicalUserName(engineer)}</span>
-                      </label>
-                    ))}
-                    {engineers.length === 0 ? <span className="px-2 py-1 text-xs font-medium text-[#64748b]">Chưa có kỹ sư trong phạm vi.</span> : null}
-                  </div>
+                  <EngineerPicker className="rounded-2xl border border-[#cbd5e1] bg-white p-3" disabled={loading} engineers={engineers} label="Kỹ sư thực hiện" onChange={(engineerIds) => updateForm({ engineerIds })} required value={form.engineerIds} />
                 )}
               </div>
 

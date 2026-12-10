@@ -1,6 +1,6 @@
 import { NativeSelect } from '@/components/ui/native-select';
 import { Building2, ChevronRight, Loader2, MapPinned, RefreshCw, Search, X } from 'lucide-react';
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Paginated, apiFetch } from '../../api';
@@ -36,6 +36,12 @@ type Customer = {
   _count?: { machines?: number };
 };
 
+type ProvinceCustomerCounts = {
+  byProvinceId: Array<{ provinceId: string | null; count: number }>;
+  byProvinceName: Array<{ province: string | null; count: number }>;
+  byProvinceIdAndName: Array<{ provinceId: string | null; province: string | null; count: number }>;
+};
+
 export function AdminRegionsPage() {
   const queryClient = useQueryClient();
   const [selectedBranchId, setSelectedBranchId] = useState('');
@@ -63,19 +69,20 @@ export function AdminRegionsPage() {
     [provinces, selectedBranchId],
   );
   const unassignedProvinces = provinces.filter((province) => !province.branchId);
-  const provinceCustomerCountQueries = useQueries({
-    queries: branchProvinces.map((province) => ({
-      queryKey: ['territories', 'customer-count', province.id],
-      queryFn: () => {
-        const params = new URLSearchParams({ page: '1', limit: '1', provinceId: province.id, province: province.name });
-        return apiFetch<Paginated<Customer>>(`/customers?${params.toString()}`);
-      },
-    })),
+  const provinceCustomerCountsQuery = useQuery({
+    queryKey: ['territories', 'customer-counts'],
+    queryFn: () => apiFetch<ProvinceCustomerCounts>('/customers/province-counts'),
   });
-  const provinceCustomerCounts = new Map(branchProvinces.map((province, index) => [
-    province.id,
-    provinceCustomerCountQueries[index]?.data?.meta.total,
-  ]));
+  const provinceCustomerCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    const byId = new Map((provinceCustomerCountsQuery.data?.byProvinceId ?? []).map(({ provinceId, count }) => [provinceId, count]));
+    const byName = new Map((provinceCustomerCountsQuery.data?.byProvinceName ?? []).map(({ province, count }) => [province, count]));
+    const overlap = new Map((provinceCustomerCountsQuery.data?.byProvinceIdAndName ?? []).map(({ provinceId, province, count }) => [`${provinceId}\u0000${province}`, count]));
+    for (const province of provinces) {
+      counts.set(province.id, (byId.get(province.id) ?? 0) + (byName.get(province.name) ?? 0) - (overlap.get(`${province.id}\u0000${province.name}`) ?? 0));
+    }
+    return counts;
+  }, [provinceCustomerCountsQuery.data, provinces]);
   const customersQuery = useQuery({
     enabled: Boolean(selectedProvince),
     queryKey: [...queryKeys.regions.customers(selectedProvinceId), debouncedCustomerSearch, customerPage],
@@ -111,7 +118,7 @@ export function AdminRegionsPage() {
     },
   });
 
-  const error = [branchesQuery.error, provincesQuery.error, customersQuery.error, assignProvinceMutation.error]
+  const error = [branchesQuery.error, provincesQuery.error, provinceCustomerCountsQuery.error, customersQuery.error, assignProvinceMutation.error]
     .find((value) => value instanceof Error);
 
   return (
@@ -207,7 +214,7 @@ export function AdminRegionsPage() {
                       type="button"
                     >
                       <span className="flex min-w-0 items-center gap-2"><MapPinned className="shrink-0 text-[#667085]" size={16} /><span className="truncate">{province.name}</span></span>
-                      <span className="shrink-0 rounded-full bg-[#eef2f6] px-2 py-0.5 text-xs font-semibold text-[#475467]">{provinceCustomerCountQueries[branchProvinces.findIndex((item) => item.id === province.id)]?.isError ? '—' : provinceCustomerCounts.get(province.id) ?? '…'} khách</span>
+                      <span className="shrink-0 rounded-full bg-[#eef2f6] px-2 py-0.5 text-xs font-semibold text-[#475467]">{provinceCustomerCountsQuery.isError ? '—' : provinceCustomerCounts.get(province.id) ?? '…'} khách</span>
                     </button>
                     <Button
                       variant="icon"

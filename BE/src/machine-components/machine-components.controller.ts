@@ -9,6 +9,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { BusinessLineStatus } from '@prisma/client';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -34,6 +35,29 @@ export class MachineComponentsController {
   @Get('machine-components')
   findComponents(@Query() query: ListMachineComponentsQueryDto) {
     return this.service.findComponents(query);
+  }
+
+  @Get('ultrasound-probe-models')
+  findUltrasoundProbeModels(@Query('status') status?: string, @Query('search') search?: string) {
+    return this.service.findUltrasoundProbeModels(status, search);
+  }
+
+  @Roles('admin')
+  @Post('ultrasound-probe-models')
+  createUltrasoundProbeModel(@Body() dto: { code: string; name: string; probeName?: string; description?: string; sortOrder?: number }) {
+    return this.service.createUltrasoundProbeModel(dto);
+  }
+
+  @Roles('admin')
+  @Patch('ultrasound-probe-models/:id')
+  updateUltrasoundProbeModel(@Param('id') id: string, @Body() dto: { code?: string; name?: string; probeName?: string | null; description?: string | null; status?: BusinessLineStatus; sortOrder?: number }) {
+    return this.service.updateUltrasoundProbeModel(id, dto);
+  }
+
+  @Roles('admin')
+  @Delete('ultrasound-probe-models/:id')
+  deleteUltrasoundProbeModel(@Param('id') id: string) {
+    return this.service.deleteUltrasoundProbeModel(id);
   }
 
   @Get('machine-components/:id')

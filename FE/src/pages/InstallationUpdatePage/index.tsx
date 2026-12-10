@@ -9,6 +9,8 @@ import { ApiUser, Paginated, apiFetch, apiFetchAllPages, getApiBaseUrl, getToken
 import { getRoleName } from '../../auth/roles';
 import { invalidateWorkTicketQueries } from '../../utils/workDeleteRequests';
 import { DateInput } from '../../components/DateInput';
+import { EngineerPicker } from '../../components/EngineerPicker';
+import { isTechnicalUser } from '../../utils/technicalUsers';
 import { ModelInfoFields } from '../../components/ModelInfoFields';
 import { Notice } from '../../components/Notice';
 import { DeleteTicketDialog } from '../../components/DeleteTicketDialog';
@@ -38,6 +40,10 @@ type EngineerOption = {
   id: string;
   fullName?: string | null;
   email: string;
+  engineerProfile?: unknown;
+  role?: { name?: string | null } | null;
+  roleName?: string | null;
+  status?: string | null;
 };
 
 type MachineModelOption = {
@@ -95,6 +101,7 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
   const [detail, setDetail] = useState<InstallationTask | null>(null);
   const [status, setStatus] = useState('PENDING');
   const [installedAt, setInstalledAt] = useState('');
+  const [completedAt, setCompletedAt] = useState('');
   const [note, setNote] = useState('');
   const [machineSerialNumber, setMachineSerialNumber] = useState('');
   const [machineCode, setMachineCode] = useState('');
@@ -214,6 +221,7 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
       setDetail(installation);
       setStatus(installation.status || 'PENDING');
       setInstalledAt(dateInputValue(installation.installedAt));
+      setCompletedAt(dateInputValue(installation.completedAt));
       setNote(installation.note || '');
       setMachineSerialNumber(installation.machine?.serialNumber || mainDeviceItem?.serialNumber || '');
       setMachineCode(installation.machine?.machineCode || '');
@@ -267,8 +275,8 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
 
   async function loadEngineers() {
     try {
-      const response = await apiFetch<Paginated<EngineerOption>>('/users?limit=100&roleName=engineer');
-      setEngineers(response.data);
+      const response = await apiFetchAllPages<EngineerOption>('/users?status=ACTIVE');
+      setEngineers(response.filter(isTechnicalUser));
     } catch {
       setEngineers([]);
     }
@@ -399,6 +407,7 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
           status,
           ...(isAdmin ? { installedById: installedById || undefined } : {}),
           installedAt: installedAt || form.workDate || undefined,
+          completedAt: completedAt || undefined,
           warrantyStartDate: form.workDate || installedAt || undefined,
           warrantyEndDate: form.warrantyEndDate || undefined,
           machineModelId: form.machineModelId || undefined,
@@ -543,6 +552,7 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
               </div>
               <div className="grid gap-5 md:grid-cols-2">
                 <DateInput className="grid gap-2 text-sm font-semibold text-[#333333]" label="Ngày lắp đặt" onChange={setInstalledAt} value={installedAt} />
+                <DateInput className="grid gap-2 text-sm font-semibold text-[#333333]" label="Ngày kết thúc lắp đặt" onChange={setCompletedAt} value={completedAt} />
                 <DateInput className="grid gap-2 text-sm font-semibold text-[#333333]" label="Bắt đầu bảo hành" onChange={(value) => updateForm({ workDate: value })} value={form.workDate} />
                 <DateInput className="grid gap-2 text-sm font-semibold text-[#333333]" label="Kết thúc bảo hành" onChange={(value) => updateForm({ warrantyEndDate: value })} value={form.warrantyEndDate} />
                 <label className="grid gap-2 text-sm font-semibold text-[#333333] md:col-span-2">
@@ -834,41 +844,13 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
                               value={item.accessoriesText || ''}
                             />
                           </div>
-                          <fieldset className="grid gap-3 rounded-2xl border border-[#edf0f4] bg-[#fafafa] p-4 sm:col-span-2 xl:col-span-3">
-                            <legend className="sr-only">Kỹ sư lắp máy</legend>
-                            <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
-                              <span className="text-sm font-semibold text-[#475569]">Kỹ sư lắp máy</span>
-                              <div className="flex flex-wrap gap-2 md:justify-end">
-                                {(detail?.assignments || []).map((assignment) => {
-                                  const engineer = assignment.engineer;
-                                  if (!engineer) return null;
-                                  const checked = (item.engineerIds || []).includes(engineer.id);
-                                  return (
-                                    <label
-                                      key={engineer.id}
-                                      className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-                                        checked
-                                          ? 'border-[#9e172b]/25 bg-[#fbf0f1] text-[#821427]'
-                                          : 'border-[#e4e4e7] bg-white text-[#475569] hover:border-[#cbd5e1]'
-                                      }`}
-                                    >
-                                      <Input
-                                        checked={checked}
-                                        onChange={() => updateDeviceItem(index, {
-                                          engineerIds: checked
-                                            ? (item.engineerIds || []).filter((engineerId) => engineerId !== engineer.id)
-                                            : [...(item.engineerIds || []), engineer.id],
-                                        })}
-                                        className="size-4 accent-[#9e172b]"
-                                        type="checkbox"
-                                      />
-                                      {engineer.fullName || engineer.email || 'Kỹ sư'}
-                                    </label>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          </fieldset>
+                          <EngineerPicker
+                            className="rounded-2xl border border-[#edf0f4] bg-[#fafafa] p-4 sm:col-span-2 xl:col-span-3"
+                            engineers={engineers}
+                            label="Kỹ sư lắp máy"
+                            onChange={(engineerIds) => updateDeviceItem(index, { engineerIds })}
+                            value={item.engineerIds || []}
+                          />
                         </div>
                       </div>
                     ))}
@@ -966,19 +948,7 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
               >
                 Đã lắp đặt
               </Button>
-              {isAdmin ? (
-                <label className="mt-4 grid gap-2 text-sm font-semibold text-[#333333]">
-                  Kỹ sư lắp đặt
-                  <NativeSelect className={fieldClass} onChange={(event) => setInstalledById(event.target.value)} value={installedById}>
-                    <option value="">Chưa phân công</option>
-                    {engineers.map((engineer) => (
-                      <option key={engineer.id} value={engineer.id}>
-                        {engineer.fullName || engineer.email}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </label>
-              ) : null}
+              {isAdmin ? <EngineerPicker className="mt-4" engineers={engineers} label="Kỹ sư lắp đặt" mode="single" onChange={(ids) => setInstalledById(ids[0] || '')} value={installedById ? [installedById] : []} /> : null}
               {role === 'engineer' ? (
                 <p className="mt-3 text-sm font-medium text-[#666666]">
                   Hoàn tất phiếu để trình quản trị viên phê duyệt.

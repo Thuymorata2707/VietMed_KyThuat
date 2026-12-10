@@ -140,6 +140,7 @@ export class InstallationsService {
 
     const installedAt =
       this.parseOptionalDate(dto.installedAt, 'installedAt') ?? new Date();
+    const completedAt = this.parseOptionalDate(dto.completedAt, 'completedAt');
     if (
       selfSubmission &&
       !selectedMachine &&
@@ -187,6 +188,7 @@ export class InstallationsService {
               null,
             installedById: engineer.id,
             installedAt,
+            completedAt,
             accessories: this.normalizeAccessories(dto.accessories),
             note: dto.note?.trim() || null,
             warrantyStartDate,
@@ -613,6 +615,7 @@ export class InstallationsService {
         ? undefined
         : await this.findBusinessLine(dto.businessLineId);
     const installedAt = this.parseOptionalDate(dto.installedAt, 'installedAt');
+    const completedAt = this.parseOptionalDate(dto.completedAt, 'completedAt');
     const warrantyStartDate = this.parseOptionalDate(
       dto.warrantyStartDate,
       'warrantyStartDate',
@@ -905,6 +908,11 @@ export class InstallationsService {
           status: dto.status,
           machineId: completedMachineId ?? dto.machineId ?? undefined,
           installedAt: installedAt ?? undefined,
+          completedAt: dto.completedAt === undefined
+            ? dto.status === InstallationStatus.INSTALLED
+              ? installation.completedAt ?? new Date()
+              : undefined
+            : completedAt,
           installedById: installedBy?.id,
           reviewStatus: isAssignedEngineerCompleting
             ? WorkReviewStatus.PENDING
@@ -1252,6 +1260,7 @@ export class InstallationsService {
       dto.status,
     );
     const installedAt = this.parseOptionalDate(dto.installedAt, 'installedAt');
+    const completedAt = this.parseOptionalDate(dto.completedAt, 'completedAt');
     const isPendingDecision =
       installation.status === InstallationStatus.PENDING &&
       (dto.status === InstallationStatus.INSTALLED ||
@@ -1442,6 +1451,11 @@ export class InstallationsService {
           data: {
             status: dto.status,
             installedAt: installedAt ?? undefined,
+            completedAt: dto.completedAt === undefined
+              ? dto.status === InstallationStatus.INSTALLED
+                ? installation.completedAt ?? new Date()
+                : undefined
+              : completedAt,
             note: dto.note?.trim(),
             reviewStatus:
               dto.status === InstallationStatus.INSTALLED

@@ -44,6 +44,10 @@ export class UpdateMaintenanceDto {
   scheduledDate?: string;
 
   @IsOptional()
+  @IsDateString()
+  completedAt?: string | null;
+
+  @IsOptional()
   @IsArray()
   @IsString({ each: true })
   checklist?: string[];

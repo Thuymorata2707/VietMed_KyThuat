@@ -141,8 +141,10 @@ export class MaintenanceService {
             customerId,
             engineerId: engineerId || null,
             scheduledDate,
+            completedAt: selfSubmission
+              ? new Date()
+              : this.parseOptionalDate(dto.completedAt, 'completedAt'),
             assignedAt: new Date(),
-            completedAt: selfSubmission ? new Date() : null,
             reviewStatus: selfSubmission ? WorkReviewStatus.PENDING : WorkReviewStatus.NOT_REQUIRED,
             checklist: this.normalizeChecklist(dto.checklist),
             receivedAccessories: this.cleanOptionalString(dto.receivedAccessories),
@@ -357,9 +359,13 @@ export class MaintenanceService {
                 ? new Date()
                 : undefined,
             completedAt:
-              dto.status === MaintenanceStatus.COMPLETED
-                ? new Date()
-                : undefined,
+              dto.completedAt !== undefined
+                ? dto.completedAt
+                  ? this.parseRequiredDate(dto.completedAt, 'completedAt')
+                  : null
+                : dto.status === MaintenanceStatus.COMPLETED
+                  ? new Date()
+                  : undefined,
             reviewStatus: dto.status
               ? this.resolveReviewStatus(dto.status, actor)
               : undefined,
@@ -666,6 +672,18 @@ export class MaintenanceService {
           where: { id },
           data: {
             engineerId: dto.engineerId,
+            scheduledDate:
+              dto.scheduledDate === undefined
+                ? undefined
+                : dto.scheduledDate
+                  ? this.parseRequiredDate(dto.scheduledDate, 'scheduledDate')
+                  : maintenance.scheduledDate,
+            completedAt:
+              dto.completedAt === undefined
+                ? undefined
+                : dto.completedAt
+                  ? this.parseRequiredDate(dto.completedAt, 'completedAt')
+                  : null,
             status:
               maintenance.status === MaintenanceStatus.SCHEDULED ||
               maintenance.status === MaintenanceStatus.OVERDUE

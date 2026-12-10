@@ -1,7 +1,7 @@
 import { DataTable } from '@/components/DataTable';
 import { PaginationBar, SearchField } from '@/components/DataListControls';
 import { NativeSelect } from '@/components/ui/native-select';
-import { ChevronLeft, ChevronRight, Download, Eye, Loader2, PenLine, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Eye, Loader2, PenLine, Plus, RefreshCw, Search, Trash2, Waves, X } from 'lucide-react';
 import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Dispatch, FormEvent, SetStateAction, useEffect, useId, useMemo, useState } from 'react';
 import { ApiUser, Paginated, apiFetch, apiFetchAllPages } from '../../api';
@@ -17,6 +17,7 @@ import { Card } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import { queryKeys } from '../../lib/queryKeys';
 import { useDebouncedValue } from '../../lib/useDebouncedValue';
+import { isUltrasoundMachineModel } from '../../config/ultrasoundProbes';
 
 type AccessoryStockRow = {
   id: string;
@@ -96,10 +97,15 @@ type MachineModelOption = {
   code?: string | null;
   name?: string | null;
   displayName?: string | null;
+  productCategory?: string | null;
+  businessLine?: { name?: string | null; productCategory?: string | null } | null;
 };
+
+type MachineComponentOption = { id: string; code: string; name: string };
 
 type CatalogAccessoryForm = {
   id?: string;
+  componentId?: string;
   machineModelId: string;
   code: string;
   name: string;
@@ -196,8 +202,11 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
   const queryClient = useQueryClient();
   const role = getRoleName(user);
   const canManageAccessories = role === 'admin';
-  const [activeTab, setActiveTab] = useState<'stock' | 'catalog' | 'history' | 'report'>('catalog');
+  const [activeTab, setActiveTab] = useState<'stock' | 'catalog' | 'probes' | 'history' | 'report'>('catalog');
   const [search, setSearch] = useState('');
+  const [probeSearch, setProbeSearch] = useState('');
+  const [probeError, setProbeError] = useState('');
+  const [savingProbe, setSavingProbe] = useState(false);
   const [listPage, setListPage] = useState(1);
   const [detailAccessory, setDetailAccessory] = useState<AccessoryStockRow | null>(null);
   const [detailPage, setDetailPage] = useState(1);
@@ -249,6 +258,12 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
   const optionsQuery = useQuery({
     queryKey: queryKeys.accessoryInventory.options,
     queryFn: () => apiFetchAllPages<MachineModelOption>('/machine-models'),
+  });
+
+  const probeCatalogQuery = useQuery({
+    enabled: activeTab === 'probes',
+    queryKey: ['component-accessories', 'ultrasound-probes'],
+    queryFn: () => apiFetchAllPages<AccessoryStockRow>('/component-accessories'),
   });
 
   const usedPartsSummaryQuery = useQuery({
@@ -322,6 +337,12 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
   const stockRows = stockQuery.data?.data ?? [];
   const movementRows = movementsQuery.data?.data ?? [];
   const machineModels = optionsQuery.data ?? [];
+  const ultrasoundModels = machineModels.filter(isUltrasoundMachineModel);
+  const probeRows = (probeCatalogQuery.data ?? []).filter(isProbeCatalogRow).filter((row) => {
+    const query = probeSearch.trim().toLocaleLowerCase('vi');
+    return !query || [row.code, row.name, row.machineModel?.code, row.machineModel?.displayName, row.machineModel?.name]
+      .some((value) => value?.toLocaleLowerCase('vi').includes(query));
+  });
   const usedPartsSummary = usedPartsSummaryQuery.data ?? null;
   const catalogError =
     createAccessoryMutation.error ||
@@ -401,6 +422,12 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
     setActiveTab('catalog');
   }
 
+  function openCreateProbe() {
+    setProbeError('');
+    setCatalogForm({ ...emptyCatalogForm(), requiresSerial: true });
+    setActiveTab('probes');
+  }
+
   function openAccessoryDetails(accessory: AccessoryStockRow) {
     setDetailPage(1);
     setDetailAccessory(accessory);
@@ -411,9 +438,33 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
     setActiveTab('catalog');
   }
 
-  function submitAccessory(event: FormEvent) {
+  function openEditProbe(row: AccessoryStockRow) {
+    setProbeError('');
+    setCatalogForm(catalogFormFromRow(row));
+    setActiveTab('probes');
+  }
+
+  async function submitAccessory(event: FormEvent) {
     event.preventDefault();
     if (!catalogForm) return;
+    if (activeTab === 'probes') {
+      setSavingProbe(true);
+      setProbeError('');
+      try {
+        const componentId = await ensureProbeComponent(catalogForm.machineModelId);
+        const payload = normalizeCatalogPayload({ ...catalogForm, componentId });
+        if (catalogForm.id) {
+          updateAccessoryMutation.mutate({ id: catalogForm.id, payload });
+        } else {
+          createAccessoryMutation.mutate(payload);
+        }
+      } catch (err) {
+        setProbeError(err instanceof Error ? err.message : 'Không lưu được model đầu dò.');
+      } finally {
+        setSavingProbe(false);
+      }
+      return;
+    }
     const payload = normalizeCatalogPayload(catalogForm);
     if (catalogForm.id) {
       updateAccessoryMutation.mutate({ id: catalogForm.id, payload });
@@ -422,10 +473,14 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
     }
   }
 
-  function deleteAccessory(row: AccessoryStockRow) {
-    const ok = window.confirm(`Xóa phụ kiện "${row.name}"? Chỉ xóa được khi phụ kiện chưa có lịch sử kho, sửa chữa hoặc bảo trì.`);
+  function deleteAccessory(row: AccessoryStockRow, label = 'phụ kiện') {
+    const ok = window.confirm(`Xóa ${label} "${row.name}"? Chỉ xóa được khi chưa được gắn vào máy và chưa có lịch sử kho, sửa chữa hoặc bảo trì.`);
     if (!ok) return;
     deleteAccessoryMutation.mutate(row.id);
+  }
+
+  function deleteProbe(row: AccessoryStockRow) {
+    deleteAccessory(row, 'model đầu dò');
   }
 
   return (
@@ -439,7 +494,7 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
               {stockQuery.isFetching || movementsQuery.isFetching ? <Loader2 className="spin-icon" size={16} /> : <RefreshCw size={16} />}
               Làm mới
             </Button>
-            {canManageAccessories && activeTab !== 'catalog' ? (
+            {canManageAccessories && activeTab !== 'catalog' && activeTab !== 'probes' ? (
               <Button onClick={() => { setActiveTab('stock'); openMovementForm(); }} type="button">
                 <Plus size={16} />
                 Tạo phiếu kho
@@ -455,8 +510,9 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
         </div>
 
         <Card className="p-1.5">
-          <div className="grid gap-2 md:grid-cols-4">
+          <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-5">
             <TabButton active={activeTab === 'catalog'} label="Danh mục phụ kiện" onClick={() => setActiveTab('catalog')} />
+            <TabButton active={activeTab === 'probes'} label="Đầu dò siêu âm" onClick={() => { setProbeError(''); setActiveTab('probes'); }} />
             <TabButton active={activeTab === 'stock'} label="Tồn kho" onClick={() => setActiveTab('stock')} />
             <TabButton active={activeTab === 'history'} label="Lịch sử phát sinh" onClick={() => setActiveTab('history')} />
             {canManageAccessories ? <TabButton active={activeTab === 'report'} label="Báo cáo" onClick={() => setActiveTab('report')} /> : null}
@@ -623,6 +679,10 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
         ) : null}
         {activeTab === 'catalog' ? <InventoryPager page={stockQuery.data?.meta.page ?? listPage} pageSize={stockQuery.data?.meta.limit ?? 20} total={stockQuery.data?.meta.total ?? 0} totalPages={stockQuery.data?.meta.totalPages ?? 1} disabled={stockQuery.isFetching} onPageChange={setListPage} /> : null}
 
+        {activeTab === 'probes' ? (
+          <ProbeModelManager canManage={canManageAccessories} />
+        ) : null}
+
         {activeTab === 'history' ? (
         <section className="grid gap-3 rounded-xl bg-white p-4 shadow-[inset_0_0_0_1px_rgba(24,24,27,0.07),0_12px_30px_rgba(24,24,27,0.05)]">
           <label className="operation-filter-field">
@@ -671,10 +731,11 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
         {catalogForm ? (
           <CatalogAccessoryModal
             form={catalogForm}
-            isSaving={isSavingCatalog}
-            machineModels={machineModels}
+            isSaving={isSavingCatalog || savingProbe}
+            machineModels={activeTab === 'probes' ? ultrasoundModels : machineModels}
             onClose={() => setCatalogForm(null)}
             onSubmit={submitAccessory}
+            probeMode={activeTab === 'probes'}
             setForm={setCatalogForm}
           />
         ) : null}
@@ -828,6 +889,65 @@ function AccessoryDetailsModal({ accessory, isLoading, error, movements, page, p
   );
 }
 
+function ProbeManagementSection({
+  canManage,
+  isLoading,
+  onCreate,
+  onDelete,
+  onEdit,
+  rows,
+  search,
+  setSearch,
+}: {
+  canManage: boolean;
+  isLoading: boolean;
+  onCreate: () => void;
+  onDelete: (row: AccessoryStockRow) => void;
+  onEdit: (row: AccessoryStockRow) => void;
+  rows: AccessoryStockRow[];
+  search: string;
+  setSearch: (value: string) => void;
+}) {
+  return (
+    <section className="grid gap-4 rounded-xl border border-[#e8ebef] bg-white p-4 shadow-[0_12px_30px_rgba(24,24,27,0.035)] sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <span className="grid size-10 place-items-center rounded-lg bg-[#f8e9eb] text-[#8b1e2d]"><Waves size={19} /></span>
+          <div>
+            <h2 className="text-lg font-semibold tracking-tight text-[#202124]">Quản lý model đầu dò</h2>
+            <p className="mt-0.5 text-sm text-[#667085]">Danh mục theo model máy siêu âm</p>
+          </div>
+        </div>
+        {canManage ? <Button onClick={onCreate} type="button"><Plus size={16} />Thêm model đầu dò</Button> : null}
+      </div>
+      <SearchField ariaLabel="Tìm model đầu dò" className="w-full max-w-xl" onChange={setSearch} onClear={() => setSearch('')} placeholder="Tìm mã đầu dò, tên hoặc model máy" value={search} />
+      {isLoading ? <div className="rounded-lg border border-dashed border-[#d9dee5] px-4 py-10 text-center text-sm text-[#667085]">Đang tải danh sách đầu dò…</div> : null}
+      {!isLoading && rows.length === 0 ? (
+        <div className="rounded-lg border border-dashed border-[#d9dee5] px-4 py-10 text-center">
+          <p className="font-semibold text-[#344054]">{search ? 'Không tìm thấy model đầu dò' : 'Chưa có model đầu dò'}</p>
+          {canManage && !search ? <Button className="mt-3" onClick={onCreate} type="button" variant="outline"><Plus size={16} />Thêm model đầu dò</Button> : null}
+        </div>
+      ) : null}
+      {!isLoading && rows.length ? (
+        <div className="overflow-x-auto rounded-lg border border-[#e8ebef]">
+          <DataTable className="w-full min-w-[720px] text-left text-sm">
+            <thead className="bg-[#f8f8f7] text-xs font-semibold uppercase tracking-wide text-[#667085]"><tr><th className="px-4 py-3">Mã đầu dò</th><th className="px-4 py-3">Tên / loại đầu dò</th><th className="px-4 py-3">Model máy siêu âm</th><th className="px-4 py-3">Trạng thái</th><th className="px-4 py-3 text-right">Thao tác</th></tr></thead>
+            <tbody>{rows.map((row) => <tr className="border-t border-[#eef0f3]" key={row.id}>
+              <td className="px-4 py-3 font-semibold text-[#202124]">{row.code}</td>
+              <td className="px-4 py-3">{row.name}</td>
+              <td className="px-4 py-3">{modelLabel(row.machineModel)}</td>
+              <td className="px-4 py-3"><Badge variant={row.status === 'INACTIVE' ? 'secondary' : 'outline'}>{row.status === 'INACTIVE' ? 'Ngừng dùng' : 'Đang dùng'}</Badge></td>
+              <td className="px-4 py-3"><div className="flex justify-end gap-2">
+                {canManage ? <><Button aria-label={`Sửa model đầu dò ${row.code}`} onClick={() => onEdit(row)} size="sm" type="button" variant="outline"><PenLine size={14} />Sửa</Button><Button aria-label={`Xóa model đầu dò ${row.code}`} onClick={() => onDelete(row)} size="sm" type="button" variant="destructive"><Trash2 size={14} />Xóa</Button></> : <Badge variant="outline">Chỉ xem</Badge>}
+              </div></td>
+            </tr>)}</tbody>
+          </DataTable>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 function CatalogSection({
   canManageAccessories,
   onCreate,
@@ -917,6 +1037,7 @@ function CatalogAccessoryModal({
   machineModels,
   onClose,
   onSubmit,
+  probeMode = false,
   setForm,
 }: {
   form: CatalogAccessoryForm;
@@ -924,6 +1045,7 @@ function CatalogAccessoryModal({
   machineModels: MachineModelOption[];
   onClose: () => void;
   onSubmit: (event: FormEvent) => void;
+  probeMode?: boolean;
   setForm: Dispatch<SetStateAction<CatalogAccessoryForm | null>>;
 }) {
   return (
@@ -931,7 +1053,7 @@ function CatalogAccessoryModal({
       <form className="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-lg border border-border bg-card p-5 text-card-foreground shadow-[0_24px_80px_rgba(15,23,42,0.24)]" onClick={(event) => event.stopPropagation()} onSubmit={onSubmit}>
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-xl font-semibold text-[#202124]">{form.id ? 'Sửa phụ kiện' : 'Thêm phụ kiện'}</h2>
+            <h2 className="text-xl font-semibold text-[#202124]">{probeMode ? (form.id ? 'Sửa model đầu dò' : 'Thêm model đầu dò') : (form.id ? 'Sửa phụ kiện' : 'Thêm phụ kiện')}</h2>
           </div>
           <Button onClick={onClose} type="button" title="Đóng" variant="outline">
             <X size={16} />
@@ -940,7 +1062,7 @@ function CatalogAccessoryModal({
         </div>
         <div className="grid gap-4 md:grid-cols-2">
           <label className={fieldLabelClass}>
-            Model máy
+            {probeMode ? 'Model máy siêu âm' : 'Model máy'}
             <NativeSelect className={fieldClass} onChange={(event) => setForm((current) => current ? { ...current, machineModelId: event.target.value } : current)} required value={form.machineModelId}>
               <option value="">Chọn model</option>
               {machineModels.map((model) => (
@@ -948,8 +1070,8 @@ function CatalogAccessoryModal({
               ))}
             </NativeSelect>
           </label>
-          <TextInput label="Mã phụ kiện" onChange={(value) => setForm((current) => current ? { ...current, code: value } : current)} value={form.code} />
-          <TextInput label="Tên phụ kiện" onChange={(value) => setForm((current) => current ? { ...current, name: value } : current)} required value={form.name} />
+          <TextInput label={probeMode ? 'Mã đầu dò' : 'Mã phụ kiện'} onChange={(value) => setForm((current) => current ? { ...current, code: value } : current)} value={form.code} />
+          <TextInput label={probeMode ? 'Tên / loại đầu dò' : 'Tên phụ kiện'} onChange={(value) => setForm((current) => current ? { ...current, name: value } : current)} required value={form.name} />
           <UnitSelect label="Đơn vị tính" onChange={(value) => setForm((current) => current ? { ...current, unit: value } : current)} value={form.unit} />
           <NumberInput label="Số lượng chuẩn" min={1} onChange={(value) => setForm((current) => current ? { ...current, quantity: value } : current)} value={form.quantity} />
           <NumberInput label="Giá vốn" min={0} onChange={(value) => setForm((current) => current ? { ...current, unitCost: value } : current)} value={form.unitCost} />
@@ -971,7 +1093,7 @@ function CatalogAccessoryModal({
           <Button onClick={onClose} type="button" variant="outline">Hủy</Button>
           <Button disabled={isSaving} type="submit">
             {isSaving ? <Loader2 className="spin-icon" size={16} /> : null}
-            Lưu phụ kiện
+            {probeMode ? 'Lưu model đầu dò' : 'Lưu phụ kiện'}
           </Button>
         </div>
       </form>
@@ -1190,6 +1312,7 @@ function normalizeMovementPayload(form: MovementForm) {
 function emptyCatalogForm(): CatalogAccessoryForm {
   return {
     code: '',
+    componentId: '',
     description: '',
     machineModelId: '',
     name: '',
@@ -1206,6 +1329,7 @@ function emptyCatalogForm(): CatalogAccessoryForm {
 function catalogFormFromRow(row: AccessoryStockRow): CatalogAccessoryForm {
   return {
     id: row.id,
+    componentId: row.component?.id || '',
     code: row.code || '',
     description: row.description || '',
     machineModelId: row.machineModel?.id || '',
@@ -1224,7 +1348,7 @@ function normalizeCatalogPayload(form: CatalogAccessoryForm) {
   return Object.fromEntries(
     Object.entries({
       code: form.code.trim() || undefined,
-      componentId: null,
+      componentId: form.componentId || null,
       description: form.description.trim() || null,
       machineModelId: form.machineModelId,
       name: form.name.trim(),
@@ -1239,12 +1363,89 @@ function normalizeCatalogPayload(form: CatalogAccessoryForm) {
   );
 }
 
+function isProbeCatalogRow(row: AccessoryStockRow) {
+  const componentName = row.component?.name?.toLocaleLowerCase('vi') || '';
+  return componentName.includes('đầu dò') || componentName.includes('probe');
+}
+
+async function ensureProbeComponent(machineModelId: string) {
+  if (!machineModelId) throw new Error('Vui lòng chọn model máy siêu âm.');
+
+  const components = await apiFetchAllPages<MachineComponentOption>(`/machine-components?machineModelId=${encodeURIComponent(machineModelId)}`);
+  const existing = components.find((component) => {
+    const name = component.name.toLocaleLowerCase('vi');
+    return name.includes('đầu dò') || name.includes('probe');
+  });
+  if (existing) return existing.id;
+
+  const usedCodes = new Set(components.map((component) => component.code.toLocaleUpperCase('vi')));
+  let suffix = 1;
+  let code = 'ULTRASOUND_PROBE';
+  while (usedCodes.has(code)) {
+    suffix += 1;
+    code = `ULTRASOUND_PROBE_${suffix}`;
+  }
+
+  const created = await apiFetch<MachineComponentOption>('/machine-components', {
+    method: 'POST',
+    body: JSON.stringify({ machineModelId, code, name: 'Đầu dò siêu âm' }),
+  });
+  return created.id;
+}
+
 async function refreshAccessoryData(queryClient: QueryClient) {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: ['accessory-inventory'] }),
     queryClient.invalidateQueries({ queryKey: ['component-accessories'] }),
+    queryClient.invalidateQueries({ queryKey: ['machine-components'] }),
     queryClient.invalidateQueries({ queryKey: ['product-catalog'] }),
   ]);
+}
+
+type ProbeModelRow = { id: string; code: string; name: string; probeName?: string | null; description?: string | null; status: 'ACTIVE' | 'INACTIVE'; sortOrder: number };
+
+function ProbeModelManager({ canManage }: { canManage: boolean }) {
+  const queryClient = useQueryClient();
+  const [search, setSearch] = useState('');
+  const [editing, setEditing] = useState<ProbeModelRow | null>(null);
+  const [form, setForm] = useState({ code: '', name: '', probeName: '', description: '' });
+  const modelsQuery = useQuery({
+    queryKey: ['ultrasound-probe-models', search],
+    queryFn: () => apiFetch<ProbeModelRow[]>(`/ultrasound-probe-models?search=${encodeURIComponent(search)}`),
+  });
+  const saveMutation = useMutation({
+    mutationFn: () => apiFetch(`/ultrasound-probe-models${editing ? `/${editing.id}` : ''}`, {
+      method: editing ? 'PATCH' : 'POST',
+      body: JSON.stringify({ code: form.code.trim(), name: form.name.trim(), probeName: form.probeName.trim() || null, description: form.description.trim() || null }),
+    }),
+    onSuccess: async () => { setEditing(null); setForm({ code: '', name: '', probeName: '', description: '' }); await queryClient.invalidateQueries({ queryKey: ['ultrasound-probe-models'] }); },
+  });
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => apiFetch(`/ultrasound-probe-models/${id}`, { method: 'DELETE' }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['ultrasound-probe-models'] }),
+  });
+  const rows = modelsQuery.data ?? [];
+  function edit(row: ProbeModelRow) { setEditing(row); setForm({ code: row.code, name: row.name, probeName: row.probeName || '', description: row.description || '' }); }
+  return (
+    <section className="grid gap-4 rounded-xl border border-[#e2e5e9] bg-white p-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div><h2 className="text-lg font-semibold text-[#202124]">Danh mục model đầu dò siêu âm</h2><p className="mt-1 text-sm text-[#667085]">Dùng chung cho tất cả model máy siêu âm</p></div>
+        <span className="rounded-full bg-[#f5f5f4] px-3 py-1 text-sm text-[#555]">{rows.length} model</span>
+      </div>
+      {canManage ? <form className="grid gap-3 rounded-lg bg-[#fafafa] p-3 md:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_2fr_auto_auto]" onSubmit={(event) => { event.preventDefault(); saveMutation.mutate(); }}>
+        <Input aria-label="Mã model đầu dò" onChange={(event) => setForm((v) => ({ ...v, code: event.target.value }))} placeholder="Mã model" required value={form.code} />
+        <Input aria-label="Tên model đầu dò" onChange={(event) => setForm((v) => ({ ...v, name: event.target.value }))} placeholder="Tên model" required value={form.name} />
+        <Input aria-label="Tên đầu dò" onChange={(event) => setForm((v) => ({ ...v, probeName: event.target.value }))} placeholder="Tên đầu dò" value={form.probeName} />
+        <Input aria-label="Ghi chú model đầu dò" onChange={(event) => setForm((v) => ({ ...v, description: event.target.value }))} placeholder="Ghi chú (không bắt buộc)" value={form.description} />
+        <Button disabled={saveMutation.isPending} type="submit">{editing ? 'Lưu sửa' : 'Thêm model'}</Button>
+        {editing ? <Button onClick={() => { setEditing(null); setForm({ code: '', name: '', probeName: '', description: '' }); }} type="button" variant="outline">Hủy</Button> : null}
+      </form> : null}
+      {saveMutation.error instanceof Error ? <Notice message={saveMutation.error.message} /> : null}
+      {deleteMutation.error instanceof Error ? <Notice message={deleteMutation.error.message} /> : null}
+      <div className="flex items-center gap-2"><Search size={16} className="text-[#667085]" /><Input className="max-w-md" onChange={(event) => setSearch(event.target.value)} placeholder="Tìm mã hoặc tên đầu dò" value={search} /></div>
+      {modelsQuery.isLoading ? <div className="py-8 text-center text-sm text-[#667085]">Đang tải danh mục...</div> : modelsQuery.error instanceof Error ? <Notice message={modelsQuery.error.message} /> : rows.length ? <div className="overflow-x-auto rounded-lg border border-[#e7e7e7]"><table className="w-full min-w-[760px] text-left text-sm"><thead className="bg-[#f8f8f7] text-[#555]"><tr><th className="px-3 py-3">Mã model</th><th className="px-3 py-3">Tên model</th><th className="px-3 py-3">Tên đầu dò</th><th className="px-3 py-3">Ghi chú</th><th className="px-3 py-3">Trạng thái</th>{canManage ? <th className="px-3 py-3">Thao tác</th> : null}</tr></thead><tbody>{rows.map((row) => <tr className="border-t border-[#eee]" key={row.id}><td className="px-3 py-3 font-medium">{row.code}</td><td className="px-3 py-3">{row.name}</td><td className="px-3 py-3">{row.probeName || '—'}</td><td className="px-3 py-3 text-[#667085]">{row.description || '—'}</td><td className="px-3 py-3">{row.status === 'ACTIVE' ? 'Đang dùng' : 'Ngưng dùng'}</td>{canManage ? <td className="px-3 py-3"><div className="flex gap-2"><Button aria-label={`Sửa model đầu dò ${row.code}`} onClick={() => edit(row)} title={`Sửa ${row.code}`} type="button" variant="icon"><PenLine size={16} /></Button><Button aria-label={`Xóa model đầu dò ${row.code}`} className="text-[#b42318] hover:text-[#912018]" disabled={deleteMutation.isPending} onClick={() => { if (window.confirm(`Xóa model đầu dò ${row.code}?`)) deleteMutation.mutate(row.id); }} title={`Xóa ${row.code}`} type="button" variant="icon"><Trash2 size={16} /></Button></div></td> : null}</tr>)}</tbody></table></div> : <div className="rounded-lg border border-dashed border-[#d7dce5] p-8 text-center text-sm text-[#667085]">Chưa có model đầu dò phù hợp.</div>}
+    </section>
+  );
 }
 
 function movementTypeLabel(type: StockMovementType) {

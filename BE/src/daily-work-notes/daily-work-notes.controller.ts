@@ -24,6 +24,14 @@ import { UpdateDailyWorkNoteDto } from './dto/update-daily-work-note.dto';
 export class DailyWorkNotesController {
   constructor(private readonly dailyWorkNotesService: DailyWorkNotesService) {}
 
+  @Get('workday-summary')
+  workdaySummary(
+    @Query() query: ListDailyWorkNotesQueryDto,
+    @CurrentUser() user: RequestUser,
+  ) {
+    return this.dailyWorkNotesService.workdaySummary(query, user);
+  }
+
   @Get()
   findAll(
     @Query() query: ListDailyWorkNotesQueryDto,

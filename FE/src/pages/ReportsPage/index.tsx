@@ -18,7 +18,6 @@ import { displayLabel } from '../../utils/displayLabels';
 import { exportReportXlsx } from '../../utils/xlsxExport';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
-import { EngineerAvatar } from '../../components/EngineerAvatar';
 
 type ReportView = 'summary' | 'operations' | 'customers' | 'machines' | 'models' | 'details' | 'customer';
 type WorkKind = 'installation' | 'repair' | 'maintenance' | 'demo' | 'deviceService' | 'applicationSupport';
@@ -96,6 +95,10 @@ type TechnicalEngineerDetail = TechnicalReportGroup & {
 };
 
 type FilterOption = { id: string; label: string };
+
+type EngineerWorkdaySummary = {
+  engineers: Array<{ id: string; fullName?: string | null; email?: string | null; workDates: string[] }>;
+};
 
 type TechnicalReport = {
   filters: {
@@ -258,7 +261,7 @@ export function ReportsPage({ currentRole, user }: { currentRole: RoleName; user
 
   return (
     <PageFrame>
-      <div className="grid gap-5">
+      <div className="grid min-w-0 w-full gap-5 [grid-template-columns:minmax(0,1fr)]">
         <ReportsHubHeader
           active={activeHubSection}
           currentRole={currentRole}
@@ -311,7 +314,7 @@ export function ReportsPage({ currentRole, user }: { currentRole: RoleName; user
           isCustomerDetail ? (
             <CustomerDetailView customerId={focusCustomerId} onBack={() => changeView('customers')} report={report} />
           ) : (
-            <ReportContent onChangeView={changeView} onOperationsFocus={changeOperationsFocus} onOpenCustomer={openCustomer} report={report} view={activeView} focus={searchParams.get('focus') || 'engineers'} />
+            <ReportContent onChangeView={changeView} onOperationsFocus={changeOperationsFocus} onOpenCustomer={openCustomer} report={report} selectedEngineerId={engineerId} view={activeView} focus={searchParams.get('focus') || 'engineers'} />
           )
         ) : null}
       </div>
@@ -499,19 +502,43 @@ function hasMultipleYears(from: string, to: string) {
   return Number(from.slice(0, 4)) < Number(to.slice(0, 4));
 }
 
-function ReportContent({ onChangeView, onOperationsFocus, onOpenCustomer, report, view, focus }: { onChangeView: (view: ReportView) => void; onOperationsFocus: (focus: 'engineers' | 'equipment') => void; onOpenCustomer: (customerId: string) => void; report: TechnicalReport; view: ReportView; focus: string }) {
+function ReportContent({ onChangeView, onOperationsFocus, onOpenCustomer, report, selectedEngineerId, view, focus }: { onChangeView: (view: ReportView) => void; onOperationsFocus: (focus: 'engineers' | 'equipment') => void; onOpenCustomer: (customerId: string) => void; report: TechnicalReport; selectedEngineerId: string; view: ReportView; focus: string }) {
   if (view === 'summary') {
     return (
       <div className="grid gap-4">
         {hasMultipleYears(report.filters.from, report.filters.to) ? <YearComparisonPanel from={report.filters.from} rows={report.rows} to={report.filters.to} /> : null}
-        <div className="grid items-stretch gap-4 xl:grid-cols-2"><TrendPanel from={report.filters.from} rows={report.rows} to={report.filters.to} /><EngineerWorkChart engineers={report.filters.engineers ?? []} rows={report.byEngineer} /></div>
+        <div className="grid items-stretch gap-4 xl:grid-cols-2"><TrendPanel from={report.filters.from} rows={report.rows} to={report.filters.to} /><EngineerWorkChart engineers={report.filters.engineers ?? []} rows={report.byEngineer} selectedEngineerId={selectedEngineerId} /><WorkdaysByEngineerPanel selectedEngineerId={selectedEngineerId} /></div>
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e8e3df] bg-[#f8f6f4] px-4 py-3"><div><h3 className="text-sm font-semibold text-[#303438]">Xem sâu dữ liệu</h3><p className="mt-0.5 text-xs text-[#77716c]">Mở phân tích vận hành, khách hàng hoặc danh sách phiếu.</p></div><div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" onClick={() => onOperationsFocus('engineers')} type="button">Phân tích vận hành</Button><Button variant="outline" size="sm" onClick={() => onChangeView('details')} type="button">Toàn bộ hoạt động</Button><Button variant="outline" size="sm" onClick={() => onChangeView('customers')} type="button">Khách hàng</Button></div></div>
       </div>
     );
   }
   if (view === 'operations' || view === 'machines' || view === 'models' || view === 'details') {
     const equipment = focus === 'equipment' || view === 'machines' || view === 'models';
-    return <div className="grid gap-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold text-[#303438]">Phân tích vận hành</h2><p className="mt-1 text-sm text-[#77716c]">Khối lượng công việc, loại nghiệp vụ và thiết bị phát sinh trong kỳ.</p></div><div className="inline-flex rounded-lg border border-[#e8e3df] bg-white p-1"><button className={`rounded-md px-3 py-2 text-sm font-medium ${!equipment ? 'bg-[#f8ecee] text-[#8f1d2c]' : 'text-[#625c58]'}`} onClick={() => onOperationsFocus('engineers')} type="button">Theo kỹ sư</button><button className={`rounded-md px-3 py-2 text-sm font-medium ${equipment ? 'bg-[#f8ecee] text-[#8f1d2c]' : 'text-[#625c58]'}`} onClick={() => onOperationsFocus('equipment')} type="button">Thiết bị &amp; model</button></div></div>{view === 'details' ? <DetailTable rows={report.rows} /> : equipment ? <div className="grid items-start gap-4"><WorkGroupChart detailMode="models" getHref={(row) => `/technical-statistics?view=models&modelId=${encodeURIComponent(row.id)}&from=${report.filters.from}&to=${report.filters.to}`} rows={report.byModel} subtitle="Số hồ sơ, phân tách theo nghiệp vụ" title="Công việc theo model máy" /><MachineGroupTable rows={report.byMachine} title="Thiết bị có phát sinh" /></div> : <div className="grid items-start gap-4 xl:grid-cols-2"><EngineerWorkChart engineers={report.filters.engineers ?? []} rows={report.byEngineer} /><KindTable report={report} /><div className="xl:col-span-2 flex justify-end"><Button variant="outline" onClick={() => onChangeView('details')} type="button">Xem toàn bộ hoạt động</Button></div></div>}</div>;
+    return (
+      <div className="min-w-0 w-full space-y-4">
+        <div className="flex min-w-0 w-full flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold text-[#303438]">Phân tích vận hành</h2>
+          <div className="inline-flex rounded-lg border border-[#e8e3df] bg-white p-1">
+            <button className={`rounded-md px-3 py-2 text-sm font-medium ${!equipment ? 'bg-[#f8ecee] text-[#8f1d2c]' : 'text-[#625c58]'}`} onClick={() => onOperationsFocus('engineers')} type="button">Theo kỹ sư</button>
+            <button className={`rounded-md px-3 py-2 text-sm font-medium ${equipment ? 'bg-[#f8ecee] text-[#8f1d2c]' : 'text-[#625c58]'}`} onClick={() => onOperationsFocus('equipment')} type="button">Thiết bị &amp; model</button>
+          </div>
+        </div>
+        {view === 'details' ? <DetailTable rows={report.rows} /> : equipment ? (
+          <div className="grid items-start gap-4">
+            <WorkGroupChart detailMode="models" getHref={(row) => `/reports?view=models&model=${encodeURIComponent(row.id)}&from=${report.filters.from}&to=${report.filters.to}`} rows={report.byModel} subtitle="Số hồ sơ, phân tách theo nghiệp vụ" title="Công việc theo model máy" />
+            <MachineGroupTable rows={report.byMachine} title="Thiết bị có phát sinh" />
+          </div>
+        ) : (
+          <div className="grid min-w-0 gap-4 xl:grid-cols-2">
+            <TrendPanel from={report.filters.from} rows={report.rows} to={report.filters.to} />
+            <EngineerWorkChart engineers={report.filters.engineers ?? []} rows={report.byEngineer} selectedEngineerId={selectedEngineerId} />
+            <KindTable report={report} />
+            <WorkdaysByEngineerPanel selectedEngineerId={selectedEngineerId} />
+            <div className="flex items-start justify-end xl:col-span-2"><Button variant="outline" onClick={() => onChangeView('details')} type="button">Xem toàn bộ hoạt động</Button></div>
+          </div>
+        )}
+      </div>
+    );
   }
   if (view === 'customers') return <div className="grid items-start gap-4"><WorkGroupChart onSelect={onOpenCustomer} rows={report.byCustomer} subtitle="Số hồ sơ theo khách hàng, phân tách theo nghiệp vụ" title="Khách hàng phát sinh nhiều công việc" /><GroupTable onSelect={onOpenCustomer} rows={report.byCustomer} title="Chi tiết hoạt động khách hàng" /></div>;
   return <DetailTable rows={report.rows} />;
@@ -558,30 +585,31 @@ function KpiCard({ label, note, value }: { label: string; note: string; value: n
 
 function KindTable({ report }: { report: TechnicalReport }) {
   const rows = [
-    { key: 'installation' as WorkKind, label: 'Lắp đặt', value: report.summary.installations },
-    { key: 'repair' as WorkKind, label: 'Sửa chữa', value: report.summary.repairs },
-    { key: 'maintenance' as WorkKind, label: 'Bảo trì', value: report.summary.maintenances },
-    { key: 'demo' as WorkKind, label: 'Demo / dùng thử', value: report.summary.demos },
-    { key: 'deviceService' as WorkKind, label: 'Nhận/trả thiết bị', value: report.summary.deviceServiceTickets },
-    { key: 'applicationSupport' as WorkKind, label: 'Ứng dụng xét nghiệm', value: report.summary.applicationSupport },
+    ...workKindBreakdown.map((kind) => ({ key: kind.key, label: kind.label, color: kind.color, value: report.summary[kind.key === 'deviceService' ? 'deviceServiceTickets' : kind.key === 'applicationSupport' ? 'applicationSupport' : `${kind.key}s` as 'installations' | 'repairs' | 'maintenances' | 'demos'] })),
   ];
-  const max = Math.max(0, ...rows.map((row) => row.value));
+  const total = rows.reduce((sum, row) => sum + row.value, 0);
+  let cumulative = 0;
+  const gradient = rows.map((row) => {
+    const start = total ? (cumulative / total) * 100 : 0;
+    cumulative += row.value;
+    const end = total ? (cumulative / total) * 100 : 0;
+    return `${row.color} ${start}% ${end}%`;
+  }).join(', ');
   return (
-    <Card className="p-4">
-      <h3 className="font-semibold text-[#303438]">Cơ cấu công việc</h3>
-      {max ? <div className="mt-4 grid gap-3">
-        {rows.filter((row) => row.value > 0).map((row) => (
-          <div className="grid gap-2" key={row.key}>
-            <div className="flex items-center justify-between gap-3 text-sm">
-              <span className="font-semibold text-[#202124]">{row.label}</span>
-              <strong>{row.value}</strong>
-            </div>
-            <div className="h-2 overflow-hidden rounded-full bg-[#eef0f3]">
-              <span className="block h-full rounded-full bg-primary" style={{ width: `${(row.value / max) * 100}%` }} />
-            </div>
-          </div>
-        ))}
-      </div> : <div className="mt-4 grid min-h-[148px] place-items-center rounded-lg bg-[#faf8f6] px-4 text-center text-sm text-[#77716c]">Chưa có công việc phát sinh trong kỳ này.</div>}
+    <Card className="p-4 shadow-none">
+      <div className="mb-4 flex items-center justify-between gap-3"><h3 className="font-semibold text-[#303438]">Cơ cấu theo nghiệp vụ</h3><strong className="text-sm tabular-nums text-[#303438]">{total.toLocaleString('vi-VN')} phiếu</strong></div>
+      {total ? <div className="grid items-center gap-5 sm:grid-cols-[minmax(150px,0.8fr)_minmax(0,1.2fr)]">
+        <div aria-label={`Cơ cấu ${total} phiếu theo nghiệp vụ`} className="relative mx-auto aspect-square w-full max-w-[190px] rounded-full" role="img" style={{ background: `conic-gradient(${gradient})` }}>
+          <div className="absolute inset-[22%] grid place-content-center rounded-full bg-white text-center"><strong className="text-2xl tabular-nums text-[#303438]">{total}</strong><span className="text-[11px] text-[#77716c]">phiếu</span></div>
+        </div>
+        <div className="grid gap-2">
+          {rows.map((row) => <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 border-b border-[#f1eeeb] pb-2 text-xs last:border-0" key={row.key}>
+            <span className="flex min-w-0 items-center gap-2 text-[#4e4945]"><span aria-hidden="true" className="size-2.5 shrink-0 rounded-sm" style={{ backgroundColor: row.color }} /><span className="truncate">{row.label}</span></span>
+            <strong className="tabular-nums text-[#303438]">{row.value}</strong>
+            <span className="w-10 text-right tabular-nums text-[#77716c]">{total ? `${Math.round(row.value / total * 100)}%` : '0%'}</span>
+          </div>)}
+        </div>
+      </div> : <ChartEmpty message="Chưa có công việc phát sinh trong kỳ này." />}
     </Card>
   );
 }
@@ -709,7 +737,7 @@ function TrendPanel({ from, rows, to }: { from: string; rows: WorkReportRow[]; t
   const max = Math.max(1, ...buckets.map(metricValue));
   return (
     <section className="min-w-0 rounded-xl border border-[#e8e3df] bg-white p-4 sm:p-5">
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold text-[#303438]">Xu hướng công việc</h3><p className="mt-1 text-xs text-[#77716c]">Chọn nghiệp vụ để xem nhịp phát sinh theo kỳ</p></div><div className="text-right"><strong className="block text-lg tabular-nums text-[#303438]">{total.toLocaleString('vi-VN')}</strong><span className="text-[11px] text-[#77716c]">{metricMeta?.label ?? 'Tất cả hồ sơ'}</span></div></div>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3"><h3 className="font-semibold text-[#303438]">Xu hướng công việc</h3><div className="text-right"><strong className="block text-lg tabular-nums text-[#303438]">{total.toLocaleString('vi-VN')}</strong><span className="text-[11px] text-[#77716c]">{metricMeta?.label ?? 'Tất cả hồ sơ'}</span></div></div>
       <div aria-label="Chọn chỉ số biểu đồ" className="mb-4 flex flex-wrap gap-1 rounded-lg bg-[#f7f5f3] p-1" role="group">
         <button aria-pressed={metric === 'all'} className={`min-h-9 rounded-md px-2.5 text-xs font-semibold transition-colors ${metric === 'all' ? 'bg-white text-[#8f1d2c] shadow-sm' : 'text-[#68615e] hover:bg-white/70'}`} onClick={() => setMetric('all')} type="button">Tất cả</button>
         {workKindBreakdown.map((item) => <button aria-pressed={metric === item.key} className={`min-h-9 rounded-md px-2.5 text-xs font-semibold transition-colors ${metric === item.key ? 'bg-white text-[#8f1d2c] shadow-sm' : 'text-[#68615e] hover:bg-white/70'}`} key={item.key} onClick={() => setMetric(item.key)} type="button">{item.shortLabel}</button>)}
@@ -732,19 +760,133 @@ function TrendPanel({ from, rows, to }: { from: string; rows: WorkReportRow[]; t
   );
 }
 
-function EngineerWorkChart({ rows, engineers }: { rows: TechnicalReportGroup[]; engineers: EngineerFilterOption[] }) {
-  const ranked = [...rows].filter((row) => row.total > 0).sort((a, b) => b.total - a.total);
-  const visible = ranked.slice(0, 8);
-  const max = Math.max(1, ...visible.map((row) => row.total));
-  return <section className="min-w-0 rounded-xl border border-[#e8e3df] bg-white p-4"><div className="mb-3 flex items-start justify-between gap-3"><div><h3 className="font-semibold text-[#303438]">Khối lượng theo kỹ sư</h3><p className="mt-1 text-xs text-[#77716c]">Tổng hồ sơ, phân tách theo loại công việc</p></div><span className="text-xs text-[#77716c]">{ranked.length ? `Top ${visible.length} / ${ranked.length}` : '0 kỹ sư'}</span></div>{visible.length ? <><WorkTypeLegend /><div className="mt-4 grid gap-3">{visible.map((row) => {
-    const engineer = engineers.find((item) => item.id === row.id);
-    return <div className="grid grid-cols-[minmax(0,1fr)_34px] items-center gap-x-2 gap-y-1.5 sm:grid-cols-[minmax(120px,0.9fr)_minmax(80px,2fr)_30px] sm:gap-x-3" key={row.id}>
-      <span className="flex min-w-0 items-center gap-2 sm:row-span-2"><EngineerAvatar className="size-7 text-[9px]" name={row.label} photoUrl={engineer?.engineerProfile?.photoUrl} /><span className="truncate text-xs font-medium text-[#4e4945]" title={row.label}>{row.label}</span></span>
-      <WorkBreakdownBar max={max} row={row} />
-      <strong className="text-right text-xs tabular-nums text-[#303438]">{row.total}</strong>
-      <span className="col-start-1 row-start-2 pl-9 text-[10px] text-[#817a75] sm:col-start-2 sm:row-start-auto sm:pl-0">{formatGroupBreakdown(row)}</span>
-    </div>;
-  })}</div></> : <ChartEmpty message="Chưa có dữ liệu phân công trong kỳ này." />}</section>;
+function EngineerWorkChart({ rows, engineers, selectedEngineerId }: { rows: TechnicalReportGroup[]; engineers: EngineerFilterOption[]; selectedEngineerId: string }) {
+  const [orientation, setOrientation] = useState<'horizontal' | 'columns'>('horizontal');
+  const workByEngineer = new Map(rows.map((row) => [row.id, row]));
+  const ranked = engineers.map((engineer) => ({
+    engineer,
+    work: workByEngineer.get(engineer.id) ?? { id: engineer.id, label: engineer.fullName || engineer.email, total: 0, installation: 0, repair: 0, maintenance: 0, demo: 0, deviceService: 0, applicationSupport: 0, customers: 0, machines: 0, lastWorkedAt: null },
+  })).filter(({ engineer }) => !selectedEngineerId || engineer.id === selectedEngineerId)
+    .sort((first, second) => second.work.total - first.work.total || (first.engineer.fullName || first.engineer.email).localeCompare(second.engineer.fullName || second.engineer.email, 'vi'));
+  const max = Math.max(1, ...ranked.map(({ work }) => work.total));
+  const chartWidth = Math.max(640, ranked.length * 84);
+  return <section className="min-w-0 rounded-xl border border-[#e8e3df] bg-white p-4">
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold text-[#303438]">Hồ sơ theo kỹ sư và nghiệp vụ</h3><div className="flex items-center gap-3"><span className="text-xs text-[#77716c]">{ranked.length} kỹ sư</span><div aria-label="Kiểu biểu đồ kỹ sư" className="inline-flex rounded-lg border border-[#e8e3df] bg-[#f8f6f4] p-1" role="group"><button aria-pressed={orientation === 'horizontal'} className={`rounded-md px-2.5 py-1.5 text-xs font-semibold ${orientation === 'horizontal' ? 'bg-white text-[#8f1d2c] shadow-sm' : 'text-[#68615e]'}`} onClick={() => setOrientation('horizontal')} type="button">Thanh ngang</button><button aria-pressed={orientation === 'columns'} className={`rounded-md px-2.5 py-1.5 text-xs font-semibold ${orientation === 'columns' ? 'bg-white text-[#8f1d2c] shadow-sm' : 'text-[#68615e]'}`} onClick={() => setOrientation('columns')} type="button">Cột đứng</button></div></div></div>
+    {ranked.length ? <><WorkTypeLegend />{orientation === 'horizontal' ? <div className="mt-4 grid gap-3 rounded-lg bg-[#fbfaf9] p-3">
+      {ranked.map(({ engineer, work }) => <div aria-label={`${engineer.fullName || engineer.email}: ${work.total} hồ sơ. ${formatGroupBreakdown(work)}`} className="grid grid-cols-[minmax(130px,0.8fr)_minmax(0,2fr)_36px] items-center gap-3" key={engineer.id} title={`${engineer.fullName || engineer.email}: ${formatGroupBreakdown(work)}`}>
+        <span className="truncate text-xs font-medium text-[#4e4945]" title={engineer.fullName || engineer.email}>{engineer.fullName || engineer.email}</span>
+        <div className="flex h-3.5 min-w-0 overflow-hidden rounded-full bg-[#f1eeeb]" role="img">
+          {workKindBreakdown.map(({ key, color }) => {
+            const value = groupWorkCount(work, key);
+            return value ? <span key={key} style={{ backgroundColor: color, width: `${(value / max) * 100}%`, flexShrink: 0 }} /> : null;
+          })}
+        </div>
+        <strong className="text-right text-xs tabular-nums text-[#393532]">{work.total}</strong>
+      </div>)}
+    </div> : <div className="mt-4 overflow-x-auto rounded-lg bg-[#fbfaf9] px-2 pt-3">
+      <div className="grid min-h-[250px] items-end gap-2 border-b border-[#e8e3df] pb-2" style={{ gridTemplateColumns: `repeat(${ranked.length}, minmax(56px, 1fr))`, minWidth: `${chartWidth}px`, backgroundImage: 'linear-gradient(to top, transparent 24%, #ece8e4 25%, transparent 25.5%, transparent 49%, #ece8e4 50%, transparent 50.5%, transparent 74%, #ece8e4 75%, transparent 75.5%)' }}>
+        {ranked.map(({ engineer, work }) => <div aria-label={`${engineer.fullName || engineer.email}: ${work.total} hồ sơ`} className="grid h-full grid-rows-[auto_1fr_auto] items-end gap-2 text-center" key={engineer.id} title={`${engineer.fullName || engineer.email}: ${formatGroupBreakdown(work)}`}>
+          <strong className="text-[10px] tabular-nums text-[#393532]">{work.total}</strong>
+          <div className="flex h-full items-end justify-center"><div className="flex h-full w-full max-w-10 flex-col-reverse overflow-hidden rounded-t-md" role="img">
+            {workKindBreakdown.map(({ key, color }) => {
+              const value = groupWorkCount(work, key);
+              return value ? <span key={key} style={{ backgroundColor: color, height: `${(value / max) * 100}%`, flexShrink: 0 }} /> : null;
+            })}
+          </div></div>
+          <span className="max-w-full truncate text-[10px] text-[#625c58]" title={engineer.fullName || engineer.email}>{engineer.fullName || engineer.email}</span>
+        </div>)}
+      </div>
+    </div>}</> : <ChartEmpty message="Chưa có kỹ sư trong phạm vi báo cáo." />}
+  </section>;
+}
+
+const EMPTY_WORKDAY_ENGINEERS: EngineerWorkdaySummary['engineers'] = [];
+
+function WorkdaysByEngineerPanel({ selectedEngineerId }: { selectedEngineerId: string }) {
+  const currentYear = new Date().getFullYear();
+  const [year, setYear] = useState(currentYear);
+  const [mode, setMode] = useState<'compare' | 'individual'>('compare');
+  const [engineerId, setEngineerId] = useState(selectedEngineerId);
+  const [month, setMonth] = useState('all');
+  const [search, setSearch] = useState('');
+
+  useEffect(() => {
+    if (selectedEngineerId) {
+      setEngineerId(selectedEngineerId);
+    }
+  }, [selectedEngineerId]);
+
+  const query = useQuery({
+    queryKey: ['reports', 'engineer-workdays', year],
+    queryFn: () => {
+      const params = new URLSearchParams({ from: `${year}-01-01`, to: `${year}-12-31` });
+      return apiFetch<EngineerWorkdaySummary>(`/daily-work-notes/workday-summary?${params.toString()}`);
+    },
+  });
+  const engineers = query.data?.engineers ?? EMPTY_WORKDAY_ENGINEERS;
+  const rankedEngineers = useMemo(() => engineers.map((engineer) => {
+    const dates = [...new Set(engineer.workDates.map((date) => date.slice(0, 10)))];
+    const monthlyDays = Array.from({ length: 12 }, (_, index) => dates.filter((date) => Number(date.slice(5, 7)) === index + 1).length);
+    const value = month === 'all' ? dates.length : monthlyDays[Number(month) - 1] ?? 0;
+    return { engineer, monthlyDays, total: dates.length, value };
+  }).sort((first, second) => second.value - first.value || (first.engineer.fullName || first.engineer.email || '').localeCompare(second.engineer.fullName || second.engineer.email || '', 'vi')), [engineers, month]);
+  const selected = rankedEngineers.find(({ engineer }) => engineer.id === engineerId) ?? rankedEngineers[0];
+  useEffect(() => {
+    if (!query.isSuccess) return;
+    if (!engineerId && rankedEngineers.length) setEngineerId(rankedEngineers[0].engineer.id);
+    else if (engineerId && !rankedEngineers.some(({ engineer }) => engineer.id === engineerId)) setEngineerId(rankedEngineers[0]?.engineer.id || '');
+  }, [engineerId, query.isSuccess, rankedEngineers]);
+  const visibleEngineers = useMemo(() => rankedEngineers.filter(({ engineer }) => (engineer.fullName || engineer.email || '').toLocaleLowerCase('vi').includes(search.trim().toLocaleLowerCase('vi'))), [rankedEngineers, search]);
+  const maximum = Math.max(1, ...visibleEngineers.map(({ value }) => value));
+  const individualMaximum = Math.max(1, ...(selected?.monthlyDays ?? []));
+  const annualDays = selected?.total ?? 0;
+
+  return <section className="min-w-0 rounded-xl border border-[#e8e3df] bg-white p-4">
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div><h3 className="font-semibold text-[#303438]">Ngày công tác theo kỹ sư</h3></div>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="inline-flex rounded-lg border border-[#e8e3df] bg-[#f8f6f4] p-1">
+          <button aria-pressed={mode === 'compare'} className={`rounded-md px-3 py-1.5 text-xs font-semibold ${mode === 'compare' ? 'bg-white text-[#8f1d2c] shadow-sm' : 'text-[#68615e]'}`} onClick={() => setMode('compare')} type="button">So sánh kỹ sư</button>
+          <button aria-pressed={mode === 'individual'} className={`rounded-md px-3 py-1.5 text-xs font-semibold ${mode === 'individual' ? 'bg-white text-[#8f1d2c] shadow-sm' : 'text-[#68615e]'}`} onClick={() => setMode('individual')} type="button">Từng kỹ sư</button>
+        </div>
+        <label className="flex items-center gap-2 text-xs font-semibold text-[#625c58]">Năm
+          <NativeSelect className={reportFieldClass} onChange={(event) => setYear(Number(event.target.value))} value={year}>
+            {Array.from({ length: 7 }, (_, index) => currentYear - 5 + index).map((optionYear) => <option key={optionYear} value={optionYear}>{optionYear}</option>)}
+          </NativeSelect>
+        </label>
+        {mode === 'compare' ? <label className="flex items-center gap-2 text-xs font-semibold text-[#625c58]">Kỳ
+          <NativeSelect className={reportFieldClass} onChange={(event) => setMonth(event.target.value)} value={month}>
+            <option value="all">Cả năm</option>
+            {Array.from({ length: 12 }, (_, index) => <option key={index} value={String(index + 1)}>Tháng {index + 1}</option>)}
+          </NativeSelect>
+        </label> : <label className="flex items-center gap-2 text-xs font-semibold text-[#625c58]">Kỹ sư
+          <NativeSelect className={reportFieldClass} onChange={(event) => setEngineerId(event.target.value)} value={engineerId}>
+            {rankedEngineers.map(({ engineer }) => <option key={engineer.id} value={engineer.id}>{engineer.fullName || engineer.email}</option>)}
+          </NativeSelect>
+        </label>}
+      </div>
+    </div>
+    {query.isLoading ? <div className="grid min-h-40 place-items-center"><Loader2 className="animate-spin text-[#8f1d2c]" size={20} /></div>
+      : query.error ? <Notice message={query.error instanceof Error ? query.error.message : 'Không tải được lịch công tác.'} />
+        : !rankedEngineers.length ? <ChartEmpty message="Chưa có danh sách kỹ sư." />
+          : mode === 'compare' ? <div className="grid gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#77716c]"><span>{month === 'all' ? `Tổng ngày trong năm ${year}` : `Ngày công tác tháng ${month}/${year}`} · {visibleEngineers.length} kỹ sư</span><Input aria-label="Tìm kỹ sư trong biểu đồ" className="h-8 w-48" onChange={(event) => setSearch(event.target.value)} placeholder="Tìm kỹ sư" value={search} /></div>
+            {visibleEngineers.length ? <div className="overflow-x-auto rounded-lg bg-[#fbfaf9] px-2 pt-3">
+              <div className="grid min-h-[260px] items-end gap-2 border-b border-[#e8e3df] pb-2" style={{ gridTemplateColumns: `repeat(${visibleEngineers.length}, minmax(56px, 1fr))`, minWidth: `${Math.max(560, visibleEngineers.length * 72)}px`, backgroundImage: 'linear-gradient(to top, transparent 24%, #ece8e4 25%, transparent 25.5%, transparent 49%, #ece8e4 50%, transparent 50.5%, transparent 74%, #ece8e4 75%, transparent 75.5%)' }}>
+                {visibleEngineers.map(({ engineer, value }) => <div aria-label={`${engineer.fullName || engineer.email || 'Kỹ sư'}: ${value} ngày`} className="grid h-full grid-rows-[auto_1fr_auto] items-end gap-2 text-center" key={engineer.id} title={`${engineer.fullName || engineer.email || 'Kỹ sư'}: ${value} ngày`}>
+                  <strong className="text-[10px] tabular-nums text-[#393532]">{value}</strong>
+                  <div className="flex h-full items-end justify-center"><div className="w-8 rounded-t bg-[#8f1d2c] transition-[height]" style={{ height: value ? `${Math.max((value / maximum) * 100, 2)}%` : 0 }} /></div>
+                  <span className="max-w-full truncate text-[10px] text-[#625c58]" title={engineer.fullName || engineer.email || ''}>{engineer.fullName || engineer.email || 'Chưa có tên'}</span>
+                </div>)}
+              </div>
+            </div> : <ChartEmpty message="Không tìm thấy kỹ sư." />}
+          </div> : selected ? <>
+            <div className="mb-3 flex items-baseline gap-2"><strong className="text-2xl tabular-nums text-[#303438]">{annualDays}</strong><span className="text-xs text-[#77716c]">ngày trong năm {year}</span></div>
+            <div className="grid grid-cols-6 gap-2 sm:grid-cols-12">
+              {selected.monthlyDays.map((value, index) => <div className="grid min-w-0 justify-items-center gap-1.5" key={index}><span className="text-[10px] font-semibold tabular-nums text-[#625c58]">{value}</span><div className="flex h-32 w-full items-end justify-center rounded bg-[#f7f5f3] p-1"><div className="w-full max-w-8 rounded-t bg-[#8f1d2c] transition-[height]" style={{ height: value ? `${Math.max((value / individualMaximum) * 100, 4)}%` : 0 }} /></div><span className="text-[10px] text-[#77716c]">T{index + 1}</span></div>)}
+            </div>
+          </> : null}
+  </section>;
 }
 
 function ChartEmpty({ message }: { message: string }) {
@@ -1067,8 +1209,18 @@ function uniqueOptions(options: Array<{ id: string; label: string }>) {
 
 function buildTrendBuckets(rows: WorkReportRow[], from: string, to: string) {
   const periodDays = Math.ceil((new Date(`${to}T00:00:00`).getTime() - new Date(`${from}T00:00:00`).getTime()) / 86400000);
-  const mode = periodDays > 365 ? 'month' : periodDays > 35 ? 'week' : 'day';
+  const mode = periodDays > 180 ? 'month' : periodDays > 35 ? 'week' : 'day';
   const groups = new Map<string, { total: number; counts: Record<WorkKind, number> }>();
+  const cursor = new Date(`${from}T00:00:00`);
+  const end = new Date(`${to}T00:00:00`);
+  if (mode === 'month') cursor.setDate(1);
+  if (mode === 'week') cursor.setDate(cursor.getDate() - ((cursor.getDay() + 6) % 7));
+  while (cursor <= end) {
+    const key = mode === 'month' ? `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}-01` : toDateInput(cursor);
+    groups.set(key, { total: 0, counts: { installation: 0, repair: 0, maintenance: 0, demo: 0, deviceService: 0, applicationSupport: 0 } });
+    if (mode === 'month') cursor.setMonth(cursor.getMonth() + 1);
+    else cursor.setDate(cursor.getDate() + (mode === 'week' ? 7 : 1));
+  }
   rows.forEach((row) => {
     const date = new Date(`${dateKey(row.date)}T00:00:00`);
     if (Number.isNaN(date.getTime())) return;

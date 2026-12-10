@@ -877,6 +877,20 @@ model MachineModel {
   @@index([status])
 }
 
+model UltrasoundProbeModel {
+  id          String             @id @default(cuid())
+  code        String             @unique
+  name        String
+  probeName   String?
+  description String?            @db.Text
+  status      BusinessLineStatus @default(ACTIVE)
+  sortOrder   Int                @default(0)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@index([status, sortOrder])
+}
+
 model MachineComponent {
   id String @id @default(cuid())
 

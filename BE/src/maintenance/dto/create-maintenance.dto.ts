@@ -43,6 +43,10 @@ export class CreateMaintenanceDto extends UsedPartsContainerDto {
   scheduledDate?: string;
 
   @IsOptional()
+  @IsDateString()
+  completedAt?: string;
+
+  @IsOptional()
   @IsArray()
   @IsString({ each: true })
   checklist?: string[];

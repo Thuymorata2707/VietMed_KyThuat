@@ -47,6 +47,11 @@ export class CustomersController {
     return this.customersService.getSummary(query, user);
   }
 
+  @Get('province-counts')
+  getProvinceCounts(@CurrentUser() user: RequestUser) {
+    return this.customersService.getProvinceCounts(user);
+  }
+
   @Get('types')
   getTypes() {
     return this.customersService.getTypes();

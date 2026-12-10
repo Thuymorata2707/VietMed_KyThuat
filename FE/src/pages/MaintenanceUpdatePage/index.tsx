@@ -4,9 +4,10 @@ import { ArrowLeft, Loader2, Save, Trash2 } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ApiUser, Paginated, apiFetch, apiFetchAllPages } from '../../api';
+import { ApiUser, apiFetch, apiFetchAllPages } from '../../api';
 import { getRoleName } from '../../auth/roles';
 import { CustomerSiteFields } from '../../components/CustomerSiteFields';
+import { EngineerPicker } from '../../components/EngineerPicker';
 import { Notice } from '../../components/Notice';
 import { DateInput } from '../../components/DateInput';
 import { MachineAccessoryEditor } from '../../components/MachineAccessoryEditor';
@@ -37,17 +38,23 @@ import { buildUsedParts, fetchModelAccessories, normalizeUsedPartsPayload } from
 import { attachmentOptionsByKind } from '../EngineerTasksPage/constants';
 import type { MaintenanceTask } from '../EngineerTasksPage/types';
 import { statusLabel } from '../EngineerTasksPage/utils';
+import { isTechnicalUser } from '../../utils/technicalUsers';
 
 type EngineerOption = {
   id: string;
   fullName?: string | null;
   email: string;
+  engineerProfile?: unknown;
+  role?: { name?: string | null } | null;
+  roleName?: string | null;
+  status?: string | null;
 };
 
 type StockMachine = {
   id: string;
   machineCode?: string | null;
   serialNumber?: string | null;
+  warrantyEndDate?: string | null;
   modelName?: string | null;
   name?: string | null;
   machineModel?: { id?: string | null } | null;
@@ -55,6 +62,7 @@ type StockMachine = {
 };
 
 type MaintenanceForm = {
+  completedAt: string;
   status: string;
   type: string;
   engineerId: string;
@@ -179,8 +187,8 @@ export function MaintenanceUpdatePage({ user }: { user: ApiUser }) {
 
   async function loadEngineers() {
     try {
-      const response = await apiFetch<Paginated<EngineerOption>>('/users?limit=100&roleName=engineer');
-      setEngineers(response.data);
+      const response = await apiFetchAllPages<EngineerOption>('/users?status=ACTIVE');
+      setEngineers(response.filter(isTechnicalUser));
     } catch {
       setEngineers([]);
     }
@@ -242,6 +250,7 @@ export function MaintenanceUpdatePage({ user }: { user: ApiUser }) {
         method: 'PATCH',
         body: JSON.stringify({
           status: form.status,
+          completedAt: form.completedAt || undefined,
           ...(isAdmin
             ? {
                 type: form.type,
@@ -394,19 +403,10 @@ export function MaintenanceUpdatePage({ user }: { user: ApiUser }) {
                   </label>
                 ) : null}
                 {isAdmin ? (
-                  <label className={labelClass}>
-                    Kỹ sư
-                    <NativeSelect className={fieldClass} onChange={(event) => updateForm({ engineerId: event.target.value })} value={form.engineerId}>
-                      <option value="">Chưa phân công</option>
-                      {engineers.map((engineer) => (
-                        <option key={engineer.id} value={engineer.id}>
-                          {engineer.fullName || engineer.email}
-                        </option>
-                      ))}
-                    </NativeSelect>
-                  </label>
+                  <EngineerPicker className="content-start" engineers={engineers} label="Kỹ sư" mode="single" onChange={(ids) => updateForm({ engineerId: ids[0] || '' })} value={form.engineerId ? [form.engineerId] : []} />
                 ) : null}
                 <DateInput className={labelClass} label="Ngày bảo trì" onChange={(value) => updateForm({ scheduledDate: value })} value={form.scheduledDate} />
+                <DateInput className={labelClass} label="Ngày kết thúc bảo trì" onChange={(value) => updateForm({ completedAt: value })} value={form.completedAt} />
                 <DateInput className={labelClass} label="Lịch bảo trì tiếp theo" onChange={(value) => updateForm({ nextDueDate: value })} value={form.nextDueDate} />
                 <WorkMachineModelFields
                   deviceName={form.deviceName}
@@ -555,6 +555,7 @@ export function MaintenanceUpdatePage({ user }: { user: ApiUser }) {
 
 function emptyForm(): MaintenanceForm {
   return {
+    completedAt: '',
     status: 'IN_PROGRESS',
     type: 'PERIODIC',
     engineerId: '',
@@ -578,6 +579,7 @@ function emptyForm(): MaintenanceForm {
 function buildForm(maintenance: MaintenanceTask): MaintenanceForm {
   const c = maintenance.customer || maintenance.machine?.customer;
   return {
+    completedAt: dateInputValue(maintenance.completedAt),
     status: maintenance.status || 'IN_PROGRESS',
     type: maintenance.type || 'PERIODIC',
     engineerId: maintenance.engineer?.id || '',

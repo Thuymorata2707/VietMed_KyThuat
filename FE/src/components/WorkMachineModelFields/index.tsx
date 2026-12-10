@@ -2,6 +2,7 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { ModelInfoFields } from '../ModelInfoFields';
 import { machineDisplayName, machineModelOptionLabel, machineProductName } from '../../utils/machineDisplayName';
+import { getWarrantyStatus } from '../../utils/warrantyStatus';
 
 export type WorkMachineOption = {
   id: string;
@@ -9,6 +10,7 @@ export type WorkMachineOption = {
   serialNumber?: string | null;
   modelName?: string | null;
   name?: string | null;
+  warrantyEndDate?: string | null;
   machineModel?: { id?: string | null } | null;
 };
 
@@ -98,10 +100,16 @@ export function WorkMachineModelFields({
           ) : null}
           {installedMachines.map((machine) => (
             <option key={machine.id} value={machine.id}>
-              {[machine.machineCode, machine.serialNumber ? `S/N ${machine.serialNumber}` : '', machine.modelName || machine.name].filter(Boolean).join(' - ')}
+              {[machine.machineCode, machine.serialNumber ? `S/N ${machine.serialNumber}` : '', machine.modelName || machine.name, getWarrantyStatus(machine.warrantyEndDate).label].filter(Boolean).join(' - ')}
             </option>
           ))}
         </NativeSelect>
+        {selectedMachine ? (
+          <span className={`-mt-1 text-xs font-semibold ${getWarrantyStatus(selectedMachine.warrantyEndDate).className}`}>
+            Bảo hành: {getWarrantyStatus(selectedMachine.warrantyEndDate).label}
+            {selectedMachine.warrantyEndDate ? ` · đến ${new Date(selectedMachine.warrantyEndDate).toLocaleDateString('vi-VN')}` : ''}
+          </span>
+        ) : null}
       </label>
       <label className={labelClassName}>
         {lockedByMachine ? 'Model máy' : 'Model / tên thiết bị'}

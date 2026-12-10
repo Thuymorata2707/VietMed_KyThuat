@@ -5,9 +5,11 @@ import { ArrowLeft, Loader2, Save, Trash2 } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ApiUser, Paginated, apiFetch, apiFetchAllPages } from '../../api';
+import { ApiUser, apiFetch, apiFetchAllPages } from '../../api';
 import { getRoleName } from '../../auth/roles';
 import { CustomerSiteFields } from '../../components/CustomerSiteFields';
+import { DateInput } from '../../components/DateInput';
+import { EngineerPicker } from '../../components/EngineerPicker';
 import { DeleteRequestReviewPanel } from '../../components/DeleteRequestReviewPanel';
 import { DeleteTicketDialog } from '../../components/DeleteTicketDialog';
 import { Notice } from '../../components/Notice';
@@ -36,17 +38,23 @@ import { buildUsedParts, fetchModelAccessories, normalizeUsedPartsPayload } from
 import { attachmentOptionsByKind } from '../EngineerTasksPage/constants';
 import type { RepairTask } from '../EngineerTasksPage/types';
 import { statusLabel } from '../EngineerTasksPage/utils';
+import { isTechnicalUser } from '../../utils/technicalUsers';
 
 type EngineerOption = {
   id: string;
   fullName?: string | null;
   email: string;
+  engineerProfile?: unknown;
+  role?: { name?: string | null } | null;
+  roleName?: string | null;
+  status?: string | null;
 };
 
 type StockMachine = {
   id: string;
   machineCode?: string | null;
   serialNumber?: string | null;
+  warrantyEndDate?: string | null;
   modelName?: string | null;
   name?: string | null;
   machineModel?: { id?: string | null } | null;
@@ -54,6 +62,9 @@ type StockMachine = {
 };
 
 type RepairForm = {
+  completedAt: string;
+  scheduledDate: string;
+  reportedAt: string;
   status: string;
   priority: string;
   engineerId: string;
@@ -185,8 +196,8 @@ export function RepairUpdatePage({ user }: { user: ApiUser }) {
 
   async function loadEngineers() {
     try {
-      const response = await apiFetch<Paginated<EngineerOption>>('/users?limit=100&roleName=engineer');
-      setEngineers(response.data);
+      const response = await apiFetchAllPages<EngineerOption>('/users?status=ACTIVE');
+      setEngineers(response.filter(isTechnicalUser));
     } catch {
       setEngineers([]);
     }
@@ -252,6 +263,9 @@ export function RepairUpdatePage({ user }: { user: ApiUser }) {
         method: 'PATCH',
         body: JSON.stringify({
           status: form.status,
+          reportedAt: form.reportedAt || undefined,
+          scheduledDate: form.scheduledDate || null,
+          completedAt: form.completedAt || undefined,
           ...(isAdmin
             ? {
                 priority: form.priority,
@@ -373,60 +387,59 @@ export function RepairUpdatePage({ user }: { user: ApiUser }) {
                 <span className={stepBadgeClass}>1</span>
                 <div>
                   <span className={eyebrowClass}>Điều phối</span>
-                  <h2 className={sectionTitleClass}>Tiến độ phiếu</h2>
+                  <h2 className={sectionTitleClass}>Thông tin xử lý</h2>
                 </div>
               </div>
 
-              <div className="grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-4">
-                <label className={labelClass}>
-                  Trạng thái xử lý
-                  <NativeSelect className={fieldClass} onChange={(event) => updateForm({ status: event.target.value })} required value={form.status}>
-                    {statusOptionsForCurrent(form.status).map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </label>
-                {isAdmin ? (
+              <div className="grid min-w-0 gap-5">
+                <div className="grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-3">
                   <label className={labelClass}>
-                    Mức ưu tiên
-                    <NativeSelect className={fieldClass} onChange={(event) => updateForm({ priority: event.target.value })} value={form.priority}>
-                      <option value="LOW">Thấp</option>
-                      <option value="NORMAL">Bình thường</option>
-                      <option value="HIGH">Cao</option>
-                      <option value="URGENT">Khẩn cấp</option>
-                    </NativeSelect>
-                  </label>
-                ) : null}
-                {isAdmin ? (
-                  <label className={labelClass}>
-                    Kỹ sư xử lý
-                    <NativeSelect className={fieldClass} onChange={(event) => updateForm({ engineerId: event.target.value })} value={form.engineerId}>
-                      <option value="">Chưa phân công</option>
-                      {engineers.map((engineer) => (
-                        <option key={engineer.id} value={engineer.id}>
-                          {engineer.fullName || engineer.email}
+                    Trạng thái xử lý
+                    <NativeSelect className={fieldClass} onChange={(event) => updateForm({ status: event.target.value })} required value={form.status}>
+                      {statusOptionsForCurrent(form.status).map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
                         </option>
                       ))}
                     </NativeSelect>
                   </label>
+                  {isAdmin ? (
+                    <label className={labelClass}>
+                      Mức ưu tiên
+                      <NativeSelect className={fieldClass} onChange={(event) => updateForm({ priority: event.target.value })} value={form.priority}>
+                        <option value="LOW">Thấp</option>
+                        <option value="NORMAL">Bình thường</option>
+                        <option value="HIGH">Cao</option>
+                        <option value="URGENT">Khẩn cấp</option>
+                      </NativeSelect>
+                    </label>
+                  ) : null}
+                  <DateInput className={labelClass} label="Ngày báo lỗi" onChange={(value) => updateForm({ reportedAt: value })} value={form.reportedAt} />
+                </div>
+
+                {isAdmin ? (
+                  <EngineerPicker className="content-start" engineers={engineers} label="Kỹ sư xử lý" mode="single" onChange={(ids) => updateForm({ engineerId: ids[0] || '' })} value={form.engineerId ? [form.engineerId] : []} />
                 ) : null}
-                <Button
-                  className="self-end"
-                  variant="outline"
-                  disabled={form.status === 'COMPLETED' || form.status === 'CANCELLED'}
-                  onClick={() => updateForm({ status: 'COMPLETED' })}
-                  type="button"
-                >
-                  Hoàn thành
-                </Button>
               </div>
             </div>
 
             <div className={panelClass}>
               <div className={sectionHeaderClass}>
                 <span className={stepBadgeClass}>2</span>
+                <div>
+                  <span className={eyebrowClass}>Kế hoạch</span>
+                  <h2 className={sectionTitleClass}>Lịch sửa chữa</h2>
+                </div>
+              </div>
+              <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+                <DateInput className={labelClass} label="Ngày dự kiến sửa chữa" onChange={(value) => updateForm({ scheduledDate: value })} value={form.scheduledDate} />
+                <DateInput className={labelClass} label="Ngày kết thúc sửa chữa" onChange={(value) => updateForm({ completedAt: value })} value={form.completedAt} />
+              </div>
+            </div>
+
+            <div className={panelClass}>
+              <div className={sectionHeaderClass}>
+                <span className={stepBadgeClass}>3</span>
                 <div>
                   <span className={eyebrowClass}>Tiếp nhận</span>
                   <h2 className={sectionTitleClass}>Thiết bị sửa chữa</h2>
@@ -641,6 +654,9 @@ export function RepairUpdatePage({ user }: { user: ApiUser }) {
 
 function emptyForm(): RepairForm {
   return {
+    completedAt: '',
+    scheduledDate: '',
+    reportedAt: '',
     status: 'IN_PROGRESS',
     priority: 'NORMAL',
     engineerId: '',
@@ -670,6 +686,9 @@ function emptyForm(): RepairForm {
 function buildForm(repair: RepairTask): RepairForm {
   const c = repair.customer || repair.machine?.customer;
   return {
+    completedAt: dateInputValue(repair.completedAt),
+    scheduledDate: dateInputValue(repair.scheduledDate),
+    reportedAt: dateInputValue(repair.reportedAt),
     status: repair.status || 'IN_PROGRESS',
     priority: repair.priority || 'NORMAL',
     engineerId: repair.engineer?.id || '',
@@ -694,6 +713,13 @@ function buildForm(repair: RepairTask): RepairForm {
     totalRepairCost: repair.totalRepairCost || '',
     warrantyTerm: repair.warrantyTerm || '',
   };
+}
+
+function dateInputValue(value?: string | null) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
 function statusOptionsForCurrent(status: string) {

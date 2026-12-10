@@ -199,9 +199,10 @@ export class MachinesService {
           ...this.defaultInclude(),
           accessories: this.machineAccessoriesRelationInclude(),
         },
-        orderBy: {
-          createdAt: 'desc',
-        },
+        orderBy:
+          query.inventoryStatus === MachineInventoryStatus.INSTALLED
+            ? [{ installDate: 'desc' }, { createdAt: 'desc' }]
+            : { createdAt: 'desc' },
         skip: (page - 1) * limit,
         take: limit,
       }),

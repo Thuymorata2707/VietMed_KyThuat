@@ -72,6 +72,24 @@ export const ultrasoundProbeOptions = ultrasoundProbeCodes.map((code) => ({
   value: code,
 }));
 
+export type UltrasoundProbeModelOption = { id: string; code: string; name: string; status?: 'ACTIVE' | 'INACTIVE' };
+
+export function probeOptionsForTemplates<T extends { id?: string; code?: string | null; name?: string | null; componentName?: string | null }>(templates: T[]) {
+  const templateOptions = templates
+    .filter((template) => {
+      const componentName = template.componentName?.toLocaleLowerCase('vi') || '';
+      return componentName.includes('đầu dò') || componentName.includes('probe') || ultrasoundProbeCodes.includes((template.code || '').toUpperCase() as (typeof ultrasoundProbeCodes)[number]);
+    })
+    .filter((template) => Boolean(template.code || template.name))
+    .map((template) => ({
+      id: template.id,
+      label: template.code || template.name || '',
+      value: template.code || template.name || '',
+    }));
+
+  return templateOptions.length ? templateOptions : ultrasoundProbeOptions.map((option) => ({ ...option, id: undefined }));
+}
+
 export function isUltrasoundMachineModel(model?: {
   code?: string | null;
   name?: string | null;

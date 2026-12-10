@@ -143,8 +143,11 @@ export class RepairsService {
             priority: dto.priority ?? RepairPriority.NORMAL,
             status: selfSubmission ? RepairStatus.COMPLETED : machine ? RepairStatus.ASSIGNED : RepairStatus.PENDING,
             reportedAt: this.parseOptionalDate(dto.reportedAt) ?? new Date(),
+            scheduledDate: this.parseOptionalDate(dto.scheduledDate),
+            completedAt: selfSubmission
+              ? new Date()
+              : this.parseOptionalDate(dto.completedAt),
             assignedAt: engineerId && machine ? new Date() : null,
-            completedAt: selfSubmission ? new Date() : null,
             reviewStatus: selfSubmission ? WorkReviewStatus.PENDING : WorkReviewStatus.NOT_REQUIRED,
             resultNote: this.cleanOptionalString(dto.resultNote),
             customerFeedback: this.cleanOptionalString(dto.customerFeedback),
@@ -370,6 +373,15 @@ export class RepairsService {
                 ? undefined
                 : nextCustomerId,
             status: dto.status,
+            reportedAt: dto.reportedAt
+              ? this.parseOptionalDate(dto.reportedAt)
+              : undefined,
+            scheduledDate:
+              dto.scheduledDate === undefined
+                ? undefined
+                : dto.scheduledDate
+                  ? this.parseOptionalDate(dto.scheduledDate)
+                  : null,
             assignedAt:
               dto.engineerId !== undefined &&
               nextEngineerId &&
@@ -381,7 +393,13 @@ export class RepairsService {
                 ? new Date()
                 : undefined,
             completedAt:
-              dto.status === RepairStatus.COMPLETED ? new Date() : undefined,
+              dto.completedAt !== undefined
+                ? dto.completedAt
+                  ? this.parseOptionalDate(dto.completedAt)
+                  : null
+                : dto.status === RepairStatus.COMPLETED
+                  ? new Date()
+                  : undefined,
             reviewStatus: dto.status
               ? this.resolveReviewStatus(dto.status, actor)
               : undefined,
@@ -725,6 +743,18 @@ export class RepairsService {
           where: { id },
           data: {
             engineerId: dto.engineerId,
+            scheduledDate:
+              dto.scheduledDate === undefined
+                ? undefined
+                : dto.scheduledDate
+                  ? this.parseOptionalDate(dto.scheduledDate)
+                  : null,
+            completedAt:
+              dto.completedAt === undefined
+                ? undefined
+                : dto.completedAt
+                  ? this.parseOptionalDate(dto.completedAt)
+                  : null,
             status:
               repair.status === RepairStatus.PENDING
                 ? RepairStatus.ASSIGNED

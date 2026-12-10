@@ -132,7 +132,7 @@ export function DashboardPage({ role }: { role: RoleName; user: ApiUser }) {
             <DateInput className="dashboard-date-filter" label="Đến ngày" onChange={setCustomTo} value={customTo} />
           </div>
           <div className="dashboard-toolbar-actions">
-            {canOpenReports ? <Link className="dashboard-full-report" to={`/technical-statistics?from=${range.from}&to=${range.to}`}><ArrowUpRight size={15} />Báo cáo đầy đủ</Link> : null}
+            {canOpenReports ? <Link className="dashboard-full-report" to={`/reports?view=operations&from=${range.from}&to=${range.to}`}><ArrowUpRight size={15} />Báo cáo đầy đủ</Link> : null}
             <Button className="dashboard-refresh" disabled={refreshing} onClick={() => { void dashboardQuery.refetch(); void statisticsQuery.refetch(); }} type="button" variant="outline">
               {refreshing ? <Loader2 className="spin-icon" size={15} /> : <RefreshCw size={15} />}
               Làm mới
@@ -181,14 +181,14 @@ export function DashboardPage({ role }: { role: RoleName; user: ApiUser }) {
               <div><span>Sửa chữa</span><strong>{statisticsQuery.isLoading ? '—' : (trendSummary ? chartPoints.reduce((sum, point) => sum + point.repair, 0) : 0).toLocaleString('vi-VN')}</strong></div>
               <div><span>Bảo trì</span><strong>{statisticsQuery.isLoading ? '—' : (trendSummary ? chartPoints.reduce((sum, point) => sum + point.maintenance, 0) : 0).toLocaleString('vi-VN')}</strong></div>
               <div><span>Demo / dùng thử</span><strong>{statisticsQuery.isLoading ? '—' : (trendSummary ? chartPoints.reduce((sum, point) => sum + (point.demo ?? 0), 0) : 0).toLocaleString('vi-VN')}</strong></div>
-              {canOpenReports ? <Link to={`/technical-statistics?from=${range.from}&to=${range.to}`}>Chi tiết thống kê <ChevronRight size={15} /></Link> : null}
+              {canOpenReports ? <Link to={`/reports?view=operations&from=${range.from}&to=${range.to}`}>Chi tiết thống kê <ChevronRight size={15} /></Link> : null}
             </div>
           </Card>
 
           <Card className="dashboard-panel dashboard-engineer-panel">
             <div className="dashboard-panel-head">
               <div><span className="dashboard-eyebrow">PHÂN BỔ CÔNG VIỆC</span><h2>Theo kỹ sư</h2><p>{engineerWorks.length} kỹ sư trong danh sách</p></div>
-              {role === 'admin' || role === 'engineer' ? <Link className="dashboard-panel-link" to="/engineer-performance">Hiệu suất <ArrowUpRight size={14} /></Link> : null}
+              {role === 'admin' || role === 'engineer' ? <Link className="dashboard-panel-link" to={`/reports?view=operations&from=${range.from}&to=${range.to}`}>Hiệu suất <ArrowUpRight size={14} /></Link> : null}
             </div>
             <EngineerWorkChart engineers={engineerWorks.map((engineer) => ({ ...engineer, photoUrl: statisticsQuery.data?.filters?.engineers?.find((item) => item.id === engineer.engineerId)?.engineerProfile?.photoUrl }))} loading={statisticsQuery.isLoading} error={statisticsQuery.isError} />
           </Card>

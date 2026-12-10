@@ -20,6 +20,60 @@ import { UpdateMachineComponentDto } from './dto/update-machine-component.dto';
 export class MachineComponentsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  async findUltrasoundProbeModels(status?: string, search?: string) {
+    return this.prisma.ultrasoundProbeModel.findMany({
+      where: {
+        status: status === 'INACTIVE' ? BusinessLineStatus.INACTIVE : status === 'ACTIVE' ? BusinessLineStatus.ACTIVE : undefined,
+        OR: search?.trim() ? [
+          { code: { contains: search.trim() } },
+          { name: { contains: search.trim() } },
+          { probeName: { contains: search.trim() } },
+        ] : undefined,
+      },
+      orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }],
+    });
+  }
+
+  async createUltrasoundProbeModel(dto: { code: string; name: string; probeName?: string; description?: string; sortOrder?: number }) {
+    try {
+      return await this.prisma.ultrasoundProbeModel.create({
+        data: { code: dto.code.trim().toUpperCase(), name: dto.name.trim(), probeName: dto.probeName?.trim() || null, description: dto.description?.trim() || null, sortOrder: dto.sortOrder ?? 0 },
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw new ConflictException('Mã model đầu dò đã tồn tại.');
+      throw error;
+    }
+  }
+
+  async updateUltrasoundProbeModel(id: string, dto: { code?: string; name?: string; probeName?: string | null; description?: string | null; status?: BusinessLineStatus; sortOrder?: number }) {
+    try {
+      return await this.prisma.ultrasoundProbeModel.update({
+        where: { id },
+        data: {
+          ...(dto.code !== undefined ? { code: dto.code.trim().toUpperCase() } : {}),
+          ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+          ...(dto.probeName !== undefined ? { probeName: dto.probeName?.trim() || null } : {}),
+          ...(dto.description !== undefined ? { description: dto.description?.trim() || null } : {}),
+          ...(dto.status !== undefined ? { status: dto.status } : {}),
+          ...(dto.sortOrder !== undefined ? { sortOrder: dto.sortOrder } : {}),
+        },
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw new ConflictException('Mã model đầu dò đã tồn tại.');
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') throw new NotFoundException('Không tìm thấy model đầu dò.');
+      throw error;
+    }
+  }
+
+  async deleteUltrasoundProbeModel(id: string) {
+    try {
+      return await this.prisma.ultrasoundProbeModel.delete({ where: { id } });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') throw new NotFoundException('Không tìm thấy model đầu dò.');
+      throw error;
+    }
+  }
+
   async createComponent(dto: CreateMachineComponentDto) {
     await this.ensureMachineModelExists(dto.machineModelId);
     await this.ensureComponentCodeAvailable(dto.machineModelId, dto.code);

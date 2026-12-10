@@ -1,5 +1,5 @@
 import { NativeSelect } from '@/components/ui/native-select';
-import { SearchField } from '@/components/DataListControls';
+import { PaginationBar, SearchField } from '@/components/DataListControls';
 import { Textarea } from '@/components/ui/textarea';
 import { Archive, CheckCircle2, ClipboardCheck, Eye, Loader2, PackageCheck, RefreshCw, Search, UserCheck, Wrench } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -8,6 +8,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ApiUser, Paginated, apiFetch, apiFetchAllPages, getApiBaseUrl, getToken } from '../../api';
 import { Notice } from '../../components/Notice';
 import { PageFrame } from '../../components/PageFrame';
+import { DateInput } from '../../components/DateInput';
 import './work-assignment.css';
 import { PageTitle } from '../../components/PageTitle';
 import { Badge } from '../../components/ui/badge';
@@ -46,6 +47,8 @@ type RepairAssignment = {
   reviewNote?: string | null;
   priority?: string | null;
   reportedAt?: string | null;
+  scheduledDate?: string | null;
+  completedAt?: string | null;
   engineer?: ApiUser | null;
   assignments?: Array<{ isLead?: boolean; engineer: ApiUser }>;
   createdBy?: ApiUser | null;
@@ -61,6 +64,7 @@ type MaintenanceAssignment = {
   reviewNote?: string | null;
   type?: string | null;
   scheduledDate?: string | null;
+  completedAt?: string | null;
   engineer?: ApiUser | null;
   assignments?: Array<{ isLead?: boolean; engineer: ApiUser }>;
   machine?: WorkMachine | null;
@@ -73,6 +77,7 @@ type InstallationAssignment = {
   reviewStatus?: WorkReviewStatus | null;
   reviewNote?: string | null;
   installedAt?: string | null;
+  completedAt?: string | null;
   installedBy?: ApiUser | null;
   assignments?: Array<{ isLead?: boolean; engineer: ApiUser }>;
   plannedModelName?: string | null;
@@ -100,6 +105,8 @@ type WorkItem = {
   title: string;
   status: string;
   date?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
   engineer?: ApiUser | null;
   engineers?: ApiUser[];
   createdBy?: ApiUser | null;
@@ -108,6 +115,8 @@ type WorkItem = {
   reviewStatus?: WorkReviewStatus | null;
   reviewNote?: string | null;
 };
+
+type AssignmentDates = { startDate: string; endDate: string };
 
 type ReviewAttachment = {
   id: string;
@@ -154,6 +163,7 @@ export function AdminWorkAssignmentPage() {
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const [assignmentByKey, setAssignmentByKey] = useState<Record<string, string>>({});
+  const [assignmentDatesByKey, setAssignmentDatesByKey] = useState<Record<string, AssignmentDates>>({});
   const [workArea, setWorkArea] = useState<WorkArea>(() => searchParams.get('area') === 'dispatch' ? 'dispatch' : 'approval');
   const [kindFilter, setKindFilter] = useState<KindFilter>('all');
   const [engineerFilter, setEngineerFilter] = useState('');
@@ -225,10 +235,14 @@ export function AdminWorkAssignmentPage() {
 
   useEffect(() => {
     setAssignmentByKey(buildAssignmentMap(repairs, maintenances, installations));
+    setAssignmentDatesByKey(Object.fromEntries(buildWorkItems(repairs, maintenances, installations).map((item) => [item.key, {
+      startDate: dateInputValue(item.startDate),
+      endDate: dateInputValue(item.endDate),
+    }])));
   }, [installations, maintenances, repairs]);
 
   const assignMutation = useMutation({
-    mutationFn: async ({ engineerId, item }: { engineerId: string; item: WorkItem }) => {
+    mutationFn: async ({ engineerId, item, dates }: { engineerId: string; item: WorkItem; dates: AssignmentDates }) => {
       const endpoint =
         item.kind === 'repair'
           ? `/repairs/${item.id}/assign`
@@ -239,7 +253,9 @@ export function AdminWorkAssignmentPage() {
       await apiFetch(endpoint, {
         method: 'PATCH',
         body: JSON.stringify(
-          item.kind === 'installation' ? { installedById: engineerId } : { engineerId },
+          item.kind === 'installation'
+            ? { installedById: engineerId, installedAt: dates.startDate || undefined, completedAt: dates.endDate || null }
+            : { engineerId, scheduledDate: dates.startDate || undefined, completedAt: dates.endDate || null },
         ),
       });
 
@@ -333,7 +349,7 @@ export function AdminWorkAssignmentPage() {
     setSuccess('');
 
     try {
-      await assignMutation.mutateAsync({ engineerId, item });
+      await assignMutation.mutateAsync({ engineerId, item, dates: assignmentDatesByKey[item.key] ?? { startDate: '', endDate: '' } });
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Không phân việc được.');
     }
@@ -511,31 +527,28 @@ export function AdminWorkAssignmentPage() {
               {!loading ? groupedItems.map((group) => (
                 <section className="dispatch-date-group border-b border-[#e7edef] last:border-b-0" key={group.key}>
                   <div className="dispatch-date-heading flex flex-wrap items-center justify-between gap-2 px-4 py-3"><h3 className="text-sm font-semibold">{group.title}</h3><Badge variant="outline">{group.items.length}</Badge></div>
-                  <div className="grid gap-2 p-3">{group.items.map((item) => (
-                    <WorkDispatchRow assigningKey={assigningKey} assignmentByKey={assignmentByKey} engineers={engineers} item={item} key={item.key} onAssign={assignWork} onReview={reviewWork} onReviewNoteChange={(value) => setReviewNoteByKey((current) => ({ ...current, [item.key]: value }))} onSelectEngineer={(value) => setAssignmentByKey((current) => ({ ...current, [item.key]: value }))} reviewNote={reviewNoteByKey[item.key] ?? ''} reviewingKey={reviewingKey} />
-                  ))}</div>
+                  {groupWorkItemsByDay(group.items).map((dayGroup) => (
+                    <div className="border-t border-[#f0eeeb] first:border-t-0" key={dayGroup.key}>
+                      <div className="flex items-center justify-between gap-2 bg-[#fcfbfa] px-4 py-2 text-xs text-[#68645f]"><h4 className="font-semibold">{dayGroup.title}</h4><span>{dayGroup.items.length} phiếu</span></div>
+                      <div className="grid gap-2 p-3">{dayGroup.items.map((item) => (
+                        <WorkDispatchRow assigningKey={assigningKey} assignmentByKey={assignmentByKey} assignmentDates={assignmentDatesByKey[item.key] ?? { startDate: '', endDate: '' }} engineers={engineers} item={item} key={item.key} onAssign={assignWork} onDateChange={(field, value) => setAssignmentDatesByKey((current) => ({ ...current, [item.key]: { ...(current[item.key] ?? { startDate: '', endDate: '' }), [field]: value } }))} onReview={reviewWork} onReviewNoteChange={(value) => setReviewNoteByKey((current) => ({ ...current, [item.key]: value }))} onSelectEngineer={(value) => setAssignmentByKey((current) => ({ ...current, [item.key]: value }))} reviewNote={reviewNoteByKey[item.key] ?? ''} reviewingKey={reviewingKey} />
+                      ))}</div>
+                    </div>
+                  ))}
                 </section>
               )) : null}
             </div>
             {!loading ? (
-              <nav aria-label="Phân trang công việc" className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e9e5e1] px-4 py-3">
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="text-xs text-muted-foreground">{items.length ? `Hiển thị ${(workPage - 1) * workPageSize + 1}–${Math.min(workPage * workPageSize, items.length)} trong ${items.length} phiếu` : '0 phiếu'}</span>
-                  <label className="flex h-9 w-fit items-center gap-2 rounded-lg border border-[#d8d4d0] bg-white px-2.5 text-xs font-medium text-muted-foreground">
-                    Mỗi trang
-                    <NativeSelect aria-label="Số công việc mỗi trang" className="h-7 rounded-md border border-input bg-background px-2 text-sm text-foreground" onChange={(event) => { setWorkPageSize(Number(event.target.value)); setWorkPage(1); }} value={workPageSize}>
-                      <option value={20}>20</option>
-                      <option value={50}>50</option>
-                      <option value={100}>100</option>
-                    </NativeSelect>
-                  </label>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button className="rounded-md border px-3 py-1.5 text-xs disabled:opacity-40" disabled={workPage <= 1} onClick={() => setWorkPage((page) => Math.max(1, page - 1))} type="button">Trước</button>
-                  <span aria-live="polite" className="text-xs tabular-nums">Trang {workPage}/{workPageCount}</span>
-                  <button className="rounded-md border px-3 py-1.5 text-xs disabled:opacity-40" disabled={workPage >= workPageCount} onClick={() => setWorkPage((page) => Math.min(workPageCount, page + 1))} type="button">Sau</button>
-                </div>
-              </nav>
+              <PaginationBar
+                count={items.length}
+                itemLabel="phiếu"
+                onPageChange={setWorkPage}
+                onPageSizeChange={(size) => { setWorkPageSize(size); setWorkPage(1); }}
+                page={workPage}
+                pageSize={workPageSize}
+                pageSizeOptions={[20, 50, 100]}
+                totalPages={workPageCount}
+              />
             ) : null}
           </Card>
           {workArea === 'dispatch' ? (
@@ -664,9 +677,11 @@ const metaClass = 'flex flex-wrap items-center gap-[7px] text-[13px] text-[#6666
 function WorkDispatchRow({
   assigningKey,
   assignmentByKey,
+  assignmentDates,
   engineers,
   item,
   onAssign,
+  onDateChange,
   onReview,
   onReviewNoteChange,
   onSelectEngineer,
@@ -675,9 +690,11 @@ function WorkDispatchRow({
 }: {
   assigningKey: string;
   assignmentByKey: Record<string, string>;
+  assignmentDates: AssignmentDates;
   engineers: ApiUser[];
   item: WorkItem;
   onAssign: (item: WorkItem) => void;
+  onDateChange: (field: keyof AssignmentDates, value: string) => void;
   onReview: (item: WorkItem, status: Extract<WorkReviewStatus, 'APPROVED' | 'NEEDS_REVISION'>) => void;
   onReviewNoteChange: (value: string) => void;
   onSelectEngineer: (value: string) => void;
@@ -757,7 +774,9 @@ function WorkDispatchRow({
             </div>
           </div>
         ) : (
-          <div className="grid min-w-0 gap-2 max-[560px]:grid-cols-1 min-[561px]:grid-cols-[minmax(0,1fr)_auto] min-[821px]:grid-cols-1 min-[1181px]:grid-cols-[minmax(0,1fr)_auto]">
+          <div className="grid min-w-0 gap-2">
+            <DateInput className="grid min-w-0 gap-1 text-xs font-semibold text-[#4e4945]" label={workStartDateLabel(item.kind)} onChange={(value) => onDateChange('startDate', value)} value={assignmentDates.startDate} />
+            <DateInput className="grid min-w-0 gap-1 text-xs font-semibold text-[#4e4945]" label={workEndDateLabel(item.kind)} onChange={(value) => onDateChange('endDate', value)} value={assignmentDates.endDate} />
             <NativeSelect
               aria-label={`Chọn kỹ sư cho ${item.code}`}
               className="form-input h-10 min-w-0"
@@ -932,6 +951,24 @@ function groupWorkItems(items: WorkItem[], filter: WorkFilter) {
   return visibleGroups;
 }
 
+function groupWorkItemsByDay(items: WorkItem[]) {
+  const groups = new Map<string, WorkItem[]>();
+  for (const item of items) {
+    const key = item.date ? dateInputValue(item.date) : 'unknown';
+    const groupItems = groups.get(key) ?? [];
+    groupItems.push(item);
+    groups.set(key, groupItems);
+  }
+
+  return [...groups.entries()]
+    .sort(([first], [second]) => first === 'unknown' ? 1 : second === 'unknown' ? -1 : second.localeCompare(first))
+    .map(([key, dayItems]) => ({
+      key,
+      title: key === 'unknown' ? 'Chưa có ngày' : formatDate(key),
+      items: dayItems,
+    }));
+}
+
 function compareWorkItemsByDateDesc(left: WorkItem, right: WorkItem) {
   return dateRank(right) - dateRank(left) || left.code.localeCompare(right.code);
 }
@@ -946,6 +983,8 @@ function buildWorkItems(repairs: RepairAssignment[], maintenances: MaintenanceAs
       title: item.title,
       status: item.status,
       date: item.reportedAt,
+      startDate: item.scheduledDate,
+      endDate: item.completedAt,
       engineer: item.engineer,
       engineers: getAssignedEngineers(item.assignments, item.engineer),
       createdBy: item.createdBy,
@@ -962,6 +1001,8 @@ function buildWorkItems(repairs: RepairAssignment[], maintenances: MaintenanceAs
       title: item.title,
       status: item.status,
       date: item.scheduledDate,
+      startDate: item.scheduledDate,
+      endDate: item.completedAt,
       engineer: item.engineer,
       engineers: getAssignedEngineers(item.assignments, item.engineer),
       machine: item.machine,
@@ -977,6 +1018,8 @@ function buildWorkItems(repairs: RepairAssignment[], maintenances: MaintenanceAs
       title: installationTitle(item),
       status: item.status,
       date: item.installedAt,
+      startDate: item.installedAt,
+      endDate: item.completedAt,
       engineer: item.installedBy,
       engineers: getAssignedEngineers(item.assignments, item.installedBy),
       machine: item.machine,
@@ -1253,6 +1296,22 @@ function formatDate(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleDateString('vi-VN');
+}
+
+function dateInputValue(value?: string | null) {
+  return value ? value.slice(0, 10) : '';
+}
+
+function workStartDateLabel(kind: WorkKind) {
+  if (kind === 'repair') return 'Ngày dự kiến sửa chữa';
+  if (kind === 'maintenance') return 'Ngày bảo trì';
+  return 'Ngày lắp đặt';
+}
+
+function workEndDateLabel(kind: WorkKind) {
+  if (kind === 'repair') return 'Ngày kết thúc sửa chữa';
+  if (kind === 'maintenance') return 'Ngày kết thúc bảo trì';
+  return 'Ngày kết thúc lắp đặt';
 }
 
 function machineText(item: WorkItem) {

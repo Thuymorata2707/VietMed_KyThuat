@@ -47,6 +47,56 @@ export class DailyWorkNotesService {
     });
   }
 
+  async workdaySummary(query: ListDailyWorkNotesQueryDto, user: RequestUser) {
+    if (!query.from || !query.to) {
+      throw new BadRequestException('from and to are required');
+    }
+    const from = this.parseDate(query.from, 'from');
+    const to = this.startOfNextDay(this.parseDate(query.to, 'to'));
+    const userWhere = userAccessWhere(user);
+    const [engineers, workdays] = await Promise.all([
+      this.prisma.user.findMany({
+        where: {
+          AND: [
+            userWhere,
+            {
+              status: 'ACTIVE',
+              OR: [
+                { role: { name: 'engineer' } },
+                { engineerProfile: { isNot: null } },
+              ],
+            },
+          ],
+        },
+        select: { id: true, fullName: true, email: true },
+        orderBy: { fullName: 'asc' },
+      }),
+      this.prisma.dailyWorkNote.findMany({
+        where: {
+          user: userWhere,
+          workDate: { gte: from, lt: to },
+          status: DailyWorkStatus.APPROVED,
+          type: { notIn: [DailyWorkType.LEAVE, DailyWorkType.UNPAID_LEAVE] },
+        },
+        select: { userId: true, workDate: true },
+        orderBy: [{ userId: 'asc' }, { workDate: 'asc' }],
+      }),
+    ]);
+    const datesByUser = new Map<string, Set<string>>();
+    for (const workday of workdays) {
+      const dates = datesByUser.get(workday.userId) ?? new Set<string>();
+      dates.add(workday.workDate.toISOString().slice(0, 10));
+      datesByUser.set(workday.userId, dates);
+    }
+
+    return {
+      engineers: engineers.map((engineer) => ({
+        ...engineer,
+        workDates: [...(datesByUser.get(engineer.id) ?? [])],
+      })),
+    };
+  }
+
   async create(dto: CreateDailyWorkNoteDto, user: RequestUser) {
     if (!isEngineer(user) && !isAdmin(user)) {
       throw new ForbiddenException(

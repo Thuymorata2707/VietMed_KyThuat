@@ -2,8 +2,8 @@ import { DataTable } from '@/components/DataTable';
 import { PaginationBar } from '@/components/DataListControls';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
-import { Boxes, ClipboardCheck, History, Loader2, PackageCheck, RotateCcw, Search, ShoppingCart, Split, Wrench, X } from 'lucide-react';
-import { FormEvent, ReactNode, useEffect, useState } from 'react';
+import { Boxes, ClipboardCheck, Grid2X2, History, List, Loader2, PackageCheck, RotateCcw, Search, ShoppingCart, Split, Wrench, X } from 'lucide-react';
+import { FormEvent, Fragment, ReactNode, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { apiFetch, apiFetchAllPages } from '../../api';
 import { Notice } from '../../components/Notice';
@@ -12,6 +12,7 @@ import { EquipmentAreaNav } from '../../components/EquipmentAreaNav';
 import { RoleName } from '../../auth/roles';
 import { displayLabel } from '../../utils/displayLabels';
 import { formatValue } from '../../utils/format';
+import { getWarrantyStatus } from '../../utils/warrantyStatus';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
@@ -44,6 +45,8 @@ type Machine = {
   machineModel?: { code?: string | null; name?: string | null } | null;
   accessories?: unknown[];
 };
+
+type MachineInstallDateGroup = { key: string; date: string; machines: Machine[] };
 
 type InventoryMovement = {
   id: string;
@@ -91,6 +94,7 @@ export function InventoryMovementsPage({ currentRole }: { currentRole: RoleName 
   const [machineTotalPages, setMachineTotalPages] = useState(1);
   const [movementTotalPages, setMovementTotalPages] = useState(1);
   const [machinePage, setMachinePage] = useState(1);
+  const [machinePageSize, setMachinePageSize] = useState(10);
   const [movementPage, setMovementPage] = useState(1);
   const [machineSummary, setMachineSummary] = useState({
     byInventoryStatus: {} as Partial<Record<InventoryStatus, number>>,
@@ -118,7 +122,7 @@ export function InventoryMovementsPage({ currentRole }: { currentRole: RoleName 
 
   useEffect(() => {
     void loadData();
-  }, [tab, debouncedQuery, statusFilter, machinePage, movementPage]);
+  }, [tab, debouncedQuery, statusFilter, machinePage, machinePageSize, movementPage]);
 
   useEffect(() => {
     if (!selectedMachine) return;
@@ -149,7 +153,7 @@ export function InventoryMovementsPage({ currentRole }: { currentRole: RoleName 
     setError('');
 
     try {
-      const machineParams = new URLSearchParams({ page: String(machinePage), limit: '10' });
+      const machineParams = new URLSearchParams({ page: String(machinePage), limit: String(machinePageSize) });
       const movementParams = new URLSearchParams({ page: String(movementPage), limit: '10' });
       if (debouncedQuery) {
         machineParams.set('search', debouncedQuery);
@@ -323,10 +327,11 @@ export function InventoryMovementsPage({ currentRole }: { currentRole: RoleName 
             machines={filteredMachines}
             mode={tab}
             page={machinePage}
-            pageSize={10}
+            pageSize={machinePageSize}
             total={machineTotal}
             totalPages={machineTotalPages}
             onPageChange={setMachinePage}
+            onPageSizeChange={(size) => { setMachinePageSize(size); setMachinePage(1); }}
             canManageInventory={currentRole === 'admin'}
             returnTo={returnToInventory}
             splitAccessoryMachineIds={splitAccessoryMachineIds}
@@ -550,6 +555,7 @@ function MachineTable({
   total,
   totalPages,
   onPageChange,
+  onPageSizeChange,
   canManageInventory,
   returnTo,
   splitAccessoryMachineIds,
@@ -564,13 +570,68 @@ function MachineTable({
   total: number;
   totalPages: number;
   onPageChange: (page: number) => void;
+  onPageSizeChange: (size: number) => void;
   canManageInventory: boolean;
   returnTo: string;
   splitAccessoryMachineIds: Set<string>;
   onMove: (machine: Machine, action: MovementAction) => void;
   onView: (machine: Machine) => void;
 }) {
-  const pagination = { page, pageSize, total, totalPages, onPageChange };
+  const pagination = { page, pageSize, total, totalPages, onPageChange, onPageSizeChange };
+  const [installedLayout, setInstalledLayout] = useState<'cards' | 'table'>('cards');
+  const isInstalledMode: boolean = mode === 'installed';
+  const machineGroups = mode === 'installed'
+    ? groupMachinesByInstallDate(machines)
+    : [{ key: 'all', date: '', machines }];
+
+  if (mode === 'installed') {
+    return (
+      <>
+        <div className="grid gap-5 p-4 sm:p-5">
+          <div className="flex justify-end">
+            <div aria-label="Kiểu hiển thị danh sách máy đã lắp" className="inline-flex rounded-lg border border-[#e7e3de] bg-[#f8f7f5] p-1" role="group">
+              <button aria-pressed={installedLayout === 'cards'} className={`inline-flex min-h-9 items-center gap-2 rounded-md px-3 text-xs font-semibold transition-colors ${installedLayout === 'cards' ? 'bg-white text-[#8f1d2c] shadow-sm' : 'text-[#625c58] hover:bg-white/70'}`} onClick={() => setInstalledLayout('cards')} type="button"><Grid2X2 aria-hidden="true" size={15} />Dạng thẻ</button>
+              <button aria-pressed={installedLayout === 'table'} className={`inline-flex min-h-9 items-center gap-2 rounded-md px-3 text-xs font-semibold transition-colors ${installedLayout === 'table' ? 'bg-white text-[#8f1d2c] shadow-sm' : 'text-[#625c58] hover:bg-white/70'}`} onClick={() => setInstalledLayout('table')} type="button"><List aria-hidden="true" size={15} />Dạng bảng</button>
+            </div>
+          </div>
+          {loading ? <div className="grid min-h-36 place-items-center text-sm text-[#77716b]">Đang tải danh sách máy đã lắp…</div> : null}
+          {!loading && installedLayout === 'cards' ? machineGroups.map((group) => (
+            <section aria-label={`Máy lắp ngày ${group.date ? formatMachineInstallDate(group.date) : 'chưa rõ'}`} className="grid min-w-0 gap-3" key={group.key}>
+              <InstalledMachineGroupHeader group={group} />
+              <div className="grid min-w-0 gap-3 md:grid-cols-2 2xl:grid-cols-3">
+                {group.machines.map((machine) => (
+                  <article className="grid min-w-0 content-start gap-3 rounded-xl border border-[#e7e3de] bg-white p-4 transition-colors hover:border-[#d7c4c3] hover:bg-[#fffdfc]" key={machine.id}>
+                    <div className="flex min-w-0 items-start justify-between gap-3">
+                      <button className="min-w-0 text-left" onClick={() => onView(machine)} type="button">
+                        <span className="block truncate text-sm font-semibold text-[#262522]">{machine.machineCode || 'Chưa có mã máy'}</span>
+                        <span className="mt-1 block line-clamp-2 text-xs leading-5 text-[#77716b]">{machine.name || machine.modelName || 'Thiết bị'}</span>
+                      </button>
+                      <StatusBadge value={machine.inventoryStatus} />
+                    </div>
+                    <dl className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-3 border-y border-[#f0eeeb] py-3 text-xs">
+                      <div className="min-w-0"><dt className="text-[#8b8178]">Serial</dt><dd className="mt-1 truncate font-semibold text-[#3f3b37]" title={machine.serialNumber || undefined}>{machine.serialNumber || 'Chưa có serial'}</dd></div>
+                      <div className="min-w-0"><dt className="text-[#8b8178]">Model</dt><dd className="mt-1 truncate font-medium text-[#3f3b37]" title={machine.machineModel?.name || machine.modelName || undefined}>{machine.machineModel?.code || machine.machineModel?.name || machine.modelName || '—'}</dd></div>
+                      <div className="col-span-2 min-w-0"><dt className="text-[#8b8178]">Khách hàng</dt><dd className="mt-1 truncate font-medium text-[#3f3b37]" title={machine.customer?.name || undefined}>{machine.customer?.name || 'Chưa có khách hàng'}{machine.customer?.province ? <span className="font-normal text-[#77716b]"> · {machine.customer.province}</span> : null}</dd></div>
+                      <div className="min-w-0"><dt className="text-[#8b8178]">Kỹ sư</dt><dd className="mt-1 truncate font-medium text-[#3f3b37]">{machine.primaryEngineer?.fullName || machine.primaryEngineer?.email || 'Chưa phân công'}</dd></div>
+                      <div className="min-w-0"><dt className="text-[#8b8178]">Bảo hành đến</dt><dd className="mt-1 truncate font-medium text-[#3f3b37]">{machine.warrantyEndDate ? formatValue(machine.warrantyEndDate) : 'Chưa có hạn'}</dd><dd className={`mt-1 text-xs font-semibold ${getWarrantyStatus(machine.warrantyEndDate).className}`}>{getWarrantyStatus(machine.warrantyEndDate).label}</dd></div>
+                    </dl>
+                    <div className="flex flex-wrap gap-2" onClick={(event) => event.stopPropagation()}>
+                      {canManageInventory ? <button className="secondary-button min-h-9 flex-1 gap-1.5 px-3 text-xs" onClick={() => onMove(machine, movementActions.return)} type="button"><RotateCcw size={14} />Thu hồi</button> : null}
+                      <Link className="secondary-button min-h-9 flex-1 gap-1.5 px-3 text-xs" to={`/service-tickets/create?kind=repair&machineId=${machine.id}&returnTo=${returnTo}`}><Wrench size={14} />Sửa chữa</Link>
+                      <Link className="secondary-button min-h-9 flex-1 gap-1.5 px-3 text-xs" to={`/service-tickets/create?kind=maintenance&machineId=${machine.id}&returnTo=${returnTo}`}><ClipboardCheck size={14} />Bảo trì</Link>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
+          )) : null}
+          {!loading && installedLayout === 'table' ? <InstalledMachinesTable canManageInventory={canManageInventory} groups={machineGroups} onMove={onMove} onView={onView} returnTo={returnTo} /> : null}
+          {!loading && !machines.length ? <div className="grid min-h-40 place-items-center rounded-xl border border-dashed border-[#e4e1dc] text-sm text-[#77716b]">Chưa có máy đã lắp phù hợp.</div> : null}
+        </div>
+        <InventoryTablePager {...pagination} disabled={loading} label="máy" pageSizeOptions={[10, 20, 50]} />
+      </>
+    );
+  }
 
   return (
     <>
@@ -586,7 +647,7 @@ function MachineTable({
           </colgroup>
           <thead>
             <tr>
-              {['Máy', 'Serial / Model', 'Khách hàng', 'Trạng thái', mode === 'installed' ? 'Bảo hành / Kỹ sư' : 'Phụ kiện', 'Thao tác'].map((header) => (
+              {['Máy', 'Serial / Model', 'Khách hàng', 'Trạng thái', isInstalledMode ? 'Bảo hành / Kỹ sư' : 'Phụ kiện', 'Thao tác'].map((header) => (
                 <th className="border-b border-[#e9e5df] bg-white px-4 py-3.5 text-left text-[11px] font-bold uppercase tracking-[0.08em] text-[#766f68]" key={header}>
                   {header}
                 </th>
@@ -595,8 +656,17 @@ function MachineTable({
           </thead>
           <tbody>
             {loading ? <LoadingRows columns={6} /> : null}
-            {!loading && machines.map((machine) => (
-              <tr
+            {!loading && machineGroups.map((group) => (
+              <Fragment key={group.key}>
+                {isInstalledMode ? (
+                  <tr className="bg-[#f8f7f5]">
+                    <th className="border-b border-[#e9e5df] px-4 py-2.5 text-left text-xs font-semibold text-[#55514c]" colSpan={6} scope="rowgroup">
+                      <span>Ngày lắp: {group.date ? formatMachineInstallDate(group.date) : 'Chưa có ngày lắp'}</span>
+                      <span className="ml-2 font-normal text-[#77716b]">{group.machines.length} máy</span>
+                    </th>
+                  </tr>
+                ) : null}
+                {group.machines.map((machine) => <tr
                 className="group cursor-pointer transition-colors hover:bg-[#fbf8f4] focus:bg-[#fbf8f4] focus:outline-none focus-visible:shadow-[inset_3px_0_0_#9b1724]"
                 key={machine.id}
                 onClick={() => onView(machine)}
@@ -625,7 +695,7 @@ function MachineTable({
                   {machine.status && machine.status !== 'ACTIVE' ? <span className="ml-2 text-xs font-medium text-[#9b5a17]">{displayLabel(machine.status)}</span> : null}
                 </td>
                 <td className={cellClass}>
-                  {mode === 'installed' ? (
+                  {isInstalledMode ? (
                     <>
                       <span className="block whitespace-nowrap">{machine.warrantyEndDate ? formatValue(machine.warrantyEndDate) : 'Chưa có hạn BH'}</span>
                       <span className="text-xs text-[#666666]">{machine.primaryEngineer?.fullName || machine.primaryEngineer?.email || 'Chưa có kỹ sư'}</span>
@@ -636,7 +706,7 @@ function MachineTable({
                 </td>
                 <td className={`${cellClass} min-w-[310px]`}>
                   <div className="grid max-w-[440px] grid-cols-2 gap-1.5" onClick={(event) => event.stopPropagation()}>
-                    {mode === 'installed' ? (
+                    {isInstalledMode ? (
                       <>
                         {canManageInventory ? (
                           <button className="secondary-button min-h-8 w-full gap-1 px-2 text-xs" onClick={() => onMove(machine, movementActions.return)} type="button">
@@ -708,14 +778,76 @@ function MachineTable({
                     )}
                   </div>
                 </td>
-              </tr>
+              </tr>)}
+              </Fragment>
             ))}
             {!loading && machines.length === 0 ? <EmptyRow columns={6} /> : null}
           </tbody>
         </DataTable>
       </div>
-      <InventoryTablePager {...pagination} disabled={loading} label="máy" />
+      <InventoryTablePager {...pagination} disabled={loading} label="máy" pageSizeOptions={[10, 20, 50]} />
     </>
+  );
+}
+
+function InstalledMachineGroupHeader({ group }: { group: MachineInstallDateGroup }) {
+  return (
+    <header className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#e9e5df] border-l-4 border-l-[#8f1d2c] bg-[#f8f7f5] px-4 py-3">
+      <div className="min-w-0">
+        <span className="block text-[10px] font-bold uppercase tracking-[0.1em] text-[#8b8178]">Ngày lắp</span>
+        <h3 className="mt-0.5 text-sm font-semibold text-[#30383c]">{group.date ? formatMachineInstallDate(group.date) : 'Chưa có ngày lắp'}</h3>
+      </div>
+      <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold tabular-nums text-[#625c58]">{group.machines.length} máy</span>
+    </header>
+  );
+}
+
+function InstalledMachinesTable({
+  canManageInventory,
+  groups,
+  onMove,
+  onView,
+  returnTo,
+}: {
+  canManageInventory: boolean;
+  groups: MachineInstallDateGroup[];
+  onMove: (machine: Machine, action: MovementAction) => void;
+  onView: (machine: Machine) => void;
+  returnTo: string;
+}) {
+  return (
+    <div className="responsive-table-wrap overflow-x-auto font-sans">
+      <DataTable className="responsive-data-table w-full min-w-[1040px] border-collapse">
+        <thead>
+          <tr>{['Máy', 'Serial / Model', 'Khách hàng', 'Trạng thái', 'Bảo hành / Kỹ sư', 'Thao tác'].map((label) => <th className="border-b border-[#e9e5df] bg-white px-4 py-3 text-left text-[11px] font-bold uppercase tracking-[0.07em] text-[#766f68]" key={label}>{label}</th>)}</tr>
+        </thead>
+        <tbody>
+          {groups.map((group) => (
+            <Fragment key={group.key}>
+              <tr className="bg-[#f8f7f5]">
+                <th className="border-b border-[#e9e5df] px-4 py-2.5 text-left text-xs font-semibold text-[#55514c]" colSpan={6} scope="rowgroup">
+                  Ngày lắp: {group.date ? formatMachineInstallDate(group.date) : 'Chưa có ngày lắp'} <span className="ml-1 font-normal text-[#77716b]">· {group.machines.length} máy</span>
+                </th>
+              </tr>
+              {group.machines.map((machine) => (
+                <tr className="group cursor-pointer transition-colors hover:bg-[#fbf8f4]" key={machine.id} onClick={() => onView(machine)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onView(machine); } }} tabIndex={0}>
+                  <td className={cellClass}><strong className="block text-sm font-semibold text-[#242321]">{machine.machineCode || 'Chưa có mã máy'}</strong><span className="mt-1 block max-w-[260px] text-xs leading-5 text-[#77716b]">{machine.name || machine.modelName || 'Thiết bị'}</span></td>
+                  <td className={cellClass}><MachineSerialLink machine={machine} /><span className="mt-1 block text-xs text-[#77716b]">{machine.machineModel?.code || machine.machineModel?.name || machine.modelName || '—'}</span></td>
+                  <td className={cellClass}><span className="block max-w-[220px] truncate" title={machine.customer?.name || undefined}>{machine.customer?.name || '—'}</span>{machine.customer?.province ? <span className="mt-1 block text-xs text-[#666]">{machine.customer.province}</span> : null}</td>
+                  <td className={cellClass}><StatusBadge value={machine.inventoryStatus} /></td>
+                  <td className={cellClass}><span className="block whitespace-nowrap">{machine.warrantyEndDate ? formatValue(machine.warrantyEndDate) : 'Chưa có hạn'}</span><span className={`block text-xs font-semibold ${getWarrantyStatus(machine.warrantyEndDate).className}`}>{getWarrantyStatus(machine.warrantyEndDate).label}</span><span className="mt-1 block text-xs text-[#666]">{machine.primaryEngineer?.fullName || machine.primaryEngineer?.email || 'Chưa phân công'}</span></td>
+                  <td className={`${cellClass} min-w-[300px]`}><div className="flex flex-wrap gap-1.5" onClick={(event) => event.stopPropagation()}>
+                    {canManageInventory ? <button className="secondary-button min-h-8 gap-1 px-2 text-xs" onClick={() => onMove(machine, movementActions.return)} type="button"><RotateCcw size={14} />Thu hồi</button> : null}
+                    <Link className="secondary-button min-h-8 gap-1 px-2 text-xs" to={`/service-tickets/create?kind=repair&machineId=${machine.id}&returnTo=${returnTo}`}><Wrench size={14} />Sửa chữa</Link>
+                    <Link className="secondary-button min-h-8 gap-1 px-2 text-xs" to={`/service-tickets/create?kind=maintenance&machineId=${machine.id}&returnTo=${returnTo}`}><ClipboardCheck size={14} />Bảo trì</Link>
+                  </div></td>
+                </tr>
+              ))}
+            </Fragment>
+          ))}
+        </tbody>
+      </DataTable>
+    </div>
   );
 }
 
@@ -779,7 +911,7 @@ function MachinePreviewModal({ machine, onClose, returnTo }: { machine: Machine;
                   <PreviewField label="Khách hàng" value={machine.customer?.name || 'Chưa gắn khách hàng'} />
                   <PreviewField label="Khu vực" value={machine.customer?.province || 'Chưa có khu vực'} />
                   <PreviewField label="Ngày lắp" value={machine.installDate ? formatValue(machine.installDate) : 'Chưa lắp'} />
-                  <PreviewField label="Hạn bảo hành" value={machine.warrantyEndDate ? formatValue(machine.warrantyEndDate) : 'Chưa có hạn BH'} />
+                  <PreviewField label="Bảo hành đến" value={<span>{machine.warrantyEndDate ? formatValue(machine.warrantyEndDate) : 'Chưa có hạn BH'}<span className={`mt-1 block text-xs font-semibold ${getWarrantyStatus(machine.warrantyEndDate).className}`}>{getWarrantyStatus(machine.warrantyEndDate).label}</span></span>} />
                 </div>
               </section>
             </div>
@@ -914,19 +1046,42 @@ function InventoryTablePager({
   label,
   page,
   pageSize,
+  pageSizeOptions,
   total,
   totalPages,
   onPageChange,
+  onPageSizeChange,
 }: {
   disabled: boolean;
   label: string;
   page: number;
   pageSize: number;
+  pageSizeOptions?: number[];
   total: number;
   totalPages: number;
   onPageChange: (page: number) => void;
+  onPageSizeChange?: (size: number) => void;
 }) {
-  return <PaginationBar count={total} itemLabel={label} loading={disabled} onPageChange={onPageChange} page={page} pageSize={pageSize} totalPages={totalPages} />;
+  return <PaginationBar count={total} itemLabel={label} loading={disabled} onPageChange={onPageChange} onPageSizeChange={onPageSizeChange} page={page} pageSize={pageSize} pageSizeOptions={pageSizeOptions} totalPages={totalPages} />;
+}
+
+function groupMachinesByInstallDate(machines: Machine[]): MachineInstallDateGroup[] {
+  const groups = new Map<string, Machine[]>();
+  for (const machine of machines) {
+    const date = machine.installDate?.slice(0, 10) ?? '';
+    const groupMachines = groups.get(date) ?? [];
+    groupMachines.push(machine);
+    groups.set(date, groupMachines);
+  }
+
+  return [...groups.entries()]
+    .sort(([first], [second]) => first ? second ? second.localeCompare(first) : -1 : 1)
+    .map(([date, groupedMachines]) => ({ key: date || 'unknown', date, machines: groupedMachines }));
+}
+
+function formatMachineInstallDate(value: string) {
+  const date = new Date(`${value.slice(0, 10)}T00:00:00`);
+  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat('vi-VN').format(date);
 }
 
 function StatusBadge({ value }: { value: InventoryStatus }) {

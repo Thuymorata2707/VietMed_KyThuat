@@ -14,8 +14,9 @@ import { PageTitle } from '../../components/PageTitle';
 import { EquipmentAreaNav } from '../../components/EquipmentAreaNav';
 import { RoleName } from '../../auth/roles';
 import { endoscopyAccessoryOptions, isEndoscopyMachineModel } from '../../config/endoscopyAccessories';
-import { ultrasoundProbeOptions } from '../../config/ultrasoundProbes';
+import { probeOptionsForTemplates } from '../../config/ultrasoundProbes';
 import { displayLabel } from '../../utils/displayLabels';
+import { getWarrantyStatus } from '../../utils/warrantyStatus';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
@@ -585,7 +586,14 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
     setLoadingAccessoryTemplates(true);
     try {
       const result = await apiFetch<MachineModelDetail>(`/machine-models/${nextMachineModelId}`);
-      setTemplateAccessories(flattenTemplateAccessories(result));
+      const [machineTemplates, globalProbeModels] = await Promise.all([
+        Promise.resolve(flattenTemplateAccessories(result)),
+        apiFetch<{ id: string; code: string; name: string }[]>('/ultrasound-probe-models?status=ACTIVE'),
+      ]);
+      setTemplateAccessories([
+        ...machineTemplates,
+        ...globalProbeModels.map((probe) => ({ ...probe, componentName: 'Đầu dò siêu âm' })),
+      ]);
     } catch {
       setTemplateAccessories([]);
     } finally {
@@ -1297,7 +1305,7 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
               </div>
 
               {isEditingUltrasound ? (
-                <ProbePicker onSelect={addProbeAccessory} />
+                <ProbePicker onSelect={addProbeAccessory} templates={templateAccessories} />
               ) : isEditingEndoscopy ? (
                 <EndoscopyAccessoryChecklist
                   selectedNames={new Set(editForm.accessories.map((accessory) => accessory.name || accessory.code).filter((name): name is string => Boolean(name)))}
@@ -1340,9 +1348,7 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
                             value={accessory.code || accessory.name}
                           >
                             <option value="">Chọn đầu dò</option>
-                            {(templateAccessories.some((item) => ultrasoundProbeOptions.some((option) => option.value === item.code))
-                              ? templateAccessories.filter((item) => ultrasoundProbeOptions.some((option) => option.value === item.code)).map((item) => ({ label: item.code, value: item.code }))
-                              : ultrasoundProbeOptions).map((option) => (
+                            {probeOptionsForTemplates(templateAccessories).map((option) => (
                               <option key={option.value} value={option.value}>{option.label}</option>
                             ))}
                           </NativeSelect>
@@ -1899,6 +1905,7 @@ function MachineTableRow({ canEdit, machine, modelLabel }: { canEdit: boolean; m
       </td>
       <td className="machine-table-detail">
         <strong className={warrantyClass(machine.warrantyEndDate)}>{warrantyText || 'Chưa có hạn'}</strong>
+        <span className={getWarrantyStatus(machine.warrantyEndDate).className}>{getWarrantyStatus(machine.warrantyEndDate).label}</span>
         <span>{machine.installDate ? `Lắp ${formatDashboardDate(machine.installDate)}` : 'Chưa có ngày lắp'}</span>
       </td>
       <td className="machine-table-detail">
@@ -2529,7 +2536,7 @@ function MachineEditForm({
         </div>
 
         {isEditingUltrasound ? (
-          <ProbePicker onSelect={onAddProbe} />
+          <ProbePicker onSelect={onAddProbe} templates={templateAccessories} />
         ) : isEditingEndoscopy ? (
           <EndoscopyAccessoryChecklist
             selectedNames={new Set(editForm.accessories.map((accessory) => accessory.name || accessory.code).filter((name): name is string => Boolean(name)))}
@@ -2574,9 +2581,7 @@ function MachineEditForm({
                       value={accessory.code || accessory.name}
                     >
                       <option value="">Chọn đầu dò</option>
-                      {(templateAccessories.some((item) => ultrasoundProbeOptions.some((option) => option.value === item.code))
-                        ? templateAccessories.filter((item) => ultrasoundProbeOptions.some((option) => option.value === item.code)).map((item) => ({ label: item.code, value: item.code }))
-                        : ultrasoundProbeOptions).map((option) => (
+                      {probeOptionsForTemplates(templateAccessories).map((option) => (
                         <option key={option.value} value={option.value}>{option.label}</option>
                       ))}
                     </NativeSelect>
@@ -2633,7 +2638,7 @@ function EmptyState({ text }: { text: string }) {
   return <div className="rounded-lg border border-dashed border-[#d7e0eb] bg-[#fafafa] p-4 text-sm text-[#666666]">{text}</div>;
 }
 
-function ProbePicker({ onSelect }: { onSelect: (code: string) => void }) {
+function ProbePicker({ onSelect, templates }: { onSelect: (code: string) => void; templates: TemplateAccessory[] }) {
   return (
     <div className="rounded-2xl border border-[#dbe5ef] bg-[#fafafa] p-3">
       <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_280px] md:items-center">
@@ -2647,7 +2652,7 @@ function ProbePicker({ onSelect }: { onSelect: (code: string) => void }) {
           value=""
         >
           <option value="">Chọn model đầu dò</option>
-          {ultrasoundProbeOptions.map((option) => (
+          {probeOptionsForTemplates(templates).map((option) => (
             <option key={option.value} value={option.value}>{option.label}</option>
           ))}
         </NativeSelect>

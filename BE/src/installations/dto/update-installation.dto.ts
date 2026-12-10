@@ -21,6 +21,10 @@ export class UpdateInstallationDto {
   installedAt?: string;
 
   @IsOptional()
+  @IsDateString()
+  completedAt?: string | null;
+
+  @IsOptional()
   @IsString()
   installedById?: string;
 

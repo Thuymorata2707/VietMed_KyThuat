@@ -94,6 +94,8 @@ export type RepairTask = WorkReviewFields & {
   status: string;
   priority: string;
   reportedAt?: string | null;
+  scheduledDate?: string | null;
+  completedAt?: string | null;
   resultNote?: string | null;
   customerFeedback?: string | null;
   usingDepartment?: string | null;
@@ -142,6 +144,7 @@ export type MaintenanceTask = WorkReviewFields & {
   status: string;
   type: string;
   scheduledDate?: string | null;
+  completedAt?: string | null;
   nextDueDate?: string | null;
   resultNote?: string | null;
   receivedAccessories?: string | null;
@@ -213,6 +216,7 @@ export type InstallationTask = WorkReviewFields & {
   code: string;
   status: string;
   installedAt?: string | null;
+  completedAt?: string | null;
   plannedModelName?: string | null;
   plannedMachineModelId?: string | null;
   plannedMachineModel?: {

@@ -2,6 +2,7 @@ import { RepairPriority, RepairStatus } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   IsArray,
+  IsDateString,
   IsEnum,
   IsOptional,
   IsString,
@@ -29,6 +30,18 @@ export class UpdateRepairDto {
   @IsOptional()
   @IsString()
   engineerId?: string | null;
+
+  @IsOptional()
+  @IsDateString()
+  reportedAt?: string;
+
+  @IsOptional()
+  @IsDateString()
+  scheduledDate?: string | null;
+
+  @IsOptional()
+  @IsDateString()
+  completedAt?: string | null;
 
   @IsOptional()
   @IsString()

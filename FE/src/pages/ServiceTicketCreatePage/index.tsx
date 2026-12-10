@@ -8,6 +8,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiUser, Paginated, apiFetch, apiFetchAllPages } from '../../api';
 import { getRoleName } from '../../auth/roles';
 import { DateInput } from '../../components/DateInput';
+import { EngineerPicker } from '../../components/EngineerPicker';
 import { ModelInfoFields } from '../../components/ModelInfoFields';
 import { Notice } from '../../components/Notice';
 import { PageFrame } from '../../components/PageFrame';
@@ -20,6 +21,7 @@ import { isUltrasoundMachineModel } from '../../config/ultrasoundProbes';
 import { queryKeys } from '../../lib/queryKeys';
 import { parseMachineAccessoriesInput, serializeMachineAccessories } from '../../utils/machineAccessories';
 import { machineDisplayName, machineModelName, machineModelOptionLabel, machineProductName } from '../../utils/machineDisplayName';
+import { getWarrantyStatus } from '../../utils/warrantyStatus';
 import { isTechnicalUser } from '../../utils/technicalUsers';
 import { fetchModelAccessories, normalizeUsedPartsPayload } from '../../utils/workParts';
 import { attachmentOptionsByKind } from '../EngineerTasksPage/constants';
@@ -89,6 +91,7 @@ type MachineOption = {
   modelName?: string | null;
   name?: string | null;
   inventoryStatus?: string | null;
+  warrantyEndDate?: string | null;
   customer?: CustomerOption | null;
   businessLine?: {
     expertiseGroup?: 'IMAGING' | 'LAB_TESTING' | null;
@@ -106,6 +109,7 @@ type TicketForm = {
   checklist: string;
   conditionAssessment: string;
   contactPhone: string;
+  completedAt: string;
   customerFeedback: string;
   customerId: string;
   customerContactId: string;
@@ -125,6 +129,7 @@ type TicketForm = {
   repairCostInWords: string;
   repairCostItems: string;
   reportedAt: string;
+  repairScheduledDate: string;
   resultNote: string;
   representative: string;
   representativePosition: string;
@@ -263,11 +268,11 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
         };
       }
 
-      const engineersResult = await apiFetch<Paginated<EngineerOption>>('/users?limit=100&status=ACTIVE');
+      const engineersResult = await apiFetchAllPages<EngineerOption>('/users?status=ACTIVE');
 
       return {
         customers: customersResult.data,
-        engineers: engineersResult.data.filter(isTechnicalUser),
+        engineers: engineersResult.filter(isTechnicalUser),
         machineModels: modelsResult,
         provinces,
       };
@@ -907,31 +912,17 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
                     <option value="demo">Demo / dùng thử</option>
                   </NativeSelect>
                 </label>
-                {role === 'admin' ? <fieldset className={`${labelClass} md:col-span-2`}>
-                  <legend>Kỹ sư tham gia <span className="text-[#9a1b2e]">*</span></legend>
-                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                    {engineers.map((engineer) => {
-                      const checked = form.engineerIds.includes(engineer.id);
-                      return (
-                        <label key={engineer.id} className="flex min-h-11 items-center gap-3 rounded-xl border border-[#e4e4e7] bg-white px-3 py-2 text-sm font-medium">
-                          <Input
-                            className="!h-4 !min-h-4 !w-4 !p-0 shrink-0 accent-[#8d1825]"
-                            checked={checked}
-                            disabled={loading}
-                            onChange={() => {
-                              const engineerIds = checked
-                                ? form.engineerIds.filter((id) => id !== engineer.id)
-                                : [...form.engineerIds, engineer.id];
-                              updateForm({ engineerIds, engineerId: engineerIds[0] || '' });
-                            }}
-                            type="checkbox"
-                          />
-                          <span className="min-w-0 flex-1 leading-5">{engineer.fullName || engineer.email}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </fieldset> : null}
+                {role === 'admin' ? (
+                  <EngineerPicker
+                    className="md:col-span-2"
+                    disabled={loading}
+                    engineers={engineers}
+                    label="Kỹ sư tham gia"
+                    onChange={(engineerIds) => updateForm({ engineerIds, engineerId: engineerIds[0] || '' })}
+                    required
+                    value={form.engineerIds}
+                  />
+                ) : null}
               </div>
             </div>
           ) : null}
@@ -1209,6 +1200,28 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
                 />
               ) : null}
             </div>
+              {role === 'admin' ? (
+                <div className={panelClass}>
+                  <div className="mb-4">
+                    <span className={eyebrowClass}>Lịch công việc</span>
+                    <h3 className={sectionTitleClass}>{kind === 'installation' ? 'Thời gian lắp đặt' : kind === 'maintenance' ? 'Thời gian bảo trì' : 'Thời gian sửa chữa'}</h3>
+                  </div>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <DateInput
+                      className={labelClass}
+                      label={kind === 'installation' ? 'Ngày lắp đặt' : kind === 'maintenance' ? 'Ngày bảo trì' : 'Ngày dự kiến sửa chữa'}
+                      onChange={(value) => updateForm(kind === 'repair' ? { repairScheduledDate: value } : { scheduledDate: value, ...(kind === 'installation' ? { warrantyStartDate: value } : {}) })}
+                      value={kind === 'repair' ? form.repairScheduledDate : form.scheduledDate}
+                    />
+                    <DateInput
+                      className={labelClass}
+                      label={kind === 'installation' ? 'Ngày kết thúc lắp đặt' : kind === 'maintenance' ? 'Ngày kết thúc bảo trì' : 'Ngày kết thúc sửa chữa'}
+                      onChange={(value) => updateForm({ completedAt: value })}
+                      value={form.completedAt}
+                    />
+                  </div>
+                </div>
+              ) : null}
               {role === 'admin' && kind === 'repair' ? (
                 <div className={panelClass}>
                   <div className="mb-4">
@@ -1353,6 +1366,8 @@ function RepairRequestFields({ form, models, updateForm }: { form: TicketForm; m
         </NativeSelect>
       </label>
       <DateInput className={labelClass} label="Ngày báo lỗi" onChange={(value) => updateForm({ reportedAt: value })} value={form.reportedAt} />
+      <DateInput className={labelClass} label="Ngày dự kiến sửa chữa" onChange={(value) => updateForm({ repairScheduledDate: value })} value={form.repairScheduledDate} />
+      <DateInput className={labelClass} label="Ngày kết thúc xử lý" onChange={(value) => updateForm({ completedAt: value })} value={form.completedAt} />
       <label className={labelClass}>
         Đơn vị sử dụng
         <Input className={fieldClass} onChange={(event) => updateForm({ usingDepartment: event.target.value })} value={form.usingDepartment} />
@@ -1478,6 +1493,7 @@ function MaintenanceRequestFields({ form, models, updateForm }: { form: TicketFo
         </NativeSelect>
       </label>
       <DateInput className={labelClass} label="Ngày bảo trì" onChange={(value) => updateForm({ scheduledDate: value })} value={form.scheduledDate} />
+      <DateInput className={labelClass} label="Ngày kết thúc bảo trì" onChange={(value) => updateForm({ completedAt: value })} value={form.completedAt} />
       <DateInput className={labelClass} label="Lịch tiếp theo" onChange={(value) => updateForm({ nextDueDate: value })} value={form.nextDueDate} />
       <label className={labelClass}>
         Đơn vị sử dụng
@@ -1605,6 +1621,7 @@ function InstallationFields({
       <div className="grid gap-3 rounded-2xl border border-[#e4e4e7] bg-[#faf9f7] p-4 md:col-span-2 md:grid-cols-2">
         <h3 className="text-base font-bold text-[#172033] md:col-span-2">Thời gian & bảo hành</h3>
         <DateInput className={labelClass} label="Ngày lắp đặt" onChange={(value) => updateForm({ scheduledDate: value, warrantyStartDate: value })} value={form.scheduledDate} />
+        <DateInput className={labelClass} label="Ngày kết thúc lắp đặt" onChange={(value) => updateForm({ completedAt: value })} value={form.completedAt} />
         <DateInput className={labelClass} label="Bắt đầu bảo hành" onChange={(value) => updateForm({ warrantyStartDate: value })} value={form.warrantyStartDate} />
         <DateInput className={labelClass} label="Hạn bảo hành" onChange={(value) => updateForm({ warrantyEndDate: value })} value={form.warrantyEndDate} />
       </div>
@@ -1722,27 +1739,13 @@ function InstallationFields({
                     value={item.accessoriesText || ''}
                   />
                 </div>
-                <fieldset className="grid gap-2 md:col-span-2 xl:col-span-3">
-                  <legend className="text-xs font-bold text-[#475569]">Kỹ sư phụ trách máy này</legend>
-                  <div className="flex flex-wrap gap-2">
-                    {engineers.map((engineer) => {
-                      const checked = item.engineerIds.includes(engineer.id);
-                      return (
-                        <label key={engineer.id} className="flex items-center gap-2 rounded-lg border border-[#e4e4e7] bg-white px-3 py-2 text-xs font-medium">
-                          <Input
-                            className="!h-4 !min-h-4 !w-4 !p-0 shrink-0 accent-[#8d1825]"
-                            checked={checked}
-                            onChange={() => updateDeviceItem(index, {
-                              engineerIds: checked ? item.engineerIds.filter((id) => id !== engineer.id) : [...item.engineerIds, engineer.id],
-                            })}
-                            type="checkbox"
-                          />
-                          {engineer.fullName || engineer.email}
-                        </label>
-                      );
-                    })}
-                  </div>
-                </fieldset>
+                <EngineerPicker
+                  className="md:col-span-2 xl:col-span-3"
+                  engineers={engineers}
+                  label="Kỹ sư phụ trách máy này"
+                  onChange={(engineerIds) => updateDeviceItem(index, { engineerIds })}
+                  value={item.engineerIds}
+                />
               </div>
             </div>
           ))}
@@ -2151,6 +2154,7 @@ function emptyTicketForm(user: ApiUser, kind: TicketKind): TicketForm {
     checklist: '',
     conditionAssessment: '',
     contactPhone: '',
+    completedAt: '',
     customerFeedback: '',
     customerId: '',
     customerContactId: '',
@@ -2170,6 +2174,7 @@ function emptyTicketForm(user: ApiUser, kind: TicketKind): TicketForm {
     repairCostInWords: '',
     repairCostItems: '',
     reportedAt: kind === 'repair' ? date : '',
+    repairScheduledDate: '',
     resultNote: '',
     representative: '',
     representativePosition: '',
@@ -2263,6 +2268,8 @@ async function createTicket(kind: TicketKind, form: TicketForm, visibleMachineMo
         engineerIds: form.engineerIds,
         priority: form.priority,
         reportedAt: form.reportedAt || undefined,
+        scheduledDate: form.repairScheduledDate || undefined,
+        completedAt: form.completedAt || undefined,
         usingDepartment: form.usingDepartment.trim() || undefined,
         representative: form.representative.trim() || undefined,
         representativePosition: form.representativePosition.trim() || undefined,
@@ -2299,6 +2306,7 @@ async function createTicket(kind: TicketKind, form: TicketForm, visibleMachineMo
         engineerId: form.engineerId || undefined,
         engineerIds: form.engineerIds,
         scheduledDate: form.scheduledDate,
+        completedAt: form.completedAt || undefined,
         nextDueDate: form.nextDueDate || undefined,
         checklist: splitLines(form.checklist),
         receivedAccessories: form.receivedAccessories.trim() || undefined,
@@ -2335,6 +2343,7 @@ async function createTicket(kind: TicketKind, form: TicketForm, visibleMachineMo
       installedById: form.engineerId || undefined,
       engineerIds: form.engineerIds,
       installedAt: form.scheduledDate,
+      completedAt: form.completedAt || undefined,
       warrantyStartDate: form.warrantyStartDate || form.scheduledDate,
       ...(form.warrantyEndDate ? { warrantyEndDate: form.warrantyEndDate } : {}),
       note: [form.description.trim(), form.addressNote.trim() ? `Ghi chú địa chỉ: ${form.addressNote.trim()}` : ''].filter(Boolean).join('\n') || undefined,
@@ -2537,7 +2546,7 @@ function mergePickerOptions<Row>(options: Array<PickerOption<Row>>) {
 }
 
 function machineLabel(machine: MachineOption) {
-  return [machine.machineCode, machine.serialNumber, machine.modelName || machine.name, machine.customer?.name].filter(Boolean).join(' - ');
+  return [machine.machineCode, machine.serialNumber, machine.modelName || machine.name, machine.customer?.name, getWarrantyStatus(machine.warrantyEndDate).label].filter(Boolean).join(' - ');
 }
 
 function modelLabel(model: MachineModelOption) {

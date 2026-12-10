@@ -1,9 +1,10 @@
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Plus, ScanLine, Trash2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { apiFetch } from '../../api';
 import { endoscopyAccessoriesWithModel, endoscopyAccessoryOptions } from '../../config/endoscopyAccessories';
-import { ultrasoundProbeOptions } from '../../config/ultrasoundProbes';
+import { probeOptionsForTemplates } from '../../config/ultrasoundProbes';
 import { MachineAccessoryFormItem, makeProbeAccessory, parseMachineAccessoriesInput } from '../../utils/machineAccessories';
 
 type MachineAccessoryEditorProps = {
@@ -15,15 +16,18 @@ type MachineAccessoryEditorProps = {
 };
 
 export function MachineAccessoryEditor({ value, onChange, compact, mode = 'probe', templates = [] }: MachineAccessoryEditorProps) {
+  const [globalProbeTemplates, setGlobalProbeTemplates] = useState<Array<{ id: string; code: string; name: string; componentName: string }>>([]);
+  useEffect(() => {
+    let active = true;
+    apiFetch<Array<{ id: string; code: string; name: string }>>('/ultrasound-probe-models?status=ACTIVE')
+      .then((rows) => { if (active) setGlobalProbeTemplates(rows.map((row) => ({ ...row, componentName: 'Đầu dò siêu âm' }))); })
+      .catch(() => { if (active) setGlobalProbeTemplates([]); });
+    return () => { active = false; };
+  }, []);
   const items = parseMachineAccessoriesInput(value, [], { keepBlank: true });
   const isEndoscopy = mode === 'endoscopy';
   const isProbe = mode === 'probe';
-  const modelProbeOptions = templates
-    .filter((template) => ultrasoundProbeOptions.some((option) => option.value === template.code))
-    .map((template) => ({ label: template.code, value: template.code, id: template.id }));
-  const probeOptions = modelProbeOptions.length
-    ? modelProbeOptions
-    : ultrasoundProbeOptions.map((option) => ({ ...option, id: undefined }));
+  const probeOptions = probeOptionsForTemplates([...templates, ...globalProbeTemplates]);
   const [accessorySearch, setAccessorySearch] = useState('');
   const visibleEndoscopyOptions = useMemo(() => {
     const keyword = accessorySearch.trim().toLowerCase();

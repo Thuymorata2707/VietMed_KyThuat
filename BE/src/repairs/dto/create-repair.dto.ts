@@ -52,6 +52,14 @@ export class CreateRepairDto extends UsedPartsContainerDto {
   reportedAt?: string;
 
   @IsOptional()
+  @IsDateString()
+  scheduledDate?: string;
+
+  @IsOptional()
+  @IsDateString()
+  completedAt?: string;
+
+  @IsOptional()
   @IsString()
   usingDepartment?: string;
 

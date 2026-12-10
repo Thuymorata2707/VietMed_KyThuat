@@ -105,6 +105,10 @@ export class CreateInstallationDto {
   @IsDateString()
   installedAt?: string;
 
+  @IsOptional()
+  @IsDateString()
+  completedAt?: string;
+
   @IsString()
   @IsOptional()
   installedById?: string;

@@ -10,6 +10,10 @@ export class UpdateInstallationStatusDto {
   installedAt?: string;
 
   @IsOptional()
+  @IsDateString()
+  completedAt?: string;
+
+  @IsOptional()
   @IsString()
   note?: string;
 }

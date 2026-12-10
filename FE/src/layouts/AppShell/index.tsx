@@ -26,7 +26,6 @@ const AdminWorkAssignmentPage = lazy(() => import('../../pages/AdminWorkAssignme
 const ApplicationSupportPage = lazy(() => import('../../pages/ApplicationSupportPage').then((module) => ({ default: module.ApplicationSupportPage })));
 const DashboardPage = lazy(() => import('../../pages/DashboardPage').then((module) => ({ default: module.DashboardPage })));
 const DemoLoanCreatePage = lazy(() => import('../../pages/DemoLoanCreatePage').then((module) => ({ default: module.DemoLoanCreatePage })));
-const EngineerPerformancePage = lazy(() => import('../../pages/EngineerPerformancePage').then((module) => ({ default: module.EngineerPerformancePage })));
 const EngineerCustomersPage = lazy(() => import('../../pages/EngineerCustomersPage').then((module) => ({ default: module.EngineerCustomersPage })));
 const EngineerTasksPage = lazy(() => import('../../pages/EngineerTasksPage').then((module) => ({ default: module.EngineerTasksPage })));
 const InstallationUpdatePage = lazy(() => import('../../pages/InstallationUpdatePage').then((module) => ({ default: module.InstallationUpdatePage })));
@@ -45,7 +44,6 @@ const ServiceTicketCreatePage = lazy(() => import('../../pages/ServiceTicketCrea
 const ServiceTicketsPage = lazy(() => import('../../pages/ServiceTicketsPage').then((module) => ({ default: module.ServiceTicketsPage })));
 const InstallationsPage = lazy(() => import('../../pages/ServiceTicketsPage').then((module) => ({ default: module.InstallationsPage })));
 const TechnicalMachinesPage = lazy(() => import('../../pages/TechnicalMachinesPage').then((module) => ({ default: module.TechnicalMachinesPage })));
-const TechnicalStatisticsPage = lazy(() => import('../../pages/TechnicalStatisticsPage').then((module) => ({ default: module.TechnicalStatisticsPage })));
 const WorkReportsPage = lazy(() => import('../../pages/WorkReportsPage').then((module) => ({ default: module.WorkReportsPage })));
 
 type AppShellProps = {
@@ -68,6 +66,7 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const mainRef = useRef<HTMLElement>(null);
+  const pointerWashRef = useRef<HTMLDivElement>(null);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
   const [isSidebarSearchOpen, setIsSidebarSearchOpen] = useState(false);
   const [sidebarSearch, setSidebarSearch] = useState('');
@@ -180,6 +179,41 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
   }, [location.pathname]);
 
   useEffect(() => {
+    const wash = pointerWashRef.current;
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const hasFinePointer = window.matchMedia('(pointer: fine)').matches;
+    if (!wash || prefersReducedMotion || !hasFinePointer) return;
+
+    let frame = 0;
+    let hideTimer = 0;
+    let pointerX = 0;
+    let pointerY = 0;
+
+    function trackPointer(event: PointerEvent) {
+      if (event.pointerType !== 'mouse') return;
+      pointerX = event.clientX;
+      pointerY = event.clientY;
+      if (!frame) {
+        frame = window.requestAnimationFrame(() => {
+          wash?.style.setProperty('--pointer-x', `${pointerX}px`);
+          wash?.style.setProperty('--pointer-y', `${pointerY}px`);
+          wash?.setAttribute('data-visible', 'true');
+          frame = 0;
+        });
+      }
+      window.clearTimeout(hideTimer);
+      hideTimer = window.setTimeout(() => wash?.removeAttribute('data-visible'), 650);
+    }
+
+    window.addEventListener('pointermove', trackPointer, { passive: true });
+    return () => {
+      window.removeEventListener('pointermove', trackPointer);
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(hideTimer);
+    };
+  }, []);
+
+  useEffect(() => {
     const url = `${getApiBaseUrl()}/notifications/stream`;
     const events = new EventSource(url, { withCredentials: true });
 
@@ -251,6 +285,7 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
 
   return (
     <div className="app-shell grid min-h-screen min-h-dvh w-full grid-cols-[88px_minmax(0,1fr)] overflow-x-hidden max-[1180px]:grid-cols-1 min-[1181px]:h-screen min-[1181px]:overflow-hidden">
+      <div aria-hidden="true" className="app-pointer-wash" ref={pointerWashRef} />
       <aside className="app-sidebar flex min-h-0 flex-col items-center gap-4 overflow-visible overscroll-contain">
         <button
           aria-expanded={isSidebarSearchOpen}
@@ -561,31 +596,15 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
           />
           <Route
             path="/my-reports"
-            element={<Navigate to="/engineer-performance" replace />}
+            element={<Navigate to="/reports" replace />}
           />
           <Route
             path="/engineer-performance"
-            element={
-              <RequireRole
-                allowedRoles={['admin', 'engineer']}
-                currentRole={role}
-                renderDenied={(message) => <AccessDeniedPage message={message} />}
-              >
-                <EngineerPerformancePage currentRole={role} user={user} />
-              </RequireRole>
-            }
+            element={<Navigate to={buildReportHubHref(location.search, 'operations')} replace />}
           />
           <Route
             path="/technical-statistics"
-            element={
-              <RequireRole
-                allowedRoles={['admin', 'engineer']}
-                currentRole={role}
-                renderDenied={(message) => <AccessDeniedPage message={message} />}
-              >
-                <TechnicalStatisticsPage currentRole={role} user={user} />
-              </RequireRole>
-            }
+            element={<Navigate to={buildReportHubHref(location.search, 'operations')} replace />}
           />
           <Route
             path="/reports"
@@ -1018,6 +1037,12 @@ function mobileTabLabel(item: NavItem, role: RoleName) {
   if (item.path === '/customers') return 'Khách hàng';
   if (item.path === '/reports') return 'Báo cáo';
   return item.label;
+}
+
+function buildReportHubHref(search: string, defaultView: 'summary' | 'operations') {
+  const params = new URLSearchParams(search);
+  if (!params.has('view')) params.set('view', defaultView);
+  return `/reports?${params.toString()}`;
 }
 
 function LegacyCustomerProfileRedirect() {
