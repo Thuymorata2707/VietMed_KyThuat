@@ -1,3 +1,4 @@
+import { AsyncEntityPicker } from '../../pages/EngineerTasksPage/components/AsyncEntityPicker';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { ModelInfoFields } from '../ModelInfoFields';
@@ -36,6 +37,7 @@ type WorkMachineModelFieldsProps = {
   deviceName: string;
   fieldClassName: string;
   installedMachines: WorkMachineOption[];
+  onMachinePick: (machine: WorkMachineOption) => void;
   labelClassName: string;
   lockedByMachine?: boolean;
   machineModelId: string;
@@ -57,6 +59,7 @@ export function WorkMachineModelFields({
   deviceName: _deviceName,
   fieldClassName,
   installedMachines,
+  onMachinePick,
   labelClassName,
   lockedByMachine = false,
   machineModelId,
@@ -71,46 +74,43 @@ export function WorkMachineModelFields({
   const selectedModel = machineModels.find((model) => model.id === selectedModelId);
   const selectedMachine = selectedMachineId ? installedMachines.find((machine) => machine.id === selectedMachineId) : null;
 
+  const formatMachine = (row: WorkMachineOption) => ({
+    row,
+    value: row.id,
+    label: [row.machineCode, row.serialNumber && `S/N ${row.serialNumber}`, row.modelName || row.name].filter(Boolean).join(' · '),
+  });
+
   return (
     <>
-      <label className={`${labelClassName} md:col-span-2`}>
-        Chọn máy đã lắp đặt
-        <NativeSelect
-          className={fieldClassName}
-          onChange={(event) => {
-            const machine = installedMachines.find((item) => item.id === event.target.value);
-            if (machine) {
-              const machineModelName = machine.modelName || machine.name || '';
-              onChange({
-                machineId: machine.id,
-                serialNumber: machine.serialNumber || '',
-                modelName: machineModelName,
-                deviceName: machine.name || machine.modelName || '',
-                machineModelId: machine.machineModel?.id || modelIdByName(machineModels, machineModelName),
-              });
-            }
-          }}
+      <div className={`${labelClassName} md:col-span-2`}>
+        <AsyncEntityPicker<WorkMachineOption>
+          label="Chọn máy đã lắp đặt"
+          endpoint="/machines?inventoryStatus=INSTALLED"
+          placeholder="Tìm mã máy, model hoặc S/N"
+          inputClassName={fieldClassName}
+          initialOptions={installedMachines.map(formatMachine)}
+          formatOption={formatMachine}
           value={selectedMachineId}
-        >
-          <option value="">-- Chọn máy đã lắp đặt (hoặc nhập tay S/N) --</option>
-          {selectedMachine && !installedMachines.some((machine) => machine.id === selectedMachine.id) ? (
-            <option value={selectedMachine.id}>
-              {[selectedMachine.machineCode, selectedMachine.serialNumber ? `S/N ${selectedMachine.serialNumber}` : '', selectedMachine.modelName || selectedMachine.name].filter(Boolean).join(' - ')}
-            </option>
-          ) : null}
-          {installedMachines.map((machine) => (
-            <option key={machine.id} value={machine.id}>
-              {[machine.machineCode, machine.serialNumber ? `S/N ${machine.serialNumber}` : '', machine.modelName || machine.name, getWarrantyStatus(machine.warrantyEndDate).label].filter(Boolean).join(' - ')}
-            </option>
-          ))}
-        </NativeSelect>
+          onChange={(_, machine) => {
+            if (!machine) return;
+            onMachinePick(machine);
+            const machineModelName = machine.modelName || machine.name || '';
+            onChange({
+              machineId: machine.id,
+              serialNumber: machine.serialNumber || '',
+              modelName: machineModelName,
+              deviceName: machine.name || machine.modelName || '',
+              machineModelId: machine.machineModel?.id || modelIdByName(machineModels, machineModelName),
+            });
+          }}
+        />
         {selectedMachine ? (
           <span className={`-mt-1 text-xs font-semibold ${getWarrantyStatus(selectedMachine.warrantyEndDate).className}`}>
             Bảo hành: {getWarrantyStatus(selectedMachine.warrantyEndDate).label}
             {selectedMachine.warrantyEndDate ? ` · đến ${new Date(selectedMachine.warrantyEndDate).toLocaleDateString('vi-VN')}` : ''}
           </span>
         ) : null}
-      </label>
+      </div>
       <label className={labelClassName}>
         {lockedByMachine ? 'Model máy' : 'Model / tên thiết bị'}
         <NativeSelect

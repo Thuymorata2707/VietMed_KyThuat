@@ -1,4 +1,4 @@
-import { ChevronRight, ClipboardCheck, PackageSearch, ShieldCheck, Wrench } from 'lucide-react';
+import { ChevronRight, ClipboardCheck, PackageSearch, Wrench } from 'lucide-react';
 import { FormEvent, ReactNode, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -12,12 +12,13 @@ import { Input } from '../../components/ui/input';
 import './login.css';
 
 type LoginPageProps = {
+  onLoginIntent?: () => void;
   onLogin: (user: ApiUser) => void;
 };
 
 const REMEMBERED_IDENTIFIER_KEY = 'vietmed_remembered_login_identifier';
 
-export function LoginPage({ onLogin }: LoginPageProps) {
+export function LoginPage({ onLogin, onLoginIntent }: LoginPageProps) {
   const navigate = useNavigate();
   const [identifier, setIdentifier] = useState(() => localStorage.getItem(REMEMBERED_IDENTIFIER_KEY) ?? '');
   const [rememberIdentifier, setRememberIdentifier] = useState(() => Boolean(localStorage.getItem(REMEMBERED_IDENTIFIER_KEY)));
@@ -31,6 +32,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
       } else {
         localStorage.removeItem(REMEMBERED_IDENTIFIER_KEY);
       }
+      queryClient.removeQueries();
       queryClient.setQueryData(queryKeys.auth.me, signedInUser);
       onLogin(signedInUser);
       navigate(homePathForRole(getRoleName(signedInUser)));
@@ -56,13 +58,10 @@ export function LoginPage({ onLogin }: LoginPageProps) {
 
           <div className="login-content">
             <div className="login-title-group">
-              <span className="login-eyebrow">VIETMED KỸ THUẬT</span>
-              <h1>
-                Đăng nhập hệ thống kỹ thuật
-              </h1>
+              <h1>Đăng nhập</h1>
             </div>
 
-            <form autoComplete="on" className="login-form" onSubmit={handleSubmit}>
+            <form autoComplete="on" className="login-form" onFocus={onLoginIntent} onSubmit={handleSubmit}>
               <label>
                 Email hoặc tên đăng nhập
                 <Input
@@ -70,7 +69,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
                   autoComplete="username"
                   name="username"
                   onChange={(event) => setIdentifier(event.target.value)}
-                  placeholder="nguyenvana hoặc name@vietmed.com.vn"
+                  placeholder="Email hoặc tên đăng nhập"
                   type="text"
                   value={identifier}
                 />
@@ -116,13 +115,6 @@ export function LoginPage({ onLogin }: LoginPageProps) {
                 <ChevronRight size={18} />
               </Button>
             </form>
-
-            <div className="login-access-note">
-                <span>
-                  <ShieldCheck size={16} />
-                  Dành cho nhân sự được phân quyền
-                </span>
-            </div>
           </div>
 
           <span className="login-footer">VietMed Kỹ Thuật · Hệ thống nội bộ</span>
@@ -131,11 +123,8 @@ export function LoginPage({ onLogin }: LoginPageProps) {
         <aside className="login-visual-side">
           <div className="login-visual-content">
             <div className="login-visual-intro">
-              <span className="login-visual-tag">
-                Không gian vận hành kỹ thuật
-              </span>
               <h2>
-                Theo dõi thiết bị và công việc kỹ thuật.
+                Quản lý thiết bị và công việc kỹ thuật
               </h2>
             </div>
 

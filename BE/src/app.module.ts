@@ -45,6 +45,15 @@ import { DataImportsModule } from './data-imports/data-imports.module';
     ServeStaticModule.forRoot({
       rootPath: join(process.cwd(), 'public'),
       exclude: ['/api*'],
+      serveStaticOptions: {
+        setHeaders(res, file) {
+          if (/[-.][a-zA-Z0-9_-]{8}\.(js|css|woff2|png|svg)$/.test(file)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else if (file.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      },
     }),
     PrismaModule,
     AppConfigModule,

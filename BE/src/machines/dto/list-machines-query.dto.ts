@@ -5,10 +5,18 @@ import {
   OperationalCreatedSource,
   OperationalDataStatus,
 } from '@prisma/client';
-import { IsEnum, IsOptional, IsString } from 'class-validator';
+import { IsEnum, IsIn, IsOptional, IsString } from 'class-validator';
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 
 export class ListMachinesQueryDto extends PaginationQueryDto {
+  @IsOptional()
+  @IsIn(['1'])
+  countOnly?: '1';
+
+  @IsOptional()
+  @IsIn(['1'])
+  demoEligible?: '1';
+
   @IsOptional()
   @IsEnum(MachineStatus)
   status?: MachineStatus;

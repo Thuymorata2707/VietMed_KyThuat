@@ -16,7 +16,7 @@ describe('CustomersService.remove', () => {
     const tx = { customer: { delete: jest.fn() } };
     const prisma = {
       customer: {
-        findUnique: jest.fn().mockResolvedValue({
+        findFirst: jest.fn().mockResolvedValue({
           id: 'customer-1',
           customerCode: 'KH-001',
           name: 'Khách hàng thử',

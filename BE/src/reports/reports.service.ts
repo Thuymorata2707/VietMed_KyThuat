@@ -69,6 +69,9 @@ type WorkReportRow = {
   title: string;
   status: string;
   date: Date;
+  activityDate?: Date;
+  scheduledDate?: Date | null;
+  reviewStatus?: string | null;
   completedAt: Date | null;
   engineerId: string | null;
   engineer: string;
@@ -79,6 +82,13 @@ type WorkReportRow = {
   machineId: string | null;
   machineModelId: string | null;
   model: string;
+  productCategory?: string;
+  installerName?: string | null;
+  dealer?: { id: string; name: string } | null;
+  condition?: string | null;
+  faultDescription?: string | null;
+  repairCost?: string | null;
+  source?: string;
   modelVariants?: Array<{ id: string | null; label: string }>;
   machineCode: string;
   serialNumber: string;
@@ -310,6 +320,19 @@ export class ReportsService {
     query: Record<string, string | undefined> = {},
   ) {
     const period = this.resolvePeriod(query);
+    const byCompletion = query.basis === 'completed';
+    const core: WorkReportRow['kind'][] = ['installation', 'repair', 'maintenance', 'demo'];
+    const extra: WorkReportRow['kind'][] = ['deviceService', 'applicationSupport'];
+    const scope = query.scope;
+    const register = query.view === 'register';
+    const workspace = query.view === 'workspace';
+    const includes = (kind: WorkReportRow['kind']) => {
+      if (scope === 'statistics') return kind === 'repair' || kind === 'maintenance' || kind === 'installation';
+      if (scope === 'core') return core.includes(kind);
+      if (scope === 'extra') return extra.includes(kind);
+      return !scope || scope === 'all' || scope === kind;
+    };
+    const range = { gte: period.start, lt: period.end };
     const engineerId = query.engineerId?.trim();
     const customerId = query.customerId?.trim();
     const machineModelId = query.machineModelId?.trim();
@@ -387,11 +410,11 @@ export class ReportsService {
       supportCases,
       engineers,
     ] = await Promise.all([
-      this.prisma.machineInstallation.findMany({
+      !includes('installation') ? [] : this.prisma.machineInstallation.findMany({
         where: {
           AND: [
             installationAccessWhere(user),
-            { installedAt: { gte: period.start, lt: period.end } },
+            byCompletion ? { status: 'INSTALLED', OR: [{ completedAt: range }, { completedAt: null, installedAt: range }] } : { installedAt: range },
             engineerId
               ? {
                   OR: [
@@ -439,11 +462,11 @@ export class ReportsService {
         orderBy: { installedAt: 'desc' },
         select: this.installationWorkSelect(),
       }),
-      this.prisma.repair.findMany({
+      !includes('repair') ? [] : this.prisma.repair.findMany({
         where: {
           AND: [
             repairAccessWhere(user),
-            { reportedAt: { gte: period.start, lt: period.end } },
+            byCompletion ? { status: 'COMPLETED', completedAt: range } : { reportedAt: range },
             engineerId
               ? {
                   OR: [
@@ -460,11 +483,11 @@ export class ReportsService {
         orderBy: { reportedAt: 'desc' },
         select: this.repairWorkSelect(),
       }),
-      this.prisma.deviceServiceTicket.findMany({
+      !includes('deviceService') ? [] : this.prisma.deviceServiceTicket.findMany({
         where: {
           AND: [
             deviceServiceTicketAccessWhere(user),
-            { receivedAt: { gte: period.start, lt: period.end } },
+            byCompletion ? { status: 'RETURNED', returnedAt: range } : { receivedAt: range },
             engineerId ? { engineerId } : {},
             customerFilter,
             provinceFilter,
@@ -474,11 +497,11 @@ export class ReportsService {
         orderBy: { receivedAt: 'desc' },
         select: this.deviceServiceTicketWorkSelect(),
       }),
-      this.prisma.maintenance.findMany({
+      !includes('maintenance') ? [] : this.prisma.maintenance.findMany({
         where: {
           AND: [
             maintenanceAccessWhere(user),
-            { scheduledDate: { gte: period.start, lt: period.end } },
+            byCompletion ? { status: 'COMPLETED', completedAt: range } : { scheduledDate: range },
             engineerId
               ? {
                   OR: [
@@ -495,12 +518,12 @@ export class ReportsService {
         orderBy: { scheduledDate: 'desc' },
         select: this.maintenanceWorkSelect(),
       }),
-      this.prisma.demoLoan.findMany({
+      !includes('demo') ? [] : this.prisma.demoLoan.findMany({
         where: {
           AND: [
             demoLoanAccessWhere(user),
-            { plannedHandoverAt: { gte: period.start, lt: period.end } },
-            engineerId ? { engineerId } : {},
+            byCompletion ? { status: 'RETURNED', returnedAt: range } : { plannedHandoverAt: range },
+            engineerId ? { OR: [{ engineerId }, { assignments: { some: { engineerId } } }] } : {},
             customerFilter,
             provinceFilter,
             machineModelFilter,
@@ -509,11 +532,11 @@ export class ReportsService {
         orderBy: { plannedHandoverAt: 'desc' },
         select: this.demoLoanWorkSelect(),
       }),
-      this.prisma.applicationSupportCase.findMany({
+      !includes('applicationSupport') ? [] : this.prisma.applicationSupportCase.findMany({
         where: {
           AND: [
             this.applicationSupportAccessWhere(user),
-            { supportedAt: { gte: period.start, lt: period.end } },
+            byCompletion ? { status: 'RESOLVED', supportedAt: range } : { supportedAt: range },
             engineerId ? { engineerId } : {},
             customerFilter,
             provinceFilter,
@@ -523,7 +546,7 @@ export class ReportsService {
         orderBy: { supportedAt: 'desc' },
         select: this.applicationSupportWorkSelect(),
       }),
-      this.findEngineerFilterOptions(),
+      register ? [] : this.findEngineerFilterOptions(),
     ]);
 
     const allRows = this.mergeSortedWorkRows([
@@ -540,36 +563,52 @@ export class ReportsService {
     const rows = allRows.filter(
       (row) => this.matchesModel(row, machineModelId),
     ).map((row) => {
+      if (byCompletion && row.completedAt) {
+        row.activityDate = row.date;
+        row.date = row.completedAt;
+      }
       if (!machineModelId || row.kind !== 'installation') return row;
       const decoded = decodeURIComponent(machineModelId);
       const matchingModel = row.modelVariants?.find((model) => model.id === decoded || model.label === decoded);
       return matchingModel ? { ...row, machineModelId: matchingModel.id, model: matchingModel.label } : row;
     });
 
-    const expandedModelRows = this.expandModelRows(allRows);
+    if (byCompletion) rows.sort((a, b) => b.date.getTime() - a.date.getTime());
+    // The workspace searches remotely and needs only the selected labels.
+    const includeCustomers = !register && (!workspace || Boolean(customerId));
+    const includeModels = !register && (!workspace || Boolean(machineModelId));
     const options = {
-      customers: this.buildDistinctOptions(allRows, (row) => ({
+      customers: !includeCustomers ? [] : this.buildDistinctOptions(allRows, (row) => ({
         id: row.customerId || row.customer,
         label: row.customer,
       })),
-      models: this.buildDistinctOptions(expandedModelRows, (row) => ({
+      models: !includeModels ? [] : this.buildDistinctOptions(this.expandModelRows(allRows), (row) => ({
         id: row.machineModelId || row.model,
         label: row.model,
       })),
-      provinces: this.buildDistinctOptions(allRows, (row) => ({
+      provinces: register ? [] : this.buildDistinctOptions(allRows, (row) => ({
         id: row.province,
         label: row.province,
       })),
     };
     const summary = this.summarizeTechnicalRows(rows);
+    const filters = {
+      from: this.formatDateInput(period.start),
+      to: this.formatDateInput(new Date(period.end.getTime() - 1)),
+      engineers,
+      ...options,
+    };
+    // Both consumers group or filter the ticket rows locally.
+    if (register || scope === 'statistics') {
+      return {
+        filters, summary, rows,
+        byEngineer: [], engineerDetails: [], byCustomer: [],
+        byMachine: [], byModel: [], byProvince: [],
+      };
+    }
 
     return {
-      filters: {
-        from: this.formatDateInput(period.start),
-        to: this.formatDateInput(new Date(period.end.getTime() - 1)),
-        engineers,
-        ...options,
-      },
+      filters,
       summary,
       byEngineer: this.groupTechnicalRows(
         rows.flatMap((row) => {
@@ -585,7 +624,7 @@ export class ReportsService {
         (row) => row.engineerId || row.engineer || 'Chưa phân công',
         (row) => row.engineer || 'Chưa phân công',
       ),
-      engineerDetails: this.buildTechnicalEngineerDetails(rows),
+      engineerDetails: workspace ? [] : this.buildTechnicalEngineerDetails(rows),
       byCustomer: this.groupTechnicalRows(
         rows,
         (row) => row.customerId || row.customer || 'unknown-customer',
@@ -597,7 +636,7 @@ export class ReportsService {
         (row) => row.machineModelId || row.model || 'unknown-model',
         (row) => row.model || 'Chưa có model',
       ),
-      byProvince: this.groupTechnicalRows(
+      byProvince: workspace ? [] : this.groupTechnicalRows(
         rows,
         (row) => row.province || 'unknown-province',
         (row) => row.province || 'Chưa có tỉnh',
@@ -1445,8 +1484,8 @@ export class ReportsService {
         name: this.personName(engineer.fullName, engineer.email),
       }))
       .filter((engineer) => Boolean(engineer.id));
-    if (!participants.length && fallback?.id) {
-      participants.push({
+    if (fallback?.id) {
+      participants.unshift({
         id: fallback.id,
         name: this.personName(fallback.fullName, fallback.email),
       });
@@ -1487,7 +1526,11 @@ export class ReportsService {
       code: true,
       status: true,
       reviewStatus: true,
+      completedAt: true,
       installedAt: true,
+      handoverInstallerName: true,
+      legacySourceSheet: true,
+      legacySourceRow: true,
       installedById: true,
       installedBy: { select: { id: true, email: true, fullName: true } },
       assignments: { select: { engineer: { select: { id: true, email: true, fullName: true } } } },
@@ -1498,6 +1541,7 @@ export class ReportsService {
           name: true,
           shortName: true,
           province: true,
+          dealer: { select: { id: true, name: true } },
           region: { select: { name: true } },
         },
       },
@@ -1505,18 +1549,19 @@ export class ReportsService {
       installedDeviceItems: true,
       plannedModelName: true,
       plannedMachineModel: {
-        select: { id: true, name: true, displayName: true, code: true },
+        select: { id: true, name: true, displayName: true, code: true, productCategory: true },
       },
       machineId: true,
       machine: {
         select: {
           id: true,
           machineCode: true,
+          productCategory: true,
           serialNumber: true,
           modelName: true,
           machineModelId: true,
           machineModel: {
-            select: { id: true, name: true, displayName: true, code: true },
+            select: { id: true, name: true, displayName: true, code: true, productCategory: true },
           },
         },
       },
@@ -1531,6 +1576,8 @@ export class ReportsService {
       title: true,
       status: true,
       reportedAt: true,
+      scheduledDate: true,
+      reviewStatus: true,
       completedAt: true,
       engineerId: true,
       engineer: { select: { id: true, email: true, fullName: true } },
@@ -1565,6 +1612,9 @@ export class ReportsService {
       serialNumber: true,
       resultNote: true,
       repairMethod: true,
+      conditionAssessment: true,
+      preliminaryCause: true,
+      totalRepairCost: true,
       description: true,
     } satisfies Prisma.RepairSelect;
   }
@@ -1621,6 +1671,7 @@ export class ReportsService {
       title: true,
       status: true,
       scheduledDate: true,
+      reviewStatus: true,
       completedAt: true,
       engineerId: true,
       engineer: { select: { id: true, email: true, fullName: true } },
@@ -1667,6 +1718,7 @@ export class ReportsService {
       returnedAt: true,
       purpose: true,
       returnNote: true,
+      assignments: { select: { engineer: { select: { id: true, email: true, fullName: true } } } },
       engineerId: true,
       engineer: { select: { id: true, email: true, fullName: true } },
       customerId: true,
@@ -1750,7 +1802,12 @@ export class ReportsService {
       title: 'Lắp đặt máy',
       status: item.status,
       date: item.installedAt,
-      completedAt: item.installedAt,
+      productCategory: item.machine?.productCategory ?? item.plannedMachineModel?.productCategory ?? item.machine?.machineModel?.productCategory,
+      installerName: item.handoverInstallerName,
+      dealer: item.customer?.dealer,
+      source: item.legacySourceSheet ? [item.legacySourceSheet, item.legacySourceRow].filter(Boolean).join(' · dòng ') : undefined,
+      completedAt: item.status === 'INSTALLED' ? item.completedAt ?? item.installedAt : null,
+      reviewStatus: item.reviewStatus,
       engineerId: item.installedById,
       engineers: this.assignedEngineerParticipants(item.assignments, item.installedBy),
       engineer: this.assignedEngineerNames(item.assignments, item.installedBy),
@@ -1796,6 +1853,11 @@ export class ReportsService {
       title: item.title || 'Sửa chữa',
       status: item.status,
       date: item.reportedAt,
+      condition: item.conditionAssessment,
+      faultDescription: [item.description, item.preliminaryCause].filter(Boolean).join(' '),
+      repairCost: item.totalRepairCost,
+      scheduledDate: item.scheduledDate,
+      reviewStatus: item.reviewStatus,
       completedAt: item.completedAt,
       engineerId: item.engineerId,
       engineers: this.assignedEngineerParticipants(item.assignments, item.engineer),
@@ -1881,6 +1943,8 @@ export class ReportsService {
       title: item.title || 'Bảo trì',
       status: item.status,
       date: item.scheduledDate,
+      scheduledDate: item.scheduledDate,
+      reviewStatus: item.reviewStatus,
       completedAt: item.completedAt,
       engineerId: item.engineerId,
       engineers: this.assignedEngineerParticipants(item.assignments, item.engineer),
@@ -1922,9 +1986,11 @@ export class ReportsService {
       title: 'Demo / dùng thử',
       status: item.status,
       date: item.plannedHandoverAt,
+      scheduledDate: item.plannedHandoverAt,
       completedAt: item.returnedAt,
       engineerId: item.engineerId,
-      engineer: this.personName(item.engineer?.fullName, item.engineer?.email),
+      engineers: this.assignedEngineerParticipants(item.assignments, item.engineer),
+      engineer: this.assignedEngineerNames(item.assignments, item.engineer),
       customerId: item.customerId,
       customer:
         item.customer?.shortName || item.customer?.name || 'Chưa có khách hàng',
@@ -1954,7 +2020,7 @@ export class ReportsService {
       title: `${applicationSupportWorkTypeLabel(item.workType)}${item.title ? `: ${item.title}` : ''}`,
       status: item.status,
       date: item.supportedAt,
-      completedAt: item.supportedAt,
+      completedAt: item.status === 'RESOLVED' ? item.supportedAt : null,
       engineerId: item.engineerId,
       engineer: this.personName(item.engineer?.fullName, item.engineer?.email),
       customerId: item.customerId,

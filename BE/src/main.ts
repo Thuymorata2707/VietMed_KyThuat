@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { serveCompressedAsset } from './common/middleware/compressed-asset.middleware';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
@@ -37,6 +38,7 @@ async function bootstrap() {
     origin: config.corsOrigins,
     credentials: true,
   });
+  app.use(serveCompressedAsset);
   app.use(createCsrfProtectionMiddleware(config));
   app.use(createRateLimitMiddleware(config));
   app.use(createRequestContextMiddleware());

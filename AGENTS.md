@@ -2,7 +2,7 @@
 
 ## Project Structure
 
-This repository contains three applications: `FE/` is the React and TypeScript web client, `BE/` is the NestJS and Prisma API, and `MA/` is the Expo React Native app. Web code and tests live under `FE/src/`; backend modules and Jest specs live under `BE/src/` with end-to-end tests in `BE/test/`; mobile routes and app code live under `MA/src/`, with images and other assets in `MA/assets/`. Shared operational scripts are in `scripts/`. Each application has its own `package.json` and lockfile; run commands from that application directory.
+This repository contains two applications: `FE/` is the React and TypeScript web client and `BE/` is the NestJS and Prisma API. Web code and tests live under `FE/src/`; backend modules and Jest specs live under `BE/src/` with end-to-end tests in `BE/test/`. Shared operational scripts are in `scripts/`. Each application has its own `package.json` and lockfile; run commands from that application directory.
 
 ## Build, Test, and Development
 
@@ -10,20 +10,19 @@ This repository contains three applications: `FE/` is the React and TypeScript w
 - `cd FE && npm test` runs the Vitest suite.
 - `cd BE && npm run start:dev` runs the API in watch mode; `npm run build` compiles it.
 - `cd BE && npm test` runs Jest; `npm run test:e2e` runs the configured end-to-end suite.
-- `cd MA && npm start` starts Expo; `npm run ios` and `npm run android` launch native development builds; `npm run lint` runs Expo ESLint.
 - Backend schema changes use `npm run db:generate` and, for local migration work, `npm run db:migrate`. Use `db:deploy` only for deploying committed migrations.
 
 ## Coding Style and Naming
 
-Follow the existing TypeScript conventions and nearby code. Use two spaces, semicolons, and single quotes in backend files (Prettier settings); React components use descriptive PascalCase names, hooks start with `use`, and utilities use camelCase. NestJS features should stay grouped by domain module, with request validation in DTOs. Keep mobile navigation in Expo Router routes under `MA/src/app/`; place reusable components and helpers outside route files. Use the established UI patterns in each app rather than introducing a new styling or state library for a localized change.
+Follow the existing TypeScript conventions and nearby code. Use two spaces, semicolons, and single quotes in backend files (Prettier settings); React components use descriptive PascalCase names, hooks start with `use`, and utilities use camelCase. NestJS features should stay grouped by domain module, with request validation in DTOs. Use the established UI patterns in each app rather than introducing a new styling or state library for a localized change.
 
 ## Testing
 
-Add focused regression tests with behavior changes: Vitest tests in `FE/src/` use `.test.ts` or `.test.tsx`; backend Jest tests use `.spec.ts` beside the module under `BE/src/`, with end-to-end coverage under `BE/test/`. Run the relevant package test command and build after changes. The mobile package currently exposes linting but no test script; use `cd MA && npm run lint` for its available static check.
+Add focused regression tests with behavior changes: Vitest tests in `FE/src/` use `.test.ts` or `.test.tsx`; backend Jest tests use `.spec.ts` beside the module under `BE/src/`, with end-to-end coverage under `BE/test/`. Run the relevant package test command and build after changes.
 
 ## Commits and Pull Requests
 
-Recent history uses short, informal summaries (for example, `v1.2 MA`, `Simplify accessory screen`). Keep commit subjects concise and action-oriented. Pull requests should describe the affected app and user-visible behavior, note relevant verification commands, link related issues when available, and include screenshots for UI changes. Call out database migrations and configuration requirements explicitly.
+Recent history uses short, informal summaries (for example, `Simplify accessory screen`). Keep commit subjects concise and action-oriented. Pull requests should describe the affected app and user-visible behavior, note relevant verification commands, link related issues when available, and include screenshots for UI changes. Call out database migrations and configuration requirements explicitly.
 
 ## Configuration and Safety
 

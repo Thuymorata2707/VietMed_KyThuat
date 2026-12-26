@@ -64,7 +64,7 @@ export function machineModelOptionLabel(model?: ProductNamingModel | null) {
   return machineModelName(model);
 }
 
-function categoryLabel(value?: string | null) {
+export function categoryLabel(value?: string | null) {
   if (!value) return '';
   return productCategoryLabels[value] ?? normalizeProductName(value);
 }

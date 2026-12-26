@@ -1,12 +1,33 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { ApiRequestError, ApiUser, apiFetch, clearToken, getStoredUser, getToken, setStoredUser } from './api';
 import { Splash } from './components/Splash';
-import { AppShell } from './layouts/AppShell';
 import { queryClient } from './lib/queryClient';
 import { queryKeys } from './lib/queryKeys';
 import { LoginPage } from './pages/LoginPage';
+
+const loadShell = () => import('./layouts/AppShell');
+
+function prepareShell() {
+  void loadShell().catch(() => undefined);
+}
+
+if (getStoredUser() && location.pathname !== '/login') prepareShell();
+
+const AppShell = lazy(() => loadShell().then(
+  ({ AppShell }) => ({ default: AppShell }),
+  () => ({ default: ShellLoadError }),
+));
+
+function ShellLoadError() {
+  return (
+    <main role="alert" className="grid min-h-dvh place-content-center gap-4 text-center">
+      Không tải được ứng dụng.
+      <button className="secondary-button" onClick={() => window.location.reload()}>Tải lại</button>
+    </main>
+  );
+}
 
 function App() {
   const [user, setUser] = useState<ApiUser | null>(() => (getToken() || getStoredUser() ? getStoredUser() : null));
@@ -47,19 +68,21 @@ function App() {
 
   return (
     <Routes>
-      <Route path="/login" element={<LoginPage onLogin={setUser} />} />
+      <Route path="/login" element={<LoginPage onLogin={setUser} onLoginIntent={prepareShell} />} />
       <Route
         path="/*"
         element={
           user ? (
-            <AppShell
-              onLogout={() => setUser(null)}
-              onUserUpdated={(updatedUser) => {
-                setStoredUser(updatedUser);
-                setUser(updatedUser);
-              }}
-              user={user}
-            />
+            <Suspense fallback={<Splash label="Đang tải ứng dụng…" />}>
+              <AppShell
+                onLogout={() => setUser(null)}
+                onUserUpdated={(updatedUser) => {
+                  setStoredUser(updatedUser);
+                  setUser(updatedUser);
+                }}
+                user={user}
+              />
+            </Suspense>
           ) : (
             <Navigate to="/login" replace />
           )

@@ -243,13 +243,13 @@ export function DataImportPage() {
             </label>
           </div>
 
-          <label className="grid min-h-32 cursor-pointer place-items-center gap-2 rounded-lg border border-dashed border-border bg-muted/30 p-5 text-center transition hover:border-primary/50 hover:bg-muted/50 focus-within:ring-2 focus-within:ring-ring/30">
+          <label className="relative grid min-h-32 cursor-pointer place-items-center gap-2 rounded-lg border border-dashed border-border bg-muted/30 p-5 text-center transition hover:border-primary/50 hover:bg-muted/50 focus-within:ring-2 focus-within:ring-ring/30">
             <Upload className="text-primary" size={22} />
             <span className="text-sm font-semibold text-foreground">{file?.name || (importKind === 'customers' ? 'Chọn tệp khách hàng .xlsx' : 'Chọn tệp .xlsx từ máy tính')}</span>
             <span className="text-xs text-muted-foreground">Dung lượng tối đa 15 MB</span>
             <Input
               accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-              className="sr-only"
+              className="sr-only left-0 top-0"
               onChange={(event) => {
                 setFile(event.target.files?.[0] ?? null);
                 setPreview(null);

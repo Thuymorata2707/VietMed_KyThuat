@@ -220,10 +220,13 @@ export function WeeklyReportsPage({ currentRole, user }: WeeklyReportsPageProps)
 
   useEffect(() => {
     if (isAdmin && !selectedEngineerId) return;
-    const next = new URLSearchParams({ weekStart });
-    if (isAdmin && selectedEngineerId) next.set('userId', selectedEngineerId);
-    setSearchParams(next, { replace: true });
-  }, [isAdmin, selectedEngineerId, setSearchParams, weekStart]);
+    const next = new URLSearchParams(searchParams);
+    next.set('weekStart', weekStart);
+    next.delete('engineerId');
+    if (isAdmin) next.set('userId', selectedEngineerId);
+    else next.delete('userId');
+    if (next.toString() !== searchParams.toString()) setSearchParams(next, { replace: true });
+  }, [isAdmin, searchParams, selectedEngineerId, setSearchParams, weekStart]);
 
   const reportStatus = report?.status ?? 'DRAFT';
   const hasWeeklySummary = Boolean(
@@ -469,7 +472,7 @@ export function WeeklyReportsPage({ currentRole, user }: WeeklyReportsPageProps)
               <ChevronLeft size={16} />
               Tuần trước
             </Button>
-            <DateInput className="min-w-[160px]" onChange={(value) => setWeekStart(value ? toDateInput(startOfWeek(new Date(`${value}T00:00:00`))) : '')} value={weekStart} />
+            <DateInput className="min-w-[160px]" onChange={(value) => setWeekStart(value ? toDateInput(startOfWeek(new Date(`${value}T00:00:00`))) : currentWeekStart)} value={weekStart} />
             <Button variant="outline" onClick={() => setWeekStart(currentWeekStart)} type="button">
               Tuần này
             </Button>

@@ -299,7 +299,7 @@ describe('taskAttention', () => {
 
   it('PENDING review returns good label', () => {
     const t = task({ status: 'COMPLETED', reviewStatus: 'PENDING' });
-    expect(taskAttention(t)).toEqual({ label: 'Đã trình phê duyệt', tone: 'good' });
+    expect(taskAttention(t)).toEqual({ label: 'Đã trình quản trị viên phê duyệt', tone: 'good' });
   });
 
   it('terminal without review returns neutral label', () => {

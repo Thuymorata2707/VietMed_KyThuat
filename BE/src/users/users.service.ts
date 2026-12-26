@@ -97,6 +97,14 @@ export class UsersService {
     return this.withoutPassword(user);
   }
 
+  technicalOptions(actor: RequestUser) {
+    return this.prisma.user.findMany({
+      where: this.buildFindAllWhere({ status: 'ACTIVE', roleName: 'engineer' }, actor),
+      select: { id: true, fullName: true, email: true },
+      orderBy: [{ fullName: 'asc' }, { id: 'asc' }],
+    });
+  }
+
   async findAll(
     query?: ListUsersQueryDto,
     actor?: RequestUser,

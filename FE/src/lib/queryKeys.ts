@@ -74,7 +74,6 @@ export const queryKeys = {
     summary: (params: string) => ['engineer-performance', 'summary', params] as const,
   },
   serviceTickets: {
-    engineers: ['service-tickets', 'engineers'] as const,
     industries: ['service-tickets', 'industries'] as const,
     board: (kind: string, params: string) => ['service-tickets', 'board', kind, params] as const,
     createOptions: ['service-tickets', 'create-options'] as const,

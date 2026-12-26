@@ -2,6 +2,7 @@ type XlsxCell = string | number | boolean | null | undefined;
 
 type XlsxExportOptions = {
   columns: string[];
+  filterHeaders?: boolean;
   filename: string;
   rows: XlsxCell[][];
   sheetName?: string;
@@ -12,7 +13,7 @@ type XlsxExportOptions = {
 const encoder = new TextEncoder();
 const crcTable = buildCrcTable();
 
-export function exportReportXlsx({ columns, filename, rows, sheetName = 'Bao cao', subtitle, title }: XlsxExportOptions) {
+export function exportReportXlsx({ filterHeaders, columns, filename, rows, sheetName = 'Bao cao', subtitle, title }: XlsxExportOptions) {
   if (rows.length + 4 > 1_048_576) {
     throw new Error('Bảng dữ liệu vượt giới hạn số dòng của Excel. Hãy lọc bớt dữ liệu trước khi xuất.');
   }
@@ -28,7 +29,7 @@ export function exportReportXlsx({ columns, filename, rows, sheetName = 'Bao cao
     ['xl/workbook.xml', [workbookXml(sheetName)]],
     ['xl/_rels/workbook.xml.rels', [workbookRelsXml()]],
     ['xl/styles.xml', [stylesXml()]],
-    ['xl/worksheets/sheet1.xml', buildSheetXmlChunks({ columns: safeColumns, rows, subtitle, title })],
+    ['xl/worksheets/sheet1.xml', buildSheetXmlChunks({ filterHeaders, columns: safeColumns, rows, subtitle, title })],
   ]);
   const blob = new Blob(workbookParts as BlobPart[], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -41,7 +42,7 @@ export function exportReportXlsx({ columns, filename, rows, sheetName = 'Bao cao
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-function* buildSheetXmlChunks({ columns, rows, subtitle, title }: Omit<XlsxExportOptions, 'filename' | 'sheetName'>) {
+function* buildSheetXmlChunks({ filterHeaders, columns, rows, subtitle, title }: Omit<XlsxExportOptions, 'filename' | 'sheetName'>) {
   const lastColumn = columnName(columns.length);
   const headerRows = [
     `<row r="1" ht="28" customHeight="1">${inlineCell('A1', title, 1)}</row>`,
@@ -64,7 +65,7 @@ function* buildSheetXmlChunks({ columns, rows, subtitle, title }: Omit<XlsxExpor
   }
   if (bufferedRows.length) yield bufferedRows.join('');
 
-  yield `</sheetData><mergeCells count="2"><mergeCell ref="A1:${lastColumn}1"/><mergeCell ref="A2:${lastColumn}2"/></mergeCells><pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/></worksheet>`;
+  yield `</sheetData>${filterHeaders ? `<autoFilter ref="A4:${lastColumn}${rows.length + 4}"/>` : ''}<mergeCells count="2"><mergeCell ref="A1:${lastColumn}1"/><mergeCell ref="A2:${lastColumn}2"/></mergeCells><pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/></worksheet>`;
 }
 
 function dataCell(ref: string, value: XlsxCell) {

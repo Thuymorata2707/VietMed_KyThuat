@@ -1,9 +1,11 @@
+import { installationSerialError } from './serials';
+import { PendingUpload, sendUploads } from './uploads';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { ArrowLeft, Camera, ChevronDown, ChevronUp, ImagePlus, Loader2, Plus, Save, X } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiUser, Paginated, apiFetch, apiFetchAllPages } from '../../api';
 import { getRoleName } from '../../auth/roles';
@@ -22,7 +24,7 @@ import { queryKeys } from '../../lib/queryKeys';
 import { parseMachineAccessoriesInput, serializeMachineAccessories } from '../../utils/machineAccessories';
 import { machineDisplayName, machineModelName, machineModelOptionLabel, machineProductName } from '../../utils/machineDisplayName';
 import { getWarrantyStatus } from '../../utils/warrantyStatus';
-import { isTechnicalUser } from '../../utils/technicalUsers';
+import { technicalOptions } from '../../lib/technicalOptions';
 import { fetchModelAccessories, normalizeUsedPartsPayload } from '../../utils/workParts';
 import { attachmentOptionsByKind } from '../EngineerTasksPage/constants';
 import { Card } from '../../components/ui/card';
@@ -195,9 +197,6 @@ type QuickMachineForm = {
 
 type CreateTicketOptions = {
   customers: CustomerOption[];
-  engineers: EngineerOption[];
-  machineModels: MachineModelOption[];
-  provinces: ProvinceOption[];
 };
 
 type CreateAttachmentDraft = {
@@ -212,6 +211,20 @@ function defaultAttachmentType(kind: TicketKind): AttachmentType {
   if (kind === 'maintenance') return 'MAINTENANCE_FORM';
   return 'MACHINE_PHOTO';
 }
+
+const emptyCustomers: CustomerOption[] = [];
+const emptyMachines: MachineOption[] = [];
+type PartsByMachine = Record<string, UsedPartDraft[]>;
+type TicketDraft = {
+  form: TicketForm;
+  step: CreateTicketStep;
+  machineIds: string[];
+  machines: PickerOption<MachineOption>[];
+  customers: PickerOption<CustomerOption>[];
+  parts: PartsByMachine;
+  fileCount: number;
+  attachment: Omit<CreateAttachmentDraft, 'files'>;
+};
 
 const today = () => {
   const date = new Date();
@@ -234,7 +247,16 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
   const [kind, setKind] = useState<TicketKind>(initialKind);
   const [currentStep, setCurrentStep] = useState<CreateTicketStep>('setup');
   const [form, setForm] = useState<TicketForm>(() => applyTicketTemplate(emptyTicketForm(user, initialKind), initialTemplate));
-  const [usedParts, setUsedParts] = useState<UsedPartDraft[]>([]);
+  const [parts, setParts] = useState<PartsByMachine>({});
+  const [pendingUploads, setPendingUploads] = useState<PendingUpload[]>([]);
+  const [retrying, setRetrying] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [missingFiles, setMissingFiles] = useState(0);
+  const [draftNotice, setDraftNotice] = useState('');
+  const dirty = useRef(false);
+  const draftKey = 'vietmed:ticket:v1:' + JSON.stringify([user.id, user.region?.id, role, kind, initialCustomerId, initialMachineId, initialTemplate, initialWarrantyStatus]);
+  const [restoredKey, setRestoredKey] = useState('');
+  const [activePartsId, setActivePartsId] = useState('');
   const [attachmentDraft, setAttachmentDraft] = useState<CreateAttachmentDraft>(() => ({ description: '', files: [], title: '', type: defaultAttachmentType(initialKind) }));
   const [quickCustomerForm, setQuickCustomerForm] = useState<QuickCustomerForm>(() => emptyQuickCustomerForm(user));
   const [quickMachineForm, setQuickMachineForm] = useState<QuickMachineForm>(() => emptyQuickMachineForm());
@@ -244,59 +266,66 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
   const [showQuickMachine, setShowQuickMachine] = useState(false);
   const [showPlannedInstallationMachine, setShowPlannedInstallationMachine] = useState(false);
   const [ticketPreviewCode, setTicketPreviewCode] = useState('');
-  const [selectedMachineIds, setSelectedMachineIds] = useState<string[]>(() => [initialMachineId].filter(Boolean));
+  const [selectedMachineIds, setSelectedMachineIds] = useState<string[]>([]);
   const [quickMachinePreviewCode, setQuickMachinePreviewCode] = useState('');
   const [formError, setFormError] = useState('');
   const [success, setSuccess] = useState('');
   const scope = fixedKind === 'installation' || initialKind === 'installation' ? 'installation' : 'service';
 
-  const optionsQuery = useQuery({
-    queryKey: queryKeys.serviceTickets.createOptions,
-    queryFn: async (): Promise<CreateTicketOptions> => {
-      const [customersResult, modelsResult, provinces] = await Promise.all([
-        apiFetch<Paginated<CustomerOption>>('/customers?limit=20'),
-        apiFetchAllPages<MachineModelOption>('/machine-models'),
-        apiFetchAllPages<ProvinceOption>('/provinces'),
+  const engineersQuery = useQuery({
+    ...technicalOptions,
+    enabled: role === 'admin',
+  });
+  const initialSelection = useQuery({
+    enabled: Boolean(initialCustomerId || initialMachineId),
+    queryKey: ['ticket-options', 'initial', user.id, initialCustomerId, initialMachineId],
+    queryFn: async ({ signal }) => {
+      const [customer, machine] = await Promise.all([
+        initialCustomerId ? apiFetch<CustomerOption>(`/customers/${encodeURIComponent(initialCustomerId)}`, { signal }) : undefined,
+        initialMachineId ? apiFetch<MachineOption>(`/machines/${encodeURIComponent(initialMachineId)}`, { signal }) : undefined,
       ]);
-
-      if (role === 'engineer') {
-        return {
-          customers: customersResult.data,
-          engineers: [{ id: user.id, email: user.email, fullName: user.fullName }],
-          machineModels: modelsResult,
-          provinces,
-        };
-      }
-
-      const engineersResult = await apiFetchAllPages<EngineerOption>('/users?status=ACTIVE');
-
-      return {
-        customers: customersResult.data,
-        engineers: engineersResult.filter(isTechnicalUser),
-        machineModels: modelsResult,
-        provinces,
-      };
+      return { customer, machine };
     },
+  });
+  const recordsOpen = currentStep === 'records';
+  const optionsQuery = useQuery({
+    enabled: recordsOpen,
+    queryKey: [...queryKeys.serviceTickets.createOptions, user.id],
+    queryFn: async ({ signal }): Promise<CreateTicketOptions> => {
+      const result = await apiFetch<Paginated<CustomerOption>>('/customers?limit=20', { signal });
+      return { customers: result.data };
+    },
+  });
+  const modelsQuery = useQuery({
+    enabled: recordsOpen,
+    queryKey: ['ticket-options', 'models', user.id],
+    queryFn: ({ signal }) => apiFetchAllPages<MachineModelOption>('/machine-models', 100, signal),
+  });
+  const provincesQuery = useQuery({
+    enabled: recordsOpen && showQuickCustomer,
+    queryKey: ['ticket-options', 'provinces', user.id],
+    queryFn: ({ signal }) => apiFetchAllPages<ProvinceOption>('/provinces', 100, signal),
   });
 
   const machinesQuery = useQuery({
+    enabled: recordsOpen,
     queryKey: queryKeys.serviceTickets.machines(kind),
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       if (kind !== 'installation') {
-        const result = await apiFetch<Paginated<MachineOption>>('/machines?limit=20&inventoryStatus=INSTALLED');
+        const result = await apiFetch<Paginated<MachineOption>>('/machines?limit=20&inventoryStatus=INSTALLED', { signal });
         return result.data.filter((machine) => canEngineerUseMachine(user, machine));
       }
 
-      const result = await apiFetch<Paginated<MachineOption>>('/machines?limit=20&inventoryStatus=IN_STOCK');
+      const result = await apiFetch<Paginated<MachineOption>>('/machines?limit=20&inventoryStatus=IN_STOCK', { signal });
       return result.data.filter((machine) => canEngineerUseMachine(user, machine));
     },
   });
 
-  const customers = optionsQuery.data?.customers ?? [];
-  const engineers = optionsQuery.data?.engineers ?? [];
-  const provinces = optionsQuery.data?.provinces ?? [];
-  const machineModels = optionsQuery.data?.machineModels ?? [];
-  const machines = machinesQuery.data ?? [];
+  const customers = optionsQuery.data?.customers ?? emptyCustomers;
+  const engineers = role === 'engineer' ? [{ id: user.id, email: user.email, fullName: user.fullName }] : engineersQuery.data ?? [];
+  const provinces = provincesQuery.data ?? [];
+  const machineModels = modelsQuery.data ?? [];
+  const machines = machinesQuery.data ?? emptyMachines;
   const selectedCustomer = customerOptions.find((option) => option.value === form.customerId)?.row || customers.find((item) => item.id === form.customerId);
   const selectedCustomerContact = selectedCustomer?.contacts?.find((contact) => contact.id === form.customerContactId);
 
@@ -338,16 +367,20 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
     () => visibleMachines.find((machine) => machine.id === form.machineId) || machineOptions.find((option) => option.value === form.machineId)?.row,
     [form.machineId, machineOptions, visibleMachines],
   );
-  const partsModelId = form.machineModelId || selectedMachine?.machineModel?.id || '';
+  const partsId = selectedMachineIds.includes(activePartsId) ? activePartsId : selectedMachineIds[0] || form.machineId;
+  const partsMachine = machineOptions.find((option) => option.value === partsId)?.row;
+  const partsModelId = partsId === form.machineId
+    ? form.machineModelId || selectedMachine?.machineModel?.id || ''
+    : partsMachine?.machineModel?.id || '';
   const accessoriesQuery = useQuery<WorkAccessoryOption[]>({
     queryKey: ['service-ticket-create', 'model-accessories', partsModelId],
     queryFn: () => fetchModelAccessories(partsModelId),
-    enabled: kind !== 'installation' && Boolean(partsModelId),
+    enabled: recordsOpen && kind !== 'installation' && Boolean(partsModelId),
   });
   const selectedPartsModel = visibleMachineModels.find((model) => model.id === partsModelId);
   const selectedPartsModelLabel = selectedPartsModel
     ? [selectedPartsModel.code, selectedPartsModel.displayName || selectedPartsModel.name].filter(Boolean).join(' · ')
-    : form.modelName || selectedMachine?.modelName || '';
+    : partsMachine?.modelName || form.modelName || selectedMachine?.modelName || '';
   const installationDeviceSummary = useMemo(
     () => buildInstallationDeviceSummary(form),
     [form],
@@ -393,7 +426,7 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
     },
     onSuccess: async (customer) => {
       rememberCustomerOption(customer);
-      queryClient.setQueryData<CreateTicketOptions>(queryKeys.serviceTickets.createOptions, (current) =>
+      queryClient.setQueryData<CreateTicketOptions>([...queryKeys.serviceTickets.createOptions, user.id], (current) =>
         current
           ? {
               ...current,
@@ -439,6 +472,7 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
       });
     },
     onSuccess: async (machine) => {
+      rememberMachineOption(machine);
       queryClient.setQueryData<MachineOption[]>(queryKeys.serviceTickets.machines(kind), (current) =>
         current ? [machine, ...current.filter((item) => item.id !== machine.id)] : [machine],
       );
@@ -475,6 +509,9 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
           serialNumber: current.serialNumber || serialNumber,
         };
       });
+      if (kind !== 'installation') {
+        setSelectedMachineIds((ids) => [machine.id, ...ids.filter((id) => id !== machine.id)]);
+      }
       setQuickMachineForm(emptyQuickMachineForm());
       setShowQuickMachine(false);
       setSuccess(kind === 'installation' && form.machineId ? 'Đã thêm máy.' : 'Đã lưu máy.');
@@ -491,82 +528,142 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
         throw new Error('Hãy hoàn thành bước 2 trước khi tạo phiếu.');
       }
       if (kind === 'installation' || selectedMachineIds.length <= 1) {
-        return createTicket(kind, form, visibleMachineModels, usedParts).then((created) => ({ created: [created], failures: [] as string[], failedMachineIds: [] as string[] }));
+        return createTicket(kind, form, visibleMachineModels, parts[form.machineId] ?? []).then((created) => ({ created: [created], failures: [] as string[], failedMachineIds: [] as string[] }));
       }
-      return createMultipleServiceTickets(kind, form, selectedMachineIds, [...machines, ...machineOptions.map((option) => option.row)], visibleMachineModels, usedParts);
+      return createMultipleServiceTickets(kind, form, selectedMachineIds, [...machines, ...machineOptions.map((option) => option.row)], visibleMachineModels, parts);
     },
     onSuccess: async ({ created, failures, failedMachineIds }) => {
+      // A reload during upload must never offer already-created tickets for resubmission.
+      if (created.length) {
+        try {
+          sessionStorage.removeItem(draftKey);
+        } catch { /* Browser storage may be disabled. */ }
+      }
       const attachmentFailures = attachmentDraft.files.length
         ? await uploadCreatedAttachments(created, kind, attachmentDraft)
         : [];
+      setPendingUploads(attachmentFailures);
+      if (created.length) {
+        for (const queryKey of [['service-tickets', 'board'], ['work-assignments'], ['dashboard'], ['reports']]) {
+          void queryClient.invalidateQueries({ queryKey });
+        }
+      }
       if (failures.length) {
         setSuccess(created.length ? `Đã tạo ${created.length}/${selectedMachineIds.length} phiếu theo máy.` : 'Chưa tạo được phiếu nào.');
-        setFormError([`Không tạo được ${failures.length} phiếu: ${failures.join('; ')}`, attachmentFailures.length ? `Ảnh/tài liệu chưa tải lên được cho ${attachmentFailures.length} phiếu.` : ''].filter(Boolean).join(' '));
+        setFormError(`Không tạo được ${failures.length} phiếu: ${failures.join('; ')}`);
         setSelectedMachineIds(failedMachineIds);
         if (failedMachineIds[0] && !failedMachineIds.includes(form.machineId)) {
           const remainingMachine = [...machines, ...machineOptions.map((option) => option.row)].find((item) => item.id === failedMachineIds[0]);
           applyMachine(remainingMachine, failedMachineIds[0]);
         }
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: ['service-tickets', 'board'] }),
-          queryClient.invalidateQueries({ queryKey: ['work-assignments', 'dashboard'] }),
-        ]);
         return;
       }
-      setSuccess(role === 'admin' ? 'Đã tạo và phân công phiếu.' : 'Đã trình phiếu, chờ quản trị viên phê duyệt.');
-      setFormError(attachmentFailures.length ? `Phiếu đã tạo nhưng chưa tải được tài liệu lên ${attachmentFailures.length} phiếu. Có thể bổ sung trong màn cập nhật phiếu.` : '');
+      dirty.current = false;
+      setSubmitted(true);
+      setDraftNotice('');
+      setSuccess(`Đã tạo ${created.map((item) => item.code || item.id).join(', ')}.`);
+      setFormError('');
       setForm(emptyTicketForm(user, kind));
       setSelectedMachineIds([]);
-      setUsedParts([]);
+      setParts({});
       setAttachmentDraft({ description: '', files: [], title: '', type: defaultAttachmentType(kind) });
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['service-tickets', 'board'] }),
-        queryClient.invalidateQueries({ queryKey: ['work-assignments', 'dashboard'] }),
-        queryClient.invalidateQueries({ queryKey: ['dashboard', 'overview'] }),
-      ]);
-      window.setTimeout(() => navigate(backHref), attachmentFailures.length ? 2200 : 450);
+      if (!attachmentFailures.length) navigate(backHref);
     },
   });
-  const loading = optionsQuery.isLoading || optionsQuery.isFetching || machinesQuery.isLoading || machinesQuery.isFetching;
+  const loading = modelsQuery.isLoading || initialSelection.isLoading || optionsQuery.isLoading || machinesQuery.isLoading || engineersQuery.isLoading;
   const saving = createTicketMutation.isPending;
   const creatingCustomer = createCustomerMutation.isPending;
   const creatingMachine = createMachineMutation.isPending;
   const mutationError = createCustomerMutation.error ?? createMachineMutation.error ?? createTicketMutation.error;
   const error =
     formError ||
-    (optionsQuery.error instanceof Error ? optionsQuery.error.message : '') ||
-    (machinesQuery.error instanceof Error ? machinesQuery.error.message : '') ||
+    (recordsOpen && modelsQuery.error?.message) ||
+    (showQuickCustomer && provincesQuery.error?.message) ||
+    engineersQuery.error?.message ||
+    initialSelection.error?.message ||
+    (recordsOpen && optionsQuery.error instanceof Error ? optionsQuery.error.message : '') ||
+    (recordsOpen && machinesQuery.error instanceof Error ? machinesQuery.error.message : '') ||
     (mutationError instanceof Error ? mutationError.message : '');
 
+  const appliedInitial = useRef('');
   useEffect(() => {
-    if (!optionsQuery.data) return;
-    const initialCustomer = optionsQuery.data.customers.find((customer) => customer.id === initialCustomerId);
-    if (initialCustomer && !form.customerId) {
-      applyCustomer(initialCustomer);
+    if (!initialSelection.data || restoredKey !== draftKey || appliedInitial.current === draftKey) return;
+    appliedInitial.current = draftKey;
+    if (dirty.current && (form.customerId || form.machineId || currentStep === 'records')) return;
+    const { machine, customer } = initialSelection.data;
+    const owner = customer || machine?.customer || undefined;
+    if (owner) {
+      rememberCustomerOption(owner);
+      applyCustomer(owner);
     }
-  }, [form.customerId, initialCustomerId, optionsQuery.data]);
+    if (machine && machinePickerRowFilter(kind, owner?.id ?? '', user, machine)) {
+      rememberMachineOption(machine);
+      applyMachine(machine, machine.id, owner?.id ?? '');
+      if (kind !== 'installation') setSelectedMachineIds([machine.id]);
+    } else if (initialMachineId) {
+      setFormError('Máy đã chọn không phù hợp với loại phiếu hoặc khách hàng.');
+    }
+  }, [initialSelection.data, restoredKey, draftKey]);
 
   useEffect(() => {
-    if (!machinesQuery.data) return;
-    const initialMachine = machinesQuery.data.find((machine) => machine.id === initialMachineId);
-    if (initialMachine && !form.machineId) {
-      applyMachine(initialMachine);
+    if (!fixedKind && searchParams.get('kind') !== kind) {
+      setSearchParams(compactSearchParams({ kind, machineId: initialMachineId, customerId: initialCustomerId, returnTo, warrantyStatus: initialWarrantyStatus, template: initialTemplate }), { replace: true });
     }
-  }, [form.machineId, initialMachineId, machinesQuery.data]);
+    let draft: TicketDraft | null = null;
+    try {
+      draft = JSON.parse(sessionStorage.getItem(draftKey) || 'null');
+    } catch {
+      setDraftNotice('Không thể đọc bản nháp trong trình duyệt này.');
+    }
+    setRestoredKey(draftKey);
+    dirty.current = Boolean(draft);
+    setParts(draft?.parts ?? {});
+    setActivePartsId('');
+    setCurrentStep(draft?.step ?? 'setup');
+    setSelectedMachineIds(draft?.machineIds ?? []);
+    setAttachmentDraft({ description: '', title: '', type: defaultAttachmentType(kind), ...draft?.attachment, files: [] });
+    setMissingFiles(draft?.fileCount ?? 0);
+    if (draft) {
+      setForm(draft.form);
+      setCustomerOptions((current) => mergePickerOptions([...draft.customers, ...current]));
+      setMachineOptions((current) => mergePickerOptions([...draft.machines, ...current]));
+      setDraftNotice('Đã khôi phục bản nháp.');
+    } else {
+      setDraftNotice('');
+      setForm((current) => ({
+        ...applyTicketTemplate(emptyTicketForm(user, kind), initialTemplate),
+        warrantyStatus: initialWarrantyStatus || current.warrantyStatus,
+      }));
+    }
+  }, [draftKey]);
 
   useEffect(() => {
-    if (!fixedKind) {
-      setSearchParams(compactSearchParams({ kind, machineId: initialMachineId, customerId: initialCustomerId, returnTo, warrantyStatus: initialWarrantyStatus }));
+    if (restoredKey !== draftKey || !dirty.current || submitted || saving) return;
+    const { files, ...attachment } = attachmentDraft;
+    const draft: TicketDraft = {
+      form, step: currentStep, machineIds: selectedMachineIds, parts, fileCount: Math.max(missingFiles, files.length), attachment,
+      customers: customerOptions.filter((option) => option.value === form.customerId),
+      machines: machineOptions.filter((option) => selectedMachineIds.includes(option.value) || option.value === form.machineId),
+    };
+    try {
+      sessionStorage.setItem(draftKey, JSON.stringify(draft));
+    } catch {
+      setDraftNotice('Trình duyệt không lưu được bản nháp.');
     }
-    setForm((current) => ({
-      ...applyTicketTemplate(emptyTicketForm(user, kind), initialTemplate),
-      customerId: current.customerId || initialCustomerId,
-      engineerId: current.engineerId,
-      machineId: '',
-      warrantyStatus: initialWarrantyStatus || current.warrantyStatus,
-    }));
-    setSelectedMachineIds([initialMachineId].filter(Boolean));
-  }, [fixedKind, initialCustomerId, initialMachineId, initialTemplate, initialWarrantyStatus, kind, returnTo]);
+  }, [draftKey, restoredKey, form, currentStep, selectedMachineIds, parts, attachmentDraft, submitted, saving, missingFiles]);
+
+  useEffect(() => {
+    if (!error && !pendingUploads.length) return;
+    document.querySelector('[data-ticket-alert]')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [error, pendingUploads]);
+
+  async function retryUploads() {
+    setRetrying(true);
+    const failed = await sendUploads(pendingUploads);
+    setPendingUploads(failed);
+    setRetrying(false);
+    if (!failed.length && submitted) navigate(backHref);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -590,6 +687,7 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
 
   useEffect(() => {
     let cancelled = false;
+    if (!showQuickMachine) return;
     const source = selectedModel?.code || selectedModel?.name || quickMachineForm.modelName || quickMachineForm.name || 'MAY';
     const params = new URLSearchParams({ source });
 
@@ -604,7 +702,7 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
     return () => {
       cancelled = true;
     };
-  }, [selectedModel?.code, selectedModel?.name, quickMachineForm.modelName, quickMachineForm.name]);
+  }, [showQuickMachine, selectedModel?.code, selectedModel?.name, quickMachineForm.modelName, quickMachineForm.name]);
 
   function updateForm(patch: Partial<TicketForm>) {
     setForm((current) => ({ ...current, ...patch }));
@@ -653,12 +751,13 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
   }
 
   function changeKind(nextKind: TicketKind) {
+    if (pendingUploads.length || saving) return;
+    if (attachmentDraft.files.length && !window.confirm('Đổi loại phiếu sẽ bỏ các tệp đã chọn. Nội dung được giữ trong bản nháp riêng. Tiếp tục?')) return;
     setKind(nextKind);
     setCurrentStep('setup');
     setFormError('');
     setSuccess('');
-    setAttachmentDraft((current) => ({ ...current, type: defaultAttachmentType(nextKind) }));
-    setUsedParts([]);
+
   }
 
   function goToRecordsStep() {
@@ -689,18 +788,21 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
     updateForm({
       customerId,
       customerContactId: primaryContact?.id || '',
-      usingDepartment: customer?.name || form.usingDepartment,
-      representative: primaryContact?.name || customer?.contactPerson || form.representative,
-      representativePosition: primaryContact?.position || customer?.contactPosition || form.representativePosition,
-      address: customer?.fullAddress || customer?.address || form.address,
-      receiverInstallAddress: customer?.fullAddress || customer?.address || form.receiverInstallAddress,
-      receiverRepresentative: primaryContact?.name || customer?.contactPerson || form.receiverRepresentative,
-      receiverPosition: primaryContact?.position || customer?.contactPosition || form.receiverPosition,
-      receiverPhone: primaryContact?.phone || customer?.contactPhone || customer?.phone || form.receiverPhone,
-      contactPhone: primaryContact?.phone || customer?.contactPhone || customer?.phone || form.contactPhone,
+      usingDepartment: customer?.name || (customerChanged ? '' : form.usingDepartment),
+      representative: primaryContact?.name || customer?.contactPerson || (customerChanged ? '' : form.representative),
+      representativePosition: primaryContact?.position || customer?.contactPosition || (customerChanged ? '' : form.representativePosition),
+      address: customer?.fullAddress || customer?.address || (customerChanged ? '' : form.address),
+      receiverInstallAddress: customer?.fullAddress || customer?.address || (customerChanged ? '' : form.receiverInstallAddress),
+      receiverRepresentative: primaryContact?.name || customer?.contactPerson || (customerChanged ? '' : form.receiverRepresentative),
+      receiverPosition: primaryContact?.position || customer?.contactPosition || (customerChanged ? '' : form.receiverPosition),
+      receiverPhone: primaryContact?.phone || customer?.contactPhone || customer?.phone || (customerChanged ? '' : form.receiverPhone),
+      contactPhone: primaryContact?.phone || customer?.contactPhone || customer?.phone || (customerChanged ? '' : form.contactPhone),
       ...(customerChanged ? { machineId: '', machineModelId: '', deviceName: '', modelName: '', serialNumber: '' } : {}),
     });
-    if (customerChanged) setSelectedMachineIds([]);
+    if (customerChanged) {
+      setSelectedMachineIds([]);
+      setParts({});
+    }
     setQuickMachineForm((current) => ({ ...current, customerId: customer?.id || fallbackCustomerId || current.customerId }));
   }
 
@@ -739,7 +841,7 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
     );
   }
 
-  function applyMachine(machine?: MachineOption, fallbackMachineId = machine?.id ?? '') {
+  function applyMachine(machine?: MachineOption, fallbackMachineId = machine?.id ?? '', ownerId = form.customerId) {
     if (!machine && !fallbackMachineId) {
       updateForm({
         machineId: '',
@@ -753,7 +855,7 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
 
     updateForm({
       machineId: machine?.id || fallbackMachineId,
-      customerId: machine?.customer?.id || form.customerId,
+      customerId: machine?.customer?.id || ownerId,
       deviceName: machine?.name || form.deviceName,
       modelName: machine?.modelName || form.modelName,
       machineModelId: machine?.machineModel?.id || '',
@@ -763,6 +865,12 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
 
   function removeSelectedMachine(machineId: string) {
     const nextIds = selectedMachineIds.filter((id) => id !== machineId);
+    if (parts[machineId]?.length && !window.confirm('Bỏ máy và vật tư đã chọn cho máy này?')) return;
+    setParts((current) => {
+      const next = { ...current };
+      delete next[machineId];
+      return next;
+    });
     setSelectedMachineIds(nextIds);
     if (form.machineId === machineId) {
       const nextMachine = [...machines, ...machineOptions.map((option) => option.row)].find((item) => item.id === nextIds[0]);
@@ -794,6 +902,7 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (saving || submitted || pendingUploads.length) return;
     setFormError('');
     setSuccess('');
 
@@ -802,6 +911,7 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
       return;
     }
 
+    if (missingFiles > attachmentDraft.files.length && !window.confirm('Chưa chọn lại đủ tệp đính kèm. Vẫn gửi phiếu?')) return;
     if (kind === 'installation' && !form.customerId) {
       setFormError('Vui lòng chọn khách hàng ở bước 2 trước khi tạo phiếu lắp đặt.');
       return;
@@ -846,6 +956,17 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
       }
     }
 
+    if (selectedMachineIds.length > 1 && kind !== 'installation') {
+      const rows = selectedMachineIds.map((id) => {
+        const label = machineOptions.find((option) => option.value === id)?.label || id;
+        const items = normalizeUsedPartsPayload(parts[id] ?? []);
+        return `${label} · ${items.reduce((sum, item) => sum + item.quantity, 0)} vật tư`;
+      });
+      const total = selectedMachineIds.flatMap((id) => normalizeUsedPartsPayload(parts[id] ?? [])).reduce((sum, item) => sum + item.quantity, 0);
+      const message = [`Tạo ${rows.length} phiếu, tổng ${total} vật tư?`, ...rows];
+      if (attachmentDraft.files.length) message.push(`Mỗi phiếu đính kèm ${attachmentDraft.files.length} tệp.`);
+      if (!window.confirm(message.join('\n'))) return;
+    }
     try {
       await createTicketMutation.mutateAsync();
     } catch (err) {
@@ -859,7 +980,7 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
 
   return (
     <PageFrame>
-      <div className="flex flex-wrap items-start justify-between gap-4 font-sans">
+      <div className="ticket-create-heading flex flex-wrap items-start justify-between gap-4 font-sans">
         <PageTitle
           eyebrow="Phiếu dịch vụ"
           title="Tạo phiếu"
@@ -870,11 +991,29 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
         </button>
       </div>
 
-      {error ? <Notice message={error} /> : null}
+      {missingFiles > attachmentDraft.files.length && !submitted && <div role="alert" className="text-sm font-medium text-amber-900">Bản nháp có {missingFiles} tệp. Cần chọn lại tệp trước khi gửi.</div>}
+      {draftNotice && <div role="status" className="text-sm font-medium text-[#714519]">{draftNotice}</div>}
+      <div data-ticket-alert hidden={!error && !pendingUploads.length}>
+        {error ? <Notice message={error} /> : null}
+        {pendingUploads.length > 0 && <section role="alert" className="grid gap-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+          <strong>Đã tạo phiếu. Chưa tải được {pendingUploads.length} tệp</strong>
+          {pendingUploads.map((item, index) => <span key={index} className="break-all">{item.code} · {item.file.name}</span>)}
+          {pendingUploads.some((item) => !item.id) && <span>Thiếu mã liên kết. Bổ sung tài liệu từ chi tiết phiếu.</span>}
+          <button type="button" className="secondary-button" disabled={retrying || pendingUploads.every((item) => !item.id)} onClick={retryUploads}>{retrying ? 'Đang tải…' : 'Tải lại tệp lỗi'}</button>
+          {!submitted && <button type="button" onClick={() => { if (window.confirm('Bổ sung tệp sau tại phiếu đã tạo?')) setPendingUploads([]); }}>Bổ sung sau</button>}
+        </section>}
+      </div>
       {success ? <div className="success-notice">{success}</div> : null}
+      {!submitted && <>
       <ServiceCreateOperationalGuide currentStep={currentStep} kind={kind} isEngineer={role === 'engineer'} />
 
-      <form className="grid min-w-0 gap-5 font-sans min-[1320px]:grid-cols-[minmax(0,1fr)_380px]" onSubmit={submit}>
+      <form onInvalidCapture={(event) => {
+        const target = event.target as HTMLInputElement;
+        target.setAttribute('aria-invalid', 'true');
+        if (event.currentTarget.querySelector('input:invalid, select:invalid, textarea:invalid') === target) {
+          (target.closest('label, [data-picker]') ?? target).scrollIntoView({ block: 'center' });
+        }
+      }} onInputCapture={(event) => (event.target as HTMLElement).removeAttribute('aria-invalid')} onChangeCapture={() => { dirty.current = true; }} onClickCapture={(event) => { if ((event.target as Element).closest('button')) dirty.current = true; }} className="ticket-create-form grid min-w-0 gap-5 font-sans min-[1320px]:grid-cols-[minmax(0,1fr)_380px]" onSubmit={submit}>
         <section className="grid min-w-0 gap-5">
           {currentStep === 'setup' ? (
             <div className={panelClass}>
@@ -889,13 +1028,13 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
               <div className="grid gap-5 md:grid-cols-2">
                 <label className={labelClass}>
                   Mã phiếu
-                  <Input className={fieldClass} disabled value={ticketPreviewCode || 'Đang sinh mã...'} />
+                  <Input className={fieldClass} disabled value={ticketPreviewCode || 'Tự sinh khi lưu'} />
                 </label>
                 <label className={labelClass}>
                   Loại phiếu
                   <NativeSelect
                     className={fieldClass}
-                    disabled={Boolean(fixedKind)}
+                    disabled={Boolean(fixedKind) || saving || Boolean(pendingUploads.length)}
                     onChange={(event) => {
                       if (event.target.value === 'demo') {
                         const params = new URLSearchParams({ returnTo: backHref });
@@ -915,7 +1054,7 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
                 {role === 'admin' ? (
                   <EngineerPicker
                     className="md:col-span-2"
-                    disabled={loading}
+                    disabled={engineersQuery.isLoading}
                     engineers={engineers}
                     label="Kỹ sư tham gia"
                     onChange={(engineerIds) => updateForm({ engineerIds, engineerId: engineerIds[0] || '' })}
@@ -945,7 +1084,7 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
                   </button>
                   {kind === 'installation' ? (
                     <>
-                      <button
+                      {role !== 'engineer' && <button
                         className="secondary-button compact"
                         onClick={() => {
                           if (!showPlannedInstallationMachine && form.machineId) {
@@ -958,7 +1097,7 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
                         <Plus size={16} />
                         Khai báo máy chính
                         {showPlannedInstallationMachine ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-                      </button>
+                      </button>}
                       <button className="secondary-button compact" onClick={() => setShowQuickMachine((value) => !value)} type="button">
                         <Plus size={16} />
                         Thêm máy vào kho
@@ -978,7 +1117,7 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
               <div className="grid gap-5 md:grid-cols-2">
                 <AsyncEntityPicker<CustomerOption>
                   className={labelClass}
-                  disabled={loading}
+                  disabled={initialSelection.isLoading || optionsQuery.isLoading}
                   endpoint="/customers?limit=20"
                   formatOption={(customer) => ({
                     label: customerLabel(customer),
@@ -1036,7 +1175,7 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
 
                 <AsyncEntityPicker<MachineOption>
                   className="md:col-span-2"
-                  disabled={loading}
+                  disabled={initialSelection.isLoading || machinesQuery.isLoading}
                   emptyMessage={kind === 'installation' ? 'Không tìm thấy máy có sẵn trong kho.' : form.customerId ? 'Khách hàng này chưa có máy đã lắp phù hợp để tạo phiếu.' : 'Chọn khách hàng trước để tìm máy đã lắp.'}
                   endpoint={machinePickerEndpoint(kind, form.customerId)}
                   formatOption={(machine) => ({
@@ -1093,7 +1232,7 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
                 ) : null}
               </div>
 
-              {kind === 'installation' && showPlannedInstallationMachine ? (
+              {kind === 'installation' && role !== 'engineer' && showPlannedInstallationMachine ? (
                 <div className="mt-5 grid gap-4 rounded-2xl border border-dashed border-[#cbd5e1] bg-[#f8fafc] p-4 md:grid-cols-2">
                   <div className="md:col-span-2">
                     <strong className="text-sm text-[#172033]">Máy chính cần lắp</strong>
@@ -1105,12 +1244,12 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
                   </label>
                   <label className={labelClass}>
                     S/N (nếu đã biết)
-                    <Input className={fieldClass} onChange={(event) => updateForm({ serialNumber: event.target.value })} value={form.serialNumber} />
+                    <Input className={fieldClass} name="serialNumber" onChange={(event) => updateForm({ serialNumber: event.target.value })} value={form.serialNumber} />
                   </label>
                 </div>
               ) : null}
 
-              {kind === 'installation' ? (
+              {kind === 'installation' && role !== 'engineer' ? (
                 <section className="mt-5 rounded-2xl border border-[#e4e4e7] bg-white p-4">
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                     <div>
@@ -1176,7 +1315,7 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
 
               {showQuickCustomer ? (
                 <QuickCustomerPanel
-                  creating={creatingCustomer}
+                  creating={creatingCustomer || provincesQuery.isLoading}
                   form={quickCustomerForm}
                   onCreate={createCustomer}
                   provinces={provinces}
@@ -1186,7 +1325,7 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
 
               {showQuickMachine ? (
                 <QuickMachinePanel
-                  creating={creatingMachine}
+                  creating={creatingMachine || modelsQuery.isLoading}
                   customerName={customerNameForSummary(undefined, customers, form.customerId)}
                   hasTicketCustomer={Boolean(form.customerId)}
                   form={quickMachineForm}
@@ -1232,7 +1371,7 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
                     Mô tả lỗi/sự cố <span className="text-[#9a1b2e]">*</span>
                     <Textarea
                       className={textareaClass}
-                      onChange={(event) => updateForm({ description: event.target.value })}
+                      name="description" onChange={(event) => updateForm({ description: event.target.value })}
                       placeholder="Mô tả hiện tượng, thời điểm phát sinh và ảnh hưởng đến hoạt động của thiết bị"
                       required
                       value={form.description}
@@ -1278,13 +1417,21 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
                   </div>
                   {kind !== 'installation' ? (
                     <div className="mt-5 border-t border-[#e8e8e8] pt-5">
+                      {selectedMachineIds.length > 1 && (
+                        <label className={labelClass}>Phân bổ vật tư theo máy
+                          <NativeSelect className={fieldClass} value={partsId} onChange={(event) => setActivePartsId(event.target.value)}>
+                            {selectedMachineIds.map((id) => <option key={id} value={id}>{machineOptions.find((option) => option.value === id)?.label || id} · {parts[id]?.reduce((sum, item) => sum + item.quantity, 0) ?? 0} vật tư</option>)}
+                          </NativeSelect>
+                        </label>
+                      )}
                       <WorkUsedPartsEditor
                         accessories={accessoriesQuery.data || []}
-                        items={usedParts}
+                        key={partsId}
+                        items={parts[partsId] ?? []}
                         loading={accessoriesQuery.isFetching}
                         modelLabel={selectedPartsModelLabel}
                         modelSelected={Boolean(partsModelId)}
-                        onChange={setUsedParts}
+                        onChange={(items) => setParts((current) => ({ ...current, [partsId]: items }))}
                       />
                     </div>
                   ) : null}
@@ -1295,7 +1442,7 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
         </section>
 
         <aside className="grid min-w-0 gap-4 self-start min-[1320px]:sticky min-[1320px]:top-5">
-          <div className={sidePanelClass}>
+          <div className={`${sidePanelClass} ${currentStep === 'setup' ? 'max-sm:hidden' : ''}`}>
             <span className={eyebrowClass}>Phiếu đang tạo</span>
             <h2 className={`${sectionTitleClass} mb-4`}>Tóm tắt</h2>
             <div className="grid gap-3 text-sm text-[#333333]">
@@ -1328,18 +1475,23 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
             />
           ) : null}
 
-          <div className="rounded-xl border border-[#e4e4e7] bg-[#f4f4f5] p-3 shadow-[0_16px_40px_rgba(24,24,27,0.08)]">
+          <div className="ticket-actions rounded-xl border border-[#e4e4e7] bg-[#f4f4f5] p-3">
             <div className="grid gap-2 sm:grid-cols-2 min-[1320px]:grid-cols-1">
-              <button className="secondary-button" onClick={currentStep === 'setup' ? () => navigate(backHref) : goBackStep} type="button">
-                {currentStep === 'setup' ? 'Hủy' : 'Quay lại bước trước'}
+              <button className="secondary-button" disabled={saving} onClick={currentStep === 'setup' ? () => {
+                  if (dirty.current && !window.confirm('Hủy phiếu và xóa bản nháp này?')) return;
+                  dirty.current = false;
+                  try { sessionStorage.removeItem(draftKey); } catch { /* Storage unavailable. */ }
+                  navigate(backHref);
+                } : goBackStep} type="button">
+                {currentStep === 'setup' ? 'Hủy' : 'Bước trước'}
               </button>
               {currentStep === 'records' ? (
-                <button className="primary-button" disabled={saving || loading} type="submit">
+                <button className="primary-button" disabled={saving || loading || Boolean(pendingUploads.length)} type="submit">
                   {saving ? <Loader2 className="spin-icon" size={17} /> : <Save size={17} />}
       {saving ? 'Đang tạo' : role === 'admin' ? kind === 'repair' && !form.machineId ? 'Tạo phiếu, bổ sung máy sau' : 'Tạo và phân công phiếu' : 'Trình phê duyệt'}
                 </button>
               ) : (
-                <button className="primary-button" disabled={loading} onClick={goToRecordsStep} type="button">
+                <button className="primary-button" disabled={initialSelection.isLoading || engineersQuery.isLoading} onClick={goToRecordsStep} type="button">
                   Tiếp tục · Bước 2
                 </button>
               )}
@@ -1347,6 +1499,7 @@ export function ServiceTicketCreatePage({ fixedKind, user }: { fixedKind?: Ticke
           </div>
         </aside>
       </form>
+      </>}
     </PageFrame>
   );
 }
@@ -1402,11 +1555,11 @@ function RepairRequestFields({ form, models, updateForm }: { form: TicketForm; m
       <ModelDeviceSelect form={form} models={models} updateForm={updateForm} />
       <label className={labelClass}>
         S/N
-        <Input className={fieldClass} onChange={(event) => updateForm({ serialNumber: event.target.value })} value={form.serialNumber} />
+        <Input className={fieldClass} name="serialNumber" onChange={(event) => updateForm({ serialNumber: event.target.value })} value={form.serialNumber} />
       </label>
       <label className={wideLabelClass}>
         Mô tả lỗi <span className="text-[#9a1b2e]">*</span>
-        <Textarea className={textareaClass} onChange={(event) => updateForm({ description: event.target.value })} required value={form.description} />
+        <Textarea className={textareaClass} name="description" onChange={(event) => updateForm({ description: event.target.value })} required value={form.description} />
       </label>
       <label className={wideLabelClass}>
         Tình trạng lúc nhận
@@ -1421,7 +1574,7 @@ function RepairRequestFields({ form, models, updateForm }: { form: TicketForm; m
       </label>
       <label className={wideLabelClass}>
         Phương pháp sửa chữa <span className="text-[#9a1b2e]">*</span>
-        <Textarea className={textareaClass} onChange={(event) => updateForm({ repairMethod: event.target.value })} value={form.repairMethod} />
+        <Textarea className={textareaClass} required name="repairMethod" onChange={(event) => updateForm({ repairMethod: event.target.value })} value={form.repairMethod} />
       </label>
       <label className={wideLabelClass}>
         Hư hỏng, biện pháp khắc phục và chi phí
@@ -1437,7 +1590,7 @@ function RepairRequestFields({ form, models, updateForm }: { form: TicketForm; m
       </label>
       <label className={wideLabelClass}>
         Kết quả xử lý <span className="text-[#9a1b2e]">*</span>
-        <Textarea className={textareaClass} onChange={(event) => updateForm({ resultNote: event.target.value })} value={form.resultNote} />
+        <Textarea className={textareaClass} required name="resultNote" onChange={(event) => updateForm({ resultNote: event.target.value })} value={form.resultNote} />
       </label>
       <label className={wideLabelClass}>
         Phản hồi khách hàng
@@ -1454,7 +1607,7 @@ function ServiceCreateOperationalGuide({ currentStep, kind, isEngineer }: { curr
   ];
 
   return (
-    <Card aria-label="Tiến độ tạo phiếu" className="grid gap-3 p-3 shadow-sm md:grid-cols-2">
+    <Card aria-label="Tiến độ tạo phiếu" className="ticket-steps grid grid-cols-2 gap-2 p-2 shadow-none">
       {steps.map((step) => {
         const isActive = step.id === currentStep;
         return (
@@ -1514,28 +1667,28 @@ function MaintenanceRequestFields({ form, models, updateForm }: { form: TicketFo
       <ModelDeviceSelect form={form} models={models} updateForm={updateForm} />
       <label className={labelClass}>
         S/N
-        <Input className={fieldClass} onChange={(event) => updateForm({ serialNumber: event.target.value })} value={form.serialNumber} />
+        <Input className={fieldClass} name="serialNumber" onChange={(event) => updateForm({ serialNumber: event.target.value })} value={form.serialNumber} />
       </label>
       <label className={wideLabelClass}>
         Checklist công việc <span className="text-[#9a1b2e]">*</span>
-        <Textarea className={textareaClass} onChange={(event) => updateForm({ checklist: event.target.value })} value={form.checklist} />
+        <Textarea className={textareaClass} required name="checklist" onChange={(event) => updateForm({ checklist: event.target.value })} value={form.checklist} />
       </label>
       <div className="md:col-span-2">
         <MachineAccessoryEditor mode={accessoryMode} onChange={(receivedAccessories) => updateForm({ receivedAccessories })} value={form.receivedAccessories} />
       </div>
       <label className={wideLabelClass}>
         Ghi chú bảo trì
-        <Textarea className={textareaClass} onChange={(event) => updateForm({ description: event.target.value })} value={form.description} />
+        <Textarea className={textareaClass} required name="description" onChange={(event) => updateForm({ description: event.target.value })} value={form.description} />
       </label>
       <label className={wideLabelClass}>
         Kết quả bảo trì <span className="text-[#9a1b2e]">*</span>
-        <Textarea className={textareaClass} onChange={(event) => updateForm({ resultNote: event.target.value })} value={form.resultNote} />
+        <Textarea className={textareaClass} required name="resultNote" onChange={(event) => updateForm({ resultNote: event.target.value })} value={form.resultNote} />
       </label>
     </>
   );
 }
 
-function ModelDeviceSelect({ form, models, updateForm }: { form: TicketForm; models: MachineModelOption[]; updateForm: (patch: Partial<TicketForm>) => void }) {
+function ModelDeviceSelect({ form, models, updateForm, required = false }: { required?: boolean; form: TicketForm; models: MachineModelOption[]; updateForm: (patch: Partial<TicketForm>) => void }) {
   const selectedModel = models.find((model) => model.id === form.machineModelId);
 
   return (
@@ -1543,6 +1696,7 @@ function ModelDeviceSelect({ form, models, updateForm }: { form: TicketForm; mod
       <label className={wideLabelClass}>
         Model
         <NativeSelect
+          required={required}
           className={fieldClass}
           onChange={(event) => {
             const model = models.find((option) => option.id === event.target.value);
@@ -1555,7 +1709,7 @@ function ModelDeviceSelect({ form, models, updateForm }: { form: TicketForm; mod
           }}
           value={form.machineModelId}
         >
-          <option value="">Chọn model (không bắt buộc)</option>
+          <option value="">{required ? 'Chọn model' : 'Chọn model (không bắt buộc)'}</option>
           {models.map((model) => (
             <option key={model.id} value={model.id}>
               {model.code || model.displayName || model.name}
@@ -1611,16 +1765,22 @@ function InstallationFields({
         </div>
       ) : (
         <>
-          <ModelDeviceSelect form={form} models={models} updateForm={updateForm} />
+          <ModelDeviceSelect form={form} models={models} updateForm={updateForm} required />
+          <label className={labelClass}>
+            Tên thiết bị
+            <Input className={fieldClass} onChange={(event) => updateForm({ deviceName: event.target.value })} value={form.deviceName} />
+          </label>
           <label className={labelClass}>
             S/N máy chính
-            <Input className={fieldClass} onChange={(event) => updateForm({ serialNumber: event.target.value })} value={form.serialNumber} />
+            <Input className={fieldClass} name="serialNumber" required
+              ref={(input) => { input?.setCustomValidity(installationSerialError(form.serialNumber, 1)); }}
+              onChange={(event) => updateForm({ serialNumber: event.target.value })} value={form.serialNumber} />
           </label>
         </>
       )}
       <div className="grid gap-3 rounded-2xl border border-[#e4e4e7] bg-[#faf9f7] p-4 md:col-span-2 md:grid-cols-2">
         <h3 className="text-base font-bold text-[#172033] md:col-span-2">Thời gian & bảo hành</h3>
-        <DateInput className={labelClass} label="Ngày lắp đặt" onChange={(value) => updateForm({ scheduledDate: value, warrantyStartDate: value })} value={form.scheduledDate} />
+        <DateInput className={labelClass} label="Ngày lắp đặt" required onChange={(value) => updateForm({ scheduledDate: value, warrantyStartDate: value })} value={form.scheduledDate} />
         <DateInput className={labelClass} label="Ngày kết thúc lắp đặt" onChange={(value) => updateForm({ completedAt: value })} value={form.completedAt} />
         <DateInput className={labelClass} label="Bắt đầu bảo hành" onChange={(value) => updateForm({ warrantyStartDate: value })} value={form.warrantyStartDate} />
         <DateInput className={labelClass} label="Hạn bảo hành" onChange={(value) => updateForm({ warrantyEndDate: value })} value={form.warrantyEndDate} />
@@ -1717,11 +1877,18 @@ function InstallationFields({
                 </label>
                 <label className={labelClass}>
                   Tên sản phẩm
-                  <Input className={fieldClass} onChange={(event) => updateDeviceItem(index, { itemName: event.target.value })} value={item.itemName} />
+                  <Input className={fieldClass} required pattern=".*\S.*" onChange={(event) => updateDeviceItem(index, { itemName: event.target.value })} value={item.itemName} />
                 </label>
                 <label className={labelClass}>
-                  S/N
-                  <Input className={fieldClass} onChange={(event) => updateDeviceItem(index, { serialNumber: event.target.value })} value={item.serialNumber} />
+                  S/N thiết bị {index + 1}
+                  <Input
+                    className={fieldClass}
+                    required
+                    placeholder={item.quantity > 1 ? 'SN001, SN002' : undefined}
+                    ref={(input) => { input?.setCustomValidity(installationSerialError(item.serialNumber, item.quantity)); }}
+                    onChange={(event) => updateDeviceItem(index, { serialNumber: event.target.value })}
+                    value={item.serialNumber}
+                  />
                 </label>
                 <DateInput className={labelClass} label="NSX" onChange={(value) => updateDeviceItem(index, { manufactureDate: value })} value={item.manufactureDate} />
                 <label className={labelClass}>
@@ -1755,7 +1922,7 @@ function InstallationFields({
         <h3 className="text-base font-bold text-[#172033] md:col-span-2">Thông tin bàn giao</h3>
         <label className={wideLabelClass}>
           Địa chỉ lắp đặt
-          <Input className={fieldClass} onChange={(event) => updateForm({ receiverInstallAddress: event.target.value })} required value={form.receiverInstallAddress} />
+          <Input className={fieldClass} name="receiverInstallAddress" pattern=".*\S.*" onChange={(event) => updateForm({ receiverInstallAddress: event.target.value })} required value={form.receiverInstallAddress} />
         </label>
         <label className={wideLabelClass}>
           Ghi chú địa chỉ
@@ -1763,7 +1930,7 @@ function InstallationFields({
         </label>
         <label className={labelClass}>
           Người nhận
-          <Input className={fieldClass} onChange={(event) => updateForm({ receiverRepresentative: event.target.value })} required value={form.receiverRepresentative} />
+          <Input className={fieldClass} name="receiverRepresentative" pattern=".*\S.*" onChange={(event) => updateForm({ receiverRepresentative: event.target.value })} required value={form.receiverRepresentative} />
         </label>
         <label className={labelClass}>
           Chức vụ người nhận
@@ -1771,11 +1938,11 @@ function InstallationFields({
         </label>
         <label className={labelClass}>
           Điện thoại
-          <Input className={fieldClass} onChange={(event) => updateForm({ receiverPhone: event.target.value })} required value={form.receiverPhone} />
+          <Input className={fieldClass} name="receiverPhone" pattern=".*\S.*" onChange={(event) => updateForm({ receiverPhone: event.target.value })} required value={form.receiverPhone} />
         </label>
         <label className={labelClass}>
           Người lắp đặt
-          <Input className={fieldClass} onChange={(event) => updateForm({ handoverInstallerName: event.target.value })} required value={form.handoverInstallerName} />
+          <Input className={fieldClass} name="handoverInstallerName" pattern=".*\S.*" onChange={(event) => updateForm({ handoverInstallerName: event.target.value })} required value={form.handoverInstallerName} />
         </label>
         <label className={labelClass}>
           Chức vụ người lắp
@@ -1802,7 +1969,7 @@ function InstallationFields({
       </div>
       <label className={wideLabelClass}>
         Ghi chú lắp đặt
-        <Textarea className={textareaClass} onChange={(event) => updateForm({ description: event.target.value })} value={form.description} />
+        <Textarea className={textareaClass} name="description" onChange={(event) => updateForm({ description: event.target.value })} value={form.description} />
       </label>
     </>
   );
@@ -1937,7 +2104,7 @@ function QuickMachinePanel({
           <ModelInfoFields className="md:col-span-2" model={selectedModel} />
           <label className={labelClass}>
             Serial Number
-            <Input className={fieldClass} onChange={(event) => updateForm({ serialNumber: event.target.value })} value={form.serialNumber} />
+            <Input className={fieldClass} name="serialNumber" onChange={(event) => updateForm({ serialNumber: event.target.value })} value={form.serialNumber} />
           </label>
           <label className={labelClass}>
             Mã máy
@@ -2370,7 +2537,7 @@ async function createMultipleServiceTickets(
   machineIds: string[],
   machines: MachineOption[],
   visibleMachineModels: MachineModelOption[],
-  usedParts: UsedPartDraft[],
+  parts: PartsByMachine,
 ) {
   const created: CreatedServiceTicket[] = [];
   const failures: string[] = [];
@@ -2380,12 +2547,12 @@ async function createMultipleServiceTickets(
     const machineForm = {
       ...form,
       machineId,
-      deviceName: machine?.name || form.deviceName,
-      modelName: machine?.modelName || machine?.machineModel?.name || form.modelName,
-      serialNumber: machine?.serialNumber || form.serialNumber,
+      deviceName: machine?.name || '',
+      modelName: machine?.modelName || machine?.machineModel?.name || '',
+      serialNumber: machine?.serialNumber || '',
     };
     try {
-      created.push(await createTicket(kind, machineForm, visibleMachineModels, usedParts));
+      created.push(await createTicket(kind, machineForm, visibleMachineModels, parts[machineId] ?? []));
     } catch (error) {
       const name = machine ? machineLabel(machine) : machineId;
       failedMachineIds.push(machineId);
@@ -2401,10 +2568,10 @@ async function uploadCreatedAttachments(
   draft: CreateAttachmentDraft,
 ) {
   const entityType = kind === 'repair' ? 'Repair' : kind === 'maintenance' ? 'Maintenance' : 'MachineInstallation';
-  const failures: string[] = [];
+  const queue: PendingUpload[] = [];
   for (const ticket of tickets) {
     if (!ticket.id) {
-      failures.push(ticket.code || 'Phiếu vừa tạo');
+      for (const file of draft.files) queue.push({ id: '', code: ticket.code || 'Thiếu mã phiếu', file, body: new FormData() });
       continue;
     }
     for (const file of draft.files) {
@@ -2416,15 +2583,10 @@ async function uploadCreatedAttachments(
       if (title) body.append('title', draft.files.length > 1 ? `${title} - ${file.name}` : title);
       if (draft.description.trim()) body.append('description', draft.description.trim());
       body.append('file', file);
-      try {
-        await apiFetch('/attachments', { method: 'POST', body });
-      } catch {
-        failures.push(ticket.code || ticket.id);
-        break;
-      }
+      queue.push({ id: ticket.id, code: ticket.code || ticket.id, file, body });
     }
   }
-  return failures;
+  return sendUploads(queue);
 }
 
 function accessoryItemsAsLines(value: string) {
@@ -2506,6 +2668,8 @@ function machinePickerEndpoint(kind: TicketKind, customerId: string) {
   if (kind !== 'installation') {
     params.set('inventoryStatus', 'INSTALLED');
     if (customerId) params.set('customerId', customerId);
+  } else {
+    params.set('inventoryStatus', 'IN_STOCK');
   }
   return `/machines?${params.toString()}`;
 }

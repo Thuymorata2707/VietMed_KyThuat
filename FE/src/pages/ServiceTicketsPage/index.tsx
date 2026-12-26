@@ -1,3 +1,4 @@
+import { AsyncEntityPicker } from '../EngineerTasksPage/components/AsyncEntityPicker';
 import { DataTable } from '@/components/DataTable';
 import { PaginationBar, SearchField } from '@/components/DataListControls';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -7,7 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FormEvent, ReactNode } from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ApiUser, Paginated, apiFetch, apiFetchAllPages } from '../../api';
+import { ApiUser, Paginated, apiFetch } from '../../api';
 import { getRoleName } from '../../auth/roles';
 import { Notice } from '../../components/Notice';
 import { DeleteTicketDialog } from '../../components/DeleteTicketDialog';
@@ -20,7 +21,8 @@ import { Input } from '../../components/ui/input';
 import { queryKeys } from '../../lib/queryKeys';
 import { useDebouncedValue } from '../../lib/useDebouncedValue';
 import { displayLabel } from '../../utils/displayLabels';
-import { isTechnicalUser, technicalUserName } from '../../utils/technicalUsers';
+import { technicalOptions } from '../../lib/technicalOptions';
+import { technicalUserName } from '../../utils/technicalUsers';
 import { hasDeleteRequestNote } from '../../utils/workDeleteRequests';
 import { workFieldClass, workLabelClass, workTextareaClass } from '../../styles/workFormClasses';
 
@@ -423,8 +425,8 @@ export function ServiceTicketsPage({ user }: { user: ApiUser }) {
   const [reportFrom, setReportFrom] = useState(defaultRange.from);
   const [reportTo, setReportTo] = useState(defaultRange.to);
   const [isReportOpen, setIsReportOpen] = useState(false);
-  const overviewQuery = useTicketPortalOverview();
-  const reportQuery = useTechnicalWorkRegister(reportFrom, reportTo, role !== 'engineer' && isReportOpen);
+  const overviewQuery = useTicketPortalOverview(!selectedKind);
+  const reportQuery = useTechnicalWorkRegister(reportFrom, reportTo, !selectedKind && role !== 'engineer' && isReportOpen);
   const overviewCounts = overviewQuery.data ?? { demo: 0, installations: 0, maintenance: 0, repairs: 0, 'device-service': 0 };
   const loading = overviewQuery.isLoading || overviewQuery.isFetching;
   const error =
@@ -439,7 +441,7 @@ export function ServiceTicketsPage({ user }: { user: ApiUser }) {
           onRefresh={() => void overviewQuery.refetch()}
         />
         {error ? <Notice message={error} /> : null}
-        <TicketPortalFlowBoard counts={overviewCounts} loading={loading} onSelect={setSelectedKind} />
+        <TicketPortalFlowBoard counts={overviewCounts} loading={!overviewQuery.data} onSelect={setSelectedKind} />
         {role !== 'engineer' ? (
           <section className="ticket-portal-report-card">
             <h2>Công việc trong kỳ</h2>
@@ -501,8 +503,9 @@ export function InstallationsPage({ user }: { user: ApiUser }) {
   );
 }
 
-function useTicketPortalOverview() {
+function useTicketPortalOverview(enabled: boolean) {
   return useQuery({
+    enabled,
     queryKey: queryKeys.serviceTickets.board('portal', 'overview'),
     queryFn: () => apiFetch<Record<TicketScope, number>>('/reports/service-ticket-overview'),
   });
@@ -512,7 +515,7 @@ function useTechnicalWorkRegister(from: string, to: string, enabled: boolean) {
   return useQuery({
     enabled,
     queryKey: queryKeys.reports.installations(`work-register:${from}:${to}`),
-    queryFn: async () => apiFetch<TechnicalReport>(`/reports/technical?from=${from}&to=${to}`),
+    queryFn: ({ signal }) => apiFetch<TechnicalReport>(`/reports/technical?from=${from}&to=${to}&view=register`, { signal }),
   });
 }
 
@@ -522,7 +525,7 @@ function TicketPortalHero({ loading, onRefresh }: { loading: boolean; onRefresh:
       <h1>Trung tâm phiếu kỹ thuật</h1>
       <button aria-label="Làm mới" className="secondary-button" disabled={loading} onClick={onRefresh} type="button">
         {loading ? <Loader2 className="spin-icon" size={17} /> : <RefreshCw size={17} />}
-        Làm mới
+        <span className="max-sm:hidden">Làm mới</span>
       </button>
     </header>
   );
@@ -1254,21 +1257,8 @@ function DeviceServiceBoard({ onBack, user }: { onBack: () => void; user: ApiUse
 
   useEffect(() => setPage(1), [debouncedSearch, status]);
 
-  const optionsQuery = useQuery({
-    queryKey: queryKeys.serviceTickets.deviceServiceOptions,
-    queryFn: async () => {
-      const [customers, machines, engineersResult] = await Promise.all([
-        apiFetchAllPages<CustomerOption>('/customers'),
-        apiFetchAllPages<MachineSummary>('/machines'),
-        apiFetch<Paginated<EngineerOption>>('/users?limit=100&status=ACTIVE'),
-      ]);
-      return {
-        customers,
-        machines,
-        engineers: engineersResult.data.filter(isTechnicalUser),
-      };
-    },
-  });
+  const optionsQuery = useQuery({ ...technicalOptions, enabled: receiveOpen });
+  const [pickedCustomer, setPickedCustomer] = useState<CustomerOption>();
 
   const createMutation = useMutation({
     mutationFn: () =>
@@ -1315,32 +1305,34 @@ function DeviceServiceBoard({ onBack, user }: { onBack: () => void; user: ApiUse
 
   const tickets = ticketsQuery.data?.data ?? [];
   const ticketMeta = ticketsQuery.data?.meta;
-  const customers = optionsQuery.data?.customers ?? [];
-  const machines = optionsQuery.data?.machines ?? [];
-  const engineers = optionsQuery.data?.engineers ?? [];
+  const engineers = optionsQuery.data ?? [];
 
-  function applyCustomer(customerId: string) {
-    const customer = customers.find((item) => item.id === customerId);
+  function applyCustomer(customerId: string, customer?: CustomerOption) {
+    setPickedCustomer(customer);
     setReceiveForm((current) => ({
       ...current,
       customerId,
-      usingDepartment: customer?.name || current.usingDepartment,
-      representative: customer?.contactPerson || current.representative,
-      representativePosition: customer?.contactPosition || current.representativePosition,
-      contactPhone: customer?.contactPhone || customer?.phone || current.contactPhone,
-      address: customer?.fullAddress || customer?.address || current.address,
+      ...(customerId !== current.customerId ? { machineId: '', deviceName: '', modelName: '', serialNumber: '' } : {}),
+      usingDepartment: customer?.name || '',
+      representative: customer?.contactPerson || '',
+      representativePosition: customer?.contactPosition || '',
+      contactPhone: customer?.contactPhone || customer?.phone || '',
+      address: customer?.fullAddress || customer?.address || '',
     }));
   }
 
-  function applyMachine(machineId: string) {
-    const machine = machines.find((item) => item.id === machineId);
+  function applyMachine(machineId: string, machine?: MachineSummary) {
+    const owner = machine?.customer;
+    if (owner?.id && owner.id !== receiveForm.customerId) {
+      applyCustomer(owner.id, { ...owner, id: owner.id, name: owner.name || owner.hospitalName || 'Khách hàng' });
+    }
     setReceiveForm((current) => ({
       ...current,
       machineId,
       customerId: machine?.customer?.id || current.customerId,
-      deviceName: machine?.name || machine?.modelName || current.deviceName,
-      modelName: machine?.modelName || current.modelName,
-      serialNumber: machine?.serialNumber || current.serialNumber,
+      deviceName: machine?.name || machine?.modelName || '',
+      modelName: machine?.modelName || '',
+      serialNumber: machine?.serialNumber || '',
     }));
   }
 
@@ -1369,6 +1361,7 @@ function DeviceServiceBoard({ onBack, user }: { onBack: () => void; user: ApiUse
       {receiveOpen ? (
         <Card className="grid gap-4 rounded-xl p-4 shadow-none">
           <h2 className="text-xl font-semibold text-[#202124]">Phiếu nhận thiết bị</h2>
+          {optionsQuery.isError && <Notice message="Không tải được danh sách kỹ sư." />}
           <div className="grid gap-4 md:grid-cols-2">
             <DateInput label="Ngày nhận" onChange={(value) => setReceiveForm((current) => ({ ...current, receivedAt: value }))} value={receiveForm.receivedAt} />
             <label className={deviceLabelClass}>
@@ -1380,24 +1373,17 @@ function DeviceServiceBoard({ onBack, user }: { onBack: () => void; user: ApiUse
                 ))}
               </NativeSelect>
             </label>
-            <label className={deviceLabelClass}>
-              Khách hàng
-              <NativeSelect className={deviceFieldClass} onChange={(event) => applyCustomer(event.target.value)} value={receiveForm.customerId}>
-                <option value="">Chọn khách hàng</option>
-                {customers.map((customer) => (
-                  <option key={customer.id} value={customer.id}>{demoCustomerLabel(customer)}</option>
-                ))}
-              </NativeSelect>
-            </label>
-            <label className={deviceLabelClass}>
-              Thiết bị có sẵn
-              <NativeSelect className={deviceFieldClass} onChange={(event) => applyMachine(event.target.value)} value={receiveForm.machineId}>
-                <option value="">Không chọn, nhập tay</option>
-                {machines.filter((machine) => machine.id).map((machine) => (
-                  <option key={machine.id || machine.serialNumber || machine.machineCode} value={machine.id || ''}>{demoMachineLabel(machine)}</option>
-                ))}
-              </NativeSelect>
-            </label>
+            <AsyncEntityPicker<CustomerOption> clearable label="Khách hàng" endpoint="/customers" placeholder="Tìm khách hàng"
+              className={deviceLabelClass} inputClassName={deviceFieldClass}
+              initialOptions={pickedCustomer ? [{ value: pickedCustomer.id, label: demoCustomerLabel(pickedCustomer), row: pickedCustomer }] : []}
+              formatOption={(row) => ({ value: row.id, label: demoCustomerLabel(row), row })}
+              value={receiveForm.customerId} onChange={applyCustomer} />
+            <AsyncEntityPicker<MachineSummary & { id: string }> clearable label="Thiết bị có sẵn" endpoint={receiveForm.customerId ? `/machines?customerId=${encodeURIComponent(receiveForm.customerId)}` : '/machines'}
+              key={receiveForm.customerId}
+              className={deviceLabelClass} inputClassName={deviceFieldClass} placeholder="Tìm mã máy, model, S/N"
+              initialOptions={receiveForm.machineId ? [{ value: receiveForm.machineId, label: [receiveForm.modelName || receiveForm.deviceName, receiveForm.serialNumber].filter(Boolean).join(' · ') || receiveForm.machineId, row: { id: receiveForm.machineId } }] : []}
+              formatOption={(row) => ({ value: row.id, label: demoMachineLabel(row), row })}
+              value={receiveForm.machineId} onChange={applyMachine} />
             <DeviceInput label="Đơn vị sử dụng" onChange={(value) => setReceiveForm((current) => ({ ...current, usingDepartment: value }))} value={receiveForm.usingDepartment} />
             <DeviceInput label="Người đại diện" onChange={(value) => setReceiveForm((current) => ({ ...current, representative: value }))} value={receiveForm.representative} />
             <DeviceInput label="Chức vụ" onChange={(value) => setReceiveForm((current) => ({ ...current, representativePosition: value }))} value={receiveForm.representativePosition} />
@@ -1558,36 +1544,24 @@ function OperationsBoard({
 
   const boardQuery = useQuery({
     queryKey: queryKeys.serviceTickets.board(kind, `${boardParams}&engineer=${engineerId}`),
-    queryFn: async () => {
-      const scopes: BoardKind[] = [kind];
-      const responses = await Promise.all(
-        scopes.map(async (scope) => {
-          const endpoint = scope === 'installations' ? '/installations' : scope === 'maintenance' ? '/maintenance' : '/repairs';
-          const result = await apiFetch<Paginated<ServiceRow | InstallationRow>>(
-            `${endpoint}?${paramsForScope(boardParams, scope, engineerId)}`,
-          );
-          return { items: result.data.map((row) => normalizeBoardItem(row, scope)), meta: result.meta };
-        }),
+    queryFn: async ({ signal }) => {
+      const endpoint = kind === 'installations' ? '/installations' : kind === 'maintenance' ? '/maintenance' : '/repairs';
+      const result = await apiFetch<Paginated<ServiceRow | InstallationRow>>(
+        `${endpoint}?${paramsForScope(boardParams, kind, engineerId)}`,
+        { signal },
       );
-      return { items: responses.flatMap((response) => response.items), meta: responses[0]?.meta };
+      return { items: result.data.map((row) => normalizeBoardItem(row, kind)), meta: result.meta };
     },
   });
 
   useEffect(() => setPage(1), [kind, debouncedQuery, productIndustryId, engineerId, dateFrom, dateTo, queue]);
 
-  const engineersQuery = useQuery({
-    queryKey: queryKeys.serviceTickets.engineers,
-    queryFn: async () => {
-      const result = await apiFetch<Paginated<EngineerOption> | EngineerOption[]>('/users?limit=100&status=ACTIVE');
-      const users = Array.isArray(result) ? result : result.data ?? [];
-      return users.filter(isTechnicalUser);
-    },
-  });
+  const engineersQuery = useQuery(technicalOptions);
 
   const items = useMemo(() => [...(boardQuery.data?.items ?? [])].sort(compareBoardItemsByDateDesc), [boardQuery.data]);
   const dateFilteredItems = useMemo(() => filterByDateRange(items, dateFrom, dateTo), [dateFrom, dateTo, items]);
   const engineers = engineersQuery.data ?? [];
-  const loading = boardQuery.isLoading || boardQuery.isFetching;
+  const loading = boardQuery.isLoading;
   const error =
     (boardQuery.error instanceof Error ? boardQuery.error.message : '') ||
     (engineersQuery.error instanceof Error ? engineersQuery.error.message : '');
@@ -1623,8 +1597,8 @@ function OperationsBoard({
               Báo cáo
             </Link>
           ) : null}
-          <button aria-label="Làm mới danh sách" className="service-ticket-refresh" disabled={loading} onClick={() => void boardQuery.refetch()} title="Làm mới danh sách" type="button">
-            {loading ? <Loader2 className="spin-icon" size={16} /> : <RefreshCw size={16} />}
+          <button aria-label="Làm mới danh sách" className="service-ticket-refresh" disabled={boardQuery.isFetching} onClick={() => void boardQuery.refetch()} title="Làm mới danh sách" type="button">
+            {boardQuery.isFetching ? <Loader2 className="spin-icon" size={16} /> : <RefreshCw size={16} />}
           </button>
         </div>
       </div>
@@ -1695,7 +1669,7 @@ function OperationsBoard({
           </div>
         ) : null}
 
-        {!loading && visibleItems.length === 0 ? (
+        {!loading && !boardQuery.isError && visibleItems.length === 0 ? (
           <div className="grid min-h-36 place-items-center border-b border-[#e9e5df] px-4 py-8 text-center text-sm text-[#666]">
             <span>Không có phiếu phù hợp với bộ lọc.</span>
           </div>
@@ -2175,6 +2149,7 @@ function warrantyStatus(value: string): 'active' | 'expiring' | 'expired' {
 
 function paramsForScope(baseParams: string, scope: BoardKind, engineerId: string) {
   const params = new URLSearchParams(baseParams);
+  params.set('view', 'board');
   const dateFrom = params.get('dateFrom');
   const dateTo = params.get('dateTo');
   params.delete('dateFrom');

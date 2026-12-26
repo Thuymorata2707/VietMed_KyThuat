@@ -78,6 +78,7 @@ describe('InstallationsService.review', () => {
       machineId: 'machine-1',
       machine: {
         id: 'machine-1',
+        serialNumber: 'SN-001',
         inventoryStatus: MachineInventoryStatus.INSTALLED,
       },
       warrantyStartDate: null,
@@ -101,6 +102,7 @@ describe('InstallationsService.review', () => {
       machineInventoryMovement: { create: jest.fn() },
     };
     const prisma = {
+      serialNumberClaim: { findMany: jest.fn().mockResolvedValue([]) },
       $transaction: jest.fn((work: (transaction: typeof tx) => unknown) =>
         work(tx),
       ),

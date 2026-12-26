@@ -38,7 +38,7 @@ import { buildUsedParts, fetchModelAccessories, normalizeUsedPartsPayload } from
 import { attachmentOptionsByKind } from '../EngineerTasksPage/constants';
 import type { RepairTask } from '../EngineerTasksPage/types';
 import { statusLabel } from '../EngineerTasksPage/utils';
-import { isTechnicalUser } from '../../utils/technicalUsers';
+import { technicalOptions } from '../../lib/technicalOptions';
 
 type EngineerOption = {
   id: string;
@@ -169,12 +169,11 @@ export function RepairUpdatePage({ user }: { user: ApiUser }) {
       setDetail(repair);
       setForm(buildForm(repair));
       setUsedParts(buildUsedParts(repair.usedParts));
-      await loadMachineModels();
-      await loadInstalledMachines();
-      if (isAdmin) {
-        await loadEngineers();
-      }
-      await attachmentsPanel.loadAttachments();
+      await Promise.all([
+        loadMachineModels(),
+        isAdmin ? loadEngineers() : undefined,
+        attachmentsPanel.loadAttachments(),
+      ]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không tải được phiếu sửa chữa.');
     } finally {
@@ -196,8 +195,7 @@ export function RepairUpdatePage({ user }: { user: ApiUser }) {
 
   async function loadEngineers() {
     try {
-      const response = await apiFetchAllPages<EngineerOption>('/users?status=ACTIVE');
-      setEngineers(response.filter(isTechnicalUser));
+      setEngineers(await queryClient.fetchQuery(technicalOptions));
     } catch {
       setEngineers([]);
     }
@@ -205,19 +203,13 @@ export function RepairUpdatePage({ user }: { user: ApiUser }) {
 
   async function loadMachineModels() {
     try {
-      const result = await apiFetchAllPages<MachineModelOption>('/machine-models');
+      const result = await queryClient.fetchQuery({
+        queryKey: ['ticket-options', 'models', user.id],
+        queryFn: () => apiFetchAllPages<MachineModelOption>('/machine-models'),
+      });
       setMachineModels(result);
     } catch {
       setMachineModels([]);
-    }
-  }
-
-  async function loadInstalledMachines() {
-    try {
-      const result = await apiFetchAllPages<StockMachine>('/machines?inventoryStatus=INSTALLED');
-      setInstalledMachines(result);
-    } catch {
-      setInstalledMachines([]);
     }
   }
 
@@ -450,6 +442,7 @@ export function RepairUpdatePage({ user }: { user: ApiUser }) {
                   deviceName={form.deviceName}
                   fieldClassName={fieldClass}
                   installedMachines={installedMachineOptions}
+                  onMachinePick={(machine) => setInstalledMachines([machine])}
                   labelClassName={labelClass}
                   lockedByMachine={Boolean(form.machineId)}
                   machineModelId={form.machineModelId}

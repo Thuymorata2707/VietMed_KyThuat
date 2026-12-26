@@ -1,8 +1,16 @@
 import { MaintenanceStatus, MaintenanceType } from '@prisma/client';
-import { IsDateString, IsEnum, IsOptional, IsString } from 'class-validator';
+import { IsIn, IsDateString, IsEnum, IsOptional, IsString } from 'class-validator';
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 
 export class ListMaintenanceQueryDto extends PaginationQueryDto {
+  @IsOptional()
+  @IsIn(['dispatch', 'board'])
+  view?: 'dispatch' | 'board';
+
+  @IsOptional()
+  @IsIn(['active', 'history'])
+  queue?: 'active' | 'history';
+
   @IsOptional()
   @IsEnum(MaintenanceStatus)
   status?: MaintenanceStatus;

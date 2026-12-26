@@ -11,9 +11,9 @@ export class DashboardController {
   constructor(private readonly dashboardService: DashboardService) {}
 
   @Get('summary')
-  getSummary(@CurrentUser() user: RequestUser) {
+  getSummary(@CurrentUser() user: RequestUser, @Query('compact') compact?: string) {
     assertPermission(user, PERMISSIONS.DASHBOARD_READ);
-    return this.dashboardService.getSummary(user);
+    return this.dashboardService.getSummary(user, compact === '1');
   }
 
   @Get('technical-machines')

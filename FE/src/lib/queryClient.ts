@@ -13,7 +13,7 @@ export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       refetchOnWindowFocus: false,
-      retry: 1,
+      retry: (failures, error) => failures < 1 && !(error instanceof ApiRequestError && error.statusCode < 500),
       staleTime: 30_000,
     },
     mutations: {

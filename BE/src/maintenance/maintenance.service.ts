@@ -1,3 +1,4 @@
+import { maintenanceListSelect } from '../common/work-list-select';
 import { sequenceCode } from '../common/sequence-code';
 import {
   BadRequestException,
@@ -239,20 +240,37 @@ export class MaintenanceService {
   ): Promise<PaginatedResult<unknown>> {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
-    const where = this.withAccessScope(this.buildFindAllWhere(query), user);
+    const scope = this.withAccessScope(this.buildFindAllWhere(query), user);
+    const where: Prisma.MaintenanceWhereInput = query.queue
+      ? {
+          AND: [
+            scope,
+            query.queue === 'history'
+              ? { status: 'COMPLETED', reviewStatus: { not: 'PENDING' } }
+              : {
+                  OR: [
+                    { reviewStatus: 'PENDING' },
+                    { status: { notIn: ['COMPLETED', 'CANCELLED'] } },
+                  ],
+                },
+          ],
+        }
+      : scope;
 
+    const pagination = {
+      where,
+      orderBy: [
+        { createdAt: 'desc' },
+        { updatedAt: 'desc' },
+        { scheduledDate: 'desc' },
+      ],
+      skip: (page - 1) * limit,
+      take: limit,
+    } satisfies Prisma.MaintenanceFindManyArgs;
     const [data, total] = await this.prisma.$transaction([
-      this.prisma.maintenance.findMany({
-        where,
-        include: this.defaultInclude(),
-        orderBy: [
-          { createdAt: 'desc' },
-          { updatedAt: 'desc' },
-          { scheduledDate: 'desc' },
-        ],
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
+      query.view
+        ? this.prisma.maintenance.findMany({ ...pagination, select: maintenanceListSelect(query.view) })
+        : this.prisma.maintenance.findMany({ ...pagination, include: this.defaultInclude() }),
       this.prisma.maintenance.count({ where }),
     ]);
 

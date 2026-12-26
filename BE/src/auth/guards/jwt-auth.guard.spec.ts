@@ -93,6 +93,7 @@ describe('JwtAuthGuard', () => {
       roleId: 'role-1',
       roleName: 'admin',
       regionId: 'region-1',
+      regionCode: null,
       expertiseGroup: 'IMAGING',
       expertiseGroups: ['IMAGING'],
     });

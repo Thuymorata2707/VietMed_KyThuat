@@ -1,3 +1,4 @@
+import { installationListSelect } from '../common/work-list-select';
 import { sequenceCode } from '../common/sequence-code';
 import {
   assertSerialNumbersAvailable,
@@ -307,24 +308,41 @@ export class InstallationsService {
   ): Promise<PaginatedResult<unknown>> {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
-    const where = this.withAccessScope(this.buildFindAllWhere(query), user);
+    const scope = this.withAccessScope(this.buildFindAllWhere(query), user);
+    const where: Prisma.MachineInstallationWhereInput = query.queue
+      ? {
+          AND: [
+            scope,
+            query.queue === 'history'
+              ? { status: 'INSTALLED', reviewStatus: { not: 'PENDING' } }
+              : {
+                  OR: [
+                    { reviewStatus: 'PENDING' },
+                    { status: { notIn: ['INSTALLED', 'CANCELLED'] } },
+                  ],
+                },
+          ],
+        }
+      : scope;
 
+    const pagination = {
+      where,
+      orderBy: [
+        { createdAt: 'desc' },
+        { updatedAt: 'desc' },
+        { installedAt: 'desc' },
+      ],
+      skip: (page - 1) * limit,
+      take: limit,
+    } satisfies Prisma.MachineInstallationFindManyArgs;
     const [data, total] = await this.prisma.$transaction([
-      this.prisma.machineInstallation.findMany({
-        where,
-        include: this.defaultInclude(),
-        orderBy: [
-          { createdAt: 'desc' },
-          { updatedAt: 'desc' },
-          { installedAt: 'desc' },
-        ],
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
+      query.view
+        ? this.prisma.machineInstallation.findMany({ ...pagination, select: installationListSelect(query.view) })
+        : this.prisma.machineInstallation.findMany({ ...pagination, include: this.defaultInclude() }),
       this.prisma.machineInstallation.count({ where }),
     ]);
 
-    return this.toPaginatedResult(data, page, limit, total);
+    return this.toPaginatedResult<(typeof data)[number]>(data, page, limit, total);
   }
 
   async findOne(id: string, user?: RequestUser) {

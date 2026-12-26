@@ -1,9 +1,10 @@
-import { Bell, Ellipsis, FileSpreadsheet, LogOut, Plus, Search, X } from 'lucide-react';
+import { Bell, Ellipsis, FileSpreadsheet, Loader2, LogOut, Plus, Search, X } from 'lucide-react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ApiUser, Paginated, apiFetch, clearToken, getApiBaseUrl } from '../../api';
 import { getRoleName, roleLabel, type RoleName } from '../../auth/roles';
+import { DashboardPage } from '../../pages/DashboardPage';
 import { Brand } from '../../components/Brand';
 import { RequireRole } from '../../components/RequireRole';
 import { canAccessApplicationSupport, navGroupsForRole, navItemsForRole, type NavItem } from '../../config/navigation';
@@ -11,6 +12,7 @@ import { resources } from '../../config/resources';
 import { adminCrudConfigs } from '../../config/adminCrud';
 import { queryClient } from '../../lib/queryClient';
 import { queryKeys } from '../../lib/queryKeys';
+import { useNavigationIntent } from './useNavigationIntent';
 import { initials } from '../../utils/format';
 
 const AccessDeniedPage = lazy(() => import('../../pages/AccessDeniedPage').then((module) => ({ default: module.AccessDeniedPage })));
@@ -24,7 +26,6 @@ const AdminRolesPage = lazy(() => import('../../pages/AdminRolesPage').then((mod
 const AdminUsersPage = lazy(() => import('../../pages/AdminUsersPage').then((module) => ({ default: module.AdminUsersPage })));
 const AdminWorkAssignmentPage = lazy(() => import('../../pages/AdminWorkAssignmentPage').then((module) => ({ default: module.AdminWorkAssignmentPage })));
 const ApplicationSupportPage = lazy(() => import('../../pages/ApplicationSupportPage').then((module) => ({ default: module.ApplicationSupportPage })));
-const DashboardPage = lazy(() => import('../../pages/DashboardPage').then((module) => ({ default: module.DashboardPage })));
 const DemoLoanCreatePage = lazy(() => import('../../pages/DemoLoanCreatePage').then((module) => ({ default: module.DemoLoanCreatePage })));
 const EngineerCustomersPage = lazy(() => import('../../pages/EngineerCustomersPage').then((module) => ({ default: module.EngineerCustomersPage })));
 const EngineerTasksPage = lazy(() => import('../../pages/EngineerTasksPage').then((module) => ({ default: module.EngineerTasksPage })));
@@ -66,7 +67,6 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const mainRef = useRef<HTMLElement>(null);
-  const pointerWashRef = useRef<HTMLDivElement>(null);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
   const [isSidebarSearchOpen, setIsSidebarSearchOpen] = useState(false);
   const [sidebarSearch, setSidebarSearch] = useState('');
@@ -145,6 +145,7 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
     },
   });
   const role = getRoleName(user);
+  const navigationIntent = useNavigationIntent(role);
   const visibleNavItems = navItemsForRole(role, user);
   const visibleNavGroups = navGroupsForRole(role, user).filter((group) => group.items.length > 0);
   const topNavPaths = role === 'admin'
@@ -177,41 +178,6 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
     mainRef.current?.scrollTo({ top: 0 });
     setIsMobileMoreOpen(false);
   }, [location.pathname]);
-
-  useEffect(() => {
-    const wash = pointerWashRef.current;
-    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const hasFinePointer = window.matchMedia('(pointer: fine)').matches;
-    if (!wash || prefersReducedMotion || !hasFinePointer) return;
-
-    let frame = 0;
-    let hideTimer = 0;
-    let pointerX = 0;
-    let pointerY = 0;
-
-    function trackPointer(event: PointerEvent) {
-      if (event.pointerType !== 'mouse') return;
-      pointerX = event.clientX;
-      pointerY = event.clientY;
-      if (!frame) {
-        frame = window.requestAnimationFrame(() => {
-          wash?.style.setProperty('--pointer-x', `${pointerX}px`);
-          wash?.style.setProperty('--pointer-y', `${pointerY}px`);
-          wash?.setAttribute('data-visible', 'true');
-          frame = 0;
-        });
-      }
-      window.clearTimeout(hideTimer);
-      hideTimer = window.setTimeout(() => wash?.removeAttribute('data-visible'), 650);
-    }
-
-    window.addEventListener('pointermove', trackPointer, { passive: true });
-    return () => {
-      window.removeEventListener('pointermove', trackPointer);
-      window.cancelAnimationFrame(frame);
-      window.clearTimeout(hideTimer);
-    };
-  }, []);
 
   useEffect(() => {
     const url = `${getApiBaseUrl()}/notifications/stream`;
@@ -285,7 +251,6 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
 
   return (
     <div className="app-shell grid min-h-screen min-h-dvh w-full grid-cols-[88px_minmax(0,1fr)] overflow-x-hidden max-[1180px]:grid-cols-1 min-[1181px]:h-screen min-[1181px]:overflow-hidden">
-      <div aria-hidden="true" className="app-pointer-wash" ref={pointerWashRef} />
       <aside className="app-sidebar flex min-h-0 flex-col items-center gap-4 overflow-visible overscroll-contain">
         <button
           aria-expanded={isSidebarSearchOpen}
@@ -312,7 +277,7 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
             </div>
           </div>
         ) : null}
-        <nav aria-label="Điều hướng bổ sung" className="app-secondary-nav min-h-0 flex-1 overflow-y-auto">
+        <nav aria-label="Điều hướng bổ sung" {...navigationIntent} className="app-secondary-nav min-h-0 flex-1 overflow-y-auto">
           {secondaryNavGroups.map((group) => {
             const itemList = (
               <div className="app-secondary-links">
@@ -375,7 +340,7 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
       <main ref={mainRef} id="main-content" className="min-w-0 overflow-x-hidden overscroll-contain bg-transparent [&>*]:min-w-0 min-[1181px]:h-screen min-[1181px]:overflow-y-auto">
         <header className="app-header app-topbar sticky top-0 z-[2] min-h-[82px] px-7 [transform:translateZ(0)] [will-change:transform] max-[1366px]:px-5 max-[1180px]:min-h-[68px] max-sm:gap-3 max-sm:px-4">
           <div className="app-topbar-brand"><Brand size="large" /></div>
-          <nav aria-label="Điều hướng chính" className="app-top-nav">
+          <nav aria-label="Điều hướng chính" {...navigationIntent} className="app-top-nav">
             {topNavItems.map((item) => (
               <Link
                 aria-current={navItemMatchesPath(item, location.pathname) ? 'page' : undefined}
@@ -387,7 +352,7 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
               </Link>
             ))}
           </nav>
-          <div className="app-topbar-actions flex min-w-0 items-center justify-end gap-2.5">
+          <div {...navigationIntent} className="app-topbar-actions flex min-w-0 items-center justify-end gap-2.5">
             {role === 'admin' || role === 'engineer' ? (
               <Link
                 aria-label="Tạo phiếu"
@@ -500,7 +465,11 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
         </header>
 
         <div className="route-stage" key={location.pathname}>
-        <Suspense fallback={null}>
+        <Suspense fallback={
+          <div role="status" className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
+            <Loader2 aria-hidden="true" className="spin-icon" size={18} /> Đang tải trang…
+          </div>
+        }>
         <Routes>
           <Route path="/" element={<DashboardPage role={role} user={user} />} />
           <Route
@@ -1002,7 +971,7 @@ export function AppShell({ user, onLogout, onUserUpdated }: AppShellProps) {
         </div>
       </main>
 
-      <nav aria-label="Điều hướng chính" className="app-tabbar">
+      <nav aria-label="Điều hướng chính" {...navigationIntent} className="app-tabbar">
         <div className="app-tabbar-items">
           {mobilePrimaryItems.map((item) => {
             const active = navItemMatchesPath(item, location.pathname);

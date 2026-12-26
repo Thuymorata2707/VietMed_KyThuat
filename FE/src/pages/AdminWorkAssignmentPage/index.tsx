@@ -3,7 +3,7 @@ import { PaginationBar, SearchField } from '@/components/DataListControls';
 import { Textarea } from '@/components/ui/textarea';
 import { Archive, CheckCircle2, ClipboardCheck, Eye, Loader2, PackageCheck, RefreshCw, Search, UserCheck, Wrench } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ApiUser, Paginated, apiFetch, apiFetchAllPages, getApiBaseUrl, getToken } from '../../api';
 import { Notice } from '../../components/Notice';
@@ -17,7 +17,8 @@ import { Card } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import { checklistForCategory } from '../../config/medicalDeviceChecklists';
 import { queryKeys } from '../../lib/queryKeys';
-import { isTechnicalUser, technicalUserName } from '../../utils/technicalUsers';
+import { technicalOptions } from '../../lib/technicalOptions';
+import { technicalUserName } from '../../utils/technicalUsers';
 import { hasDeleteRequestNote } from '../../utils/workDeleteRequests';
 
 type WorkKind = 'repair' | 'maintenance' | 'installation';
@@ -133,7 +134,6 @@ type ReviewAttachment = {
 };
 
 type WorkAssignmentsData = {
-  engineers: ApiUser[];
   repairs: RepairAssignment[];
   maintenances: MaintenanceAssignment[];
   installations: InstallationAssignment[];
@@ -180,33 +180,33 @@ export function AdminWorkAssignmentPage() {
   const [formError, setFormError] = useState('');
   const [success, setSuccess] = useState('');
 
+  const [showHistory, setShowHistory] = useState(false);
+  const history = workArea === 'approval' && showHistory;
+  const queue = history ? 'history' : 'active';
+  const engineersQuery = useQuery({ ...technicalOptions, enabled: workArea !== 'machines' });
   const workAssignmentsQuery = useQuery({
-    queryKey: queryKeys.workAssignments.dashboard(debouncedQuery),
-    queryFn: async (): Promise<WorkAssignmentsData> => {
-      const [userResult, repairResult, maintenanceResult, installationResult] = await Promise.all([
-        apiFetchAllPages<ApiUser>('/users?status=ACTIVE'),
-        apiFetchAllPages<RepairAssignment>(withQueryParams('/repairs', { search: debouncedQuery })),
-        apiFetchAllPages<MaintenanceAssignment>(withQueryParams('/maintenance', { search: debouncedQuery })),
-        apiFetchAllPages<InstallationAssignment>(withQueryParams('/installations', { search: debouncedQuery })),
+    enabled: workArea !== 'machines',
+    queryKey: [...queryKeys.workAssignments.dashboard(debouncedQuery), queue],
+    queryFn: async ({ signal }): Promise<WorkAssignmentsData> => {
+      const filters = { search: debouncedQuery, queue, view: 'dispatch' };
+      const [repairs, maintenances, installations] = await Promise.all([
+        apiFetchAllPages<RepairAssignment>(withQueryParams('/repairs', filters), 100, signal),
+        apiFetchAllPages<MaintenanceAssignment>(withQueryParams('/maintenance', filters), 100, signal),
+        apiFetchAllPages<InstallationAssignment>(withQueryParams('/installations', filters), 100, signal),
       ]);
-
-      const nextRepairs = unpack(repairResult);
-      const nextMaintenances = unpack(maintenanceResult);
-      const nextInstallations = unpack(installationResult);
-
-      return {
-        engineers: userResult.filter(isTechnicalUser),
-        repairs: nextRepairs,
-        maintenances: nextMaintenances,
-        installations: nextInstallations,
-      };
+      return { repairs, maintenances, installations };
     },
   });
 
+  const machineLimit = workArea === 'machines' ? 12 : 1;
   const pendingMachinesQuery = useQuery({
-    queryKey: ['work-assignments', 'pending-machines', debouncedPendingMachineSearch, pendingMachinePage],
-    queryFn: () => apiFetch<Paginated<ReviewMachine> | ReviewMachine[]>(
-      withQueryParams(`/machines?limit=12&page=${pendingMachinePage}&dataStatus=PENDING_REVIEW`, { search: debouncedPendingMachineSearch }),
+    queryKey: ['work-assignments', 'pending-machines', machineLimit, debouncedPendingMachineSearch, pendingMachinePage],
+    queryFn: ({ signal }) => apiFetch<Paginated<ReviewMachine> | ReviewMachine[]>(
+      withQueryParams(`/machines?limit=${machineLimit}&page=${pendingMachinePage}&dataStatus=PENDING_REVIEW`, {
+        search: debouncedPendingMachineSearch,
+        countOnly: workArea === 'machines' ? '' : '1',
+      }),
+      { signal },
     ),
   });
 
@@ -218,7 +218,7 @@ export function AdminWorkAssignmentPage() {
     return () => window.clearTimeout(timeout);
   }, [pendingMachineSearch]);
 
-  const engineers = workAssignmentsQuery.data?.engineers ?? [];
+  const engineers = engineersQuery.data ?? [];
   const pendingMachinesResult = pendingMachinesQuery.data;
   const pendingMachines = pendingMachinesResult ? unpack(pendingMachinesResult) : [];
   const pendingMachinesTotal = pendingMachinesResult
@@ -230,10 +230,12 @@ export function AdminWorkAssignmentPage() {
   const repairs = workAssignmentsQuery.data?.repairs ?? [];
   const maintenances = workAssignmentsQuery.data?.maintenances ?? [];
   const installations = workAssignmentsQuery.data?.installations ?? [];
-  const loading = workAssignmentsQuery.isLoading || workAssignmentsQuery.isFetching;
-  const error = formError || (workAssignmentsQuery.error instanceof Error ? workAssignmentsQuery.error.message : '');
+  const loading = workAssignmentsQuery.isLoading;
+  const refreshing = pendingMachinesQuery.isFetching || workAssignmentsQuery.isFetching || engineersQuery.isFetching;
+  const error = formError || (engineersQuery.error instanceof Error ? engineersQuery.error.message : '') || (workAssignmentsQuery.error instanceof Error ? workAssignmentsQuery.error.message : '');
 
   useEffect(() => {
+    if (!workAssignmentsQuery.data) return;
     setAssignmentByKey(buildAssignmentMap(repairs, maintenances, installations));
     setAssignmentDatesByKey(Object.fromEntries(buildWorkItems(repairs, maintenances, installations).map((item) => [item.key, {
       startDate: dateInputValue(item.startDate),
@@ -263,8 +265,9 @@ export function AdminWorkAssignmentPage() {
     },
     onSuccess: async (item) => {
       setSuccess(`Đã phân ${kindLabel(item.kind).toLowerCase()} ${item.code} cho kỹ sư.`);
-      await queryClient.invalidateQueries({ queryKey: ['work-assignments', 'dashboard'] });
-      await queryClient.invalidateQueries({ queryKey: ['work-assignments', 'pending-machines'] });
+      await Promise.all(['work-assignments', 'dashboard', 'reports', 'service-tickets'].map((key) =>
+        queryClient.invalidateQueries({ queryKey: [key] }),
+      ));
     },
     onSettled: () => setAssigningKey(''),
   });
@@ -297,8 +300,9 @@ export function AdminWorkAssignmentPage() {
             : `Đã trả ${item.code} về kỹ sư bổ sung.`,
       );
       setReviewNoteByKey((current) => ({ ...current, [item.key]: '' }));
-      await queryClient.invalidateQueries({ queryKey: ['work-assignments', 'dashboard'] });
-      await queryClient.invalidateQueries({ queryKey: ['work-assignments', 'pending-machines'] });
+      await Promise.all(['work-assignments', 'dashboard', 'reports', 'service-tickets'].map((key) =>
+        queryClient.invalidateQueries({ queryKey: [key] }),
+      ));
     },
     onSettled: () => setReviewingKey(''),
   });
@@ -320,7 +324,7 @@ export function AdminWorkAssignmentPage() {
   const items = useMemo(() => {
     return allItems
       .filter((item) => {
-        if (workArea === 'approval') return item.reviewStatus === 'PENDING' || isCompleted(item.status);
+        if (workArea === 'approval') return history ? item.reviewStatus !== 'PENDING' && isCompleted(item.status) : item.reviewStatus === 'PENDING';
         if (workArea === 'dispatch') return !isClosed(item.status) && item.reviewStatus !== 'PENDING';
         return false;
       })
@@ -331,11 +335,11 @@ export function AdminWorkAssignmentPage() {
         return workItemEngineers(item).some((engineer) => engineer.id === engineerFilter);
       })
       .sort((left, right) => urgencyRank(left) - urgencyRank(right) || dateRank(right) - dateRank(left) || left.code.localeCompare(right.code));
-  }, [allItems, engineerFilter, kindFilter, workArea]);
+  }, [allItems, engineerFilter, kindFilter, workArea, history]);
 
   useEffect(() => {
     setWorkPage(1);
-  }, [debouncedQuery, engineerFilter, kindFilter, workArea]);
+  }, [debouncedQuery, engineerFilter, kindFilter, workArea, history]);
 
   async function assignWork(item: WorkItem) {
     const engineerId = assignmentByKey[item.key];
@@ -374,10 +378,11 @@ export function AdminWorkAssignmentPage() {
     }
   }
 
-  const dispatchCount = allItems.filter((item) => !isClosed(item.status) && item.reviewStatus !== 'PENDING').length;
-  const unassignedCount = allItems.filter((item) => !workItemEngineers(item).length && !isClosed(item.status) && item.reviewStatus !== 'PENDING').length;
-  const pendingReviewCount = allItems.filter((item) => item.reviewStatus === 'PENDING').length;
-  const completedReviewCount = allItems.filter((item) => isCompleted(item.status) && item.reviewStatus !== 'PENDING').length;
+  const activeData = history ? queryClient.getQueryData<WorkAssignmentsData>([...queryKeys.workAssignments.dashboard(debouncedQuery), 'active']) : workAssignmentsQuery.data;
+  const activeItems = !history ? allItems : activeData ? buildWorkItems(activeData.repairs, activeData.maintenances, activeData.installations) : [];
+  const dispatchCount = activeItems.filter((item) => !isClosed(item.status) && item.reviewStatus !== 'PENDING').length;
+  const unassignedCount = activeItems.filter((item) => !workItemEngineers(item).length && !isClosed(item.status) && item.reviewStatus !== 'PENDING').length;
+  const pendingReviewCount = activeItems.filter((item) => item.reviewStatus === 'PENDING').length;
   const workPageCount = Math.max(1, Math.ceil(items.length / workPageSize));
   const visibleWorkItems = items.slice((workPage - 1) * workPageSize, workPage * workPageSize);
   useEffect(() => {
@@ -387,52 +392,11 @@ export function AdminWorkAssignmentPage() {
     () => groupWorkItems(visibleWorkItems, workArea === 'approval' ? 'review' : 'all'),
     [visibleWorkItems, workArea],
   );
-  const engineerLoads = useMemo(() => buildEngineerLoads(engineers, [
-    ...repairs.map((item): WorkItem => ({
-      key: `repair:${item.id}`,
-      id: item.id,
-      kind: 'repair',
-      code: item.code,
-      title: item.title,
-      status: item.status,
-      date: item.reportedAt,
-      engineer: item.engineer,
-      createdBy: item.createdBy,
-      machine: item.machine,
-      customer: item.machine?.customer,
-      reviewStatus: item.reviewStatus,
-      reviewNote: item.reviewNote,
-    })),
-    ...maintenances.map((item): WorkItem => ({
-      key: `maintenance:${item.id}`,
-      id: item.id,
-      kind: 'maintenance',
-      code: item.code,
-      title: item.title,
-      status: item.status,
-      date: item.scheduledDate,
-      engineer: item.engineer,
-      machine: item.machine,
-      customer: item.machine?.customer,
-      reviewStatus: item.reviewStatus,
-      reviewNote: item.reviewNote,
-    })),
-    ...installations.map((item): WorkItem => ({
-      key: `installation:${item.id}`,
-      id: item.id,
-      kind: 'installation',
-      code: item.code,
-      title: installationTitle(item),
-      status: item.status,
-      date: item.installedAt,
-      engineer: item.installedBy,
-      machine: item.machine,
-      customer: item.customer ?? item.machine?.customer,
-      reviewStatus: item.reviewStatus,
-      reviewNote: item.reviewNote,
-    })),
-  ]), [engineers, installations, maintenances, repairs]);
-  const busiestEngineerCount = Math.max(...engineerLoads.map((engineer) => engineer.active), 1);
+  const engineerLoads = useMemo(
+    () => workArea === 'dispatch' ? buildEngineerLoads(engineers, allItems) : [],
+    [allItems, engineers, workArea],
+  );
+  const busiestEngineerCount = Math.max(engineerLoads[0]?.active ?? 0, 1);
 
   return (
     <PageFrame>
@@ -440,20 +404,23 @@ export function AdminWorkAssignmentPage() {
       <header className="dispatch-header flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <PageTitle eyebrow="TRUNG TÂM VẬN HÀNH" title="Điều phối & duyệt" />
-          <p className="dispatch-intro">Theo dõi phân công, tiến độ xử lý và hồ sơ kỹ thuật cần phê duyệt.</p>
         </div>
         <Button
           className="secondary-button bg-white"
-          disabled={loading}
+          disabled={refreshing}
           onClick={() => {
             setFormError('');
             setSuccess('');
-            void workAssignmentsQuery.refetch();
+            void pendingMachinesQuery.refetch();
+            if (workArea !== 'machines') {
+              void workAssignmentsQuery.refetch();
+              void engineersQuery.refetch();
+            }
           }}
           type="button"
           variant="outline"
         >
-          {loading ? <Loader2 className="spin-icon" size={17} /> : <RefreshCw size={17} />}
+          {refreshing ? <Loader2 className="spin-icon" size={17} /> : <RefreshCw size={17} />}
           Làm mới dữ liệu
         </Button>
       </header>
@@ -464,18 +431,18 @@ export function AdminWorkAssignmentPage() {
       <section aria-label="Khu vực công việc" className="dispatch-modes grid gap-3">
         <Button aria-pressed={workArea === 'dispatch'} className={`dispatch-mode-card h-auto min-h-[84px] justify-start gap-3 rounded-xl border p-4 text-left shadow-none ${workArea === 'dispatch' ? 'is-selected' : ''}`} onClick={() => { setWorkArea('dispatch'); setEngineerFilter(''); }} type="button" variant="outline">
           <span className="dispatch-mode-icon"><Wrench size={19} /></span>
-          <span className="grid min-w-0 flex-1 gap-1"><strong>Điều phối & tải kỹ sư</strong><span>{unassignedCount} chưa phân công · {dispatchCount} việc đang mở</span></span>
-          <span className="dispatch-mode-count">{dispatchCount}</span>
+          <span className="grid min-w-0 flex-1 gap-1"><strong>Điều phối & tải kỹ sư</strong><span>{activeData ? `${unassignedCount} chưa phân công · ${dispatchCount} việc đang mở` : 'Công việc đang mở'}</span></span>
+          <span className="dispatch-mode-count">{activeData ? dispatchCount : '—'}</span>
         </Button>
-        <Button aria-pressed={workArea === 'approval'} className={`dispatch-mode-card h-auto min-h-[84px] justify-start gap-3 rounded-xl border p-4 text-left shadow-none ${workArea === 'approval' ? 'is-selected' : ''}`} onClick={() => { setWorkArea('approval'); setEngineerFilter(''); }} type="button" variant="outline">
+        <Button aria-pressed={workArea === 'approval'} className={`dispatch-mode-card h-auto min-h-[84px] justify-start gap-3 rounded-xl border p-4 text-left shadow-none ${workArea === 'approval' ? 'is-selected' : ''}`} onClick={() => { setShowHistory(false); setWorkArea('approval'); setEngineerFilter(''); }} type="button" variant="outline">
           <span className="dispatch-mode-icon"><ClipboardCheck size={19} /></span>
-          <span className="grid min-w-0 flex-1 gap-1"><strong>Duyệt phiếu kỹ thuật</strong><span>{pendingReviewCount} chờ duyệt · {completedReviewCount} đã hoàn thành</span></span>
-          <span className="dispatch-mode-count">{pendingReviewCount + completedReviewCount}</span>
+          <span className="grid min-w-0 flex-1 gap-1"><strong>Duyệt phiếu kỹ thuật</strong><span>{activeData ? `${pendingReviewCount} chờ duyệt` : 'Chờ duyệt'}</span></span>
+          <span className="dispatch-mode-count">{activeData ? pendingReviewCount : '—'}</span>
         </Button>
         <Button aria-pressed={workArea === 'machines'} className={`dispatch-mode-card h-auto min-h-[84px] justify-start gap-3 rounded-xl border p-4 text-left shadow-none ${workArea === 'machines' ? 'is-selected' : ''}`} onClick={() => { setWorkArea('machines'); setPendingMachinePage(1); }} type="button" variant="outline">
           <span className="dispatch-mode-icon"><PackageCheck size={19} /></span>
           <span className="grid min-w-0 flex-1 gap-1"><strong>Xác minh dữ liệu máy</strong><span>Hồ sơ máy chờ kiểm tra</span></span>
-          <span className="dispatch-mode-count">{pendingMachinesTotal.toLocaleString('vi-VN')}</span>
+          <span className="dispatch-mode-count">{pendingMachinesResult ? pendingMachinesTotal.toLocaleString('vi-VN') : '—'}</span>
         </Button>
       </section>
 
@@ -499,11 +466,14 @@ export function AdminWorkAssignmentPage() {
           <Card className="dispatch-queue-card min-w-0 overflow-hidden rounded-xl border-[#e5e1dc] bg-card shadow-none">
             <div className="grid gap-3 border-b border-[#e9e5e1] bg-white p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-lg font-semibold text-[#30383c]">{workArea === 'approval' ? 'Phiếu chờ duyệt & đã hoàn thành' : 'Công việc đang mở'}</h2>
+                <h2 className="text-lg font-semibold text-[#30383c]">{workArea === 'approval' ? history ? 'Phiếu đã hoàn thành' : 'Phiếu chờ duyệt' : 'Công việc đang mở'}</h2>
+                {workArea === 'approval' && <button className="secondary-button" type="button" onClick={() => setShowHistory((value) => !value)}>
+                  {history ? 'Về hàng chờ duyệt' : 'Xem lịch sử hoàn thành'}
+                </button>}
                 <Badge className="font-medium" variant="secondary">{loading ? 'Đang tải' : `${items.length} việc`}</Badge>
               </div>
               <div className={`dispatch-search-grid grid gap-2 ${workArea === 'dispatch' ? 'is-dispatch' : 'is-approval'}`}>
-                <SearchField ariaLabel="Tìm phiếu và thiết bị" className="min-h-11" onChange={setQuery} onClear={() => setQuery('')} placeholder="Tìm mã phiếu, thiết bị hoặc khách hàng" value={query} />
+                <SearchField ariaLabel="Tìm phiếu và thiết bị" className="min-h-11" onChange={setQuery} onClear={() => setQuery('')} placeholder="Phiếu, máy, khách hàng" value={query} />
                 <NativeSelect aria-label="Loại công việc" className="form-input h-11" onChange={(event) => setKindFilter(event.target.value as KindFilter)} value={kindFilter}>
                   <option value="all">Tất cả loại việc</option><option value="installation">Lắp đặt</option><option value="repair">Sửa chữa</option><option value="maintenance">Bảo trì</option>
                 </NativeSelect>
@@ -517,11 +487,10 @@ export function AdminWorkAssignmentPage() {
             </div>
             <div className="grid">
               {loading ? <div className="flex min-h-32 items-center justify-center gap-2 p-6 text-sm text-muted-foreground"><Loader2 className="spin-icon" size={18} />Đang tải danh sách</div> : null}
-              {!loading && !items.length ? (
+              {!loading && !workAssignmentsQuery.isError && !items.length ? (
                 <div className="grid min-h-40 place-items-center gap-2 p-6 text-center text-muted-foreground">
                   <UserCheck size={20} />
-                  <strong className="text-sm text-foreground">{workArea === 'approval' ? 'Không có phiếu cần duyệt hoặc đã hoàn thành' : 'Không có công việc phù hợp'}</strong>
-                  <span className="text-xs">{workArea === 'approval' ? 'Phiếu gửi duyệt và phiếu đã hoàn thành sẽ xuất hiện tại đây.' : 'Thử thay đổi từ khóa hoặc bộ lọc.'}</span>
+                  <strong className="text-sm text-foreground">{workArea === 'approval' ? history ? 'Chưa có phiếu hoàn thành' : 'Không còn phiếu chờ duyệt' : 'Không có công việc phù hợp'}</strong>
                 </div>
               ) : null}
               {!loading ? groupedItems.map((group) => (
@@ -553,7 +522,7 @@ export function AdminWorkAssignmentPage() {
           </Card>
           {workArea === 'dispatch' ? (
             <Card className="dispatch-load-card min-w-0 rounded-xl border-[#e5e1dc] bg-card p-4 shadow-none">
-              <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Phân bổ nguồn lực</p><h2 className="mt-1 text-base font-semibold">Tải công việc theo kỹ sư</h2></div><Badge variant="secondary">{engineerLoads.length} kỹ sư</Badge></div>
+              <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Phân bổ nguồn lực</p><h2 className="mt-1 text-base font-semibold">Tải công việc theo kỹ sư</h2></div><Badge variant="secondary">{engineersQuery.data ? engineerLoads.length : '—'} kỹ sư</Badge></div>
               <p className="mt-1 text-xs text-muted-foreground">Chọn kỹ sư để lọc danh sách công việc.</p>
               <div className="mt-3 grid gap-1.5">
                 {engineerLoads.slice(0, 8).map((engineer) => (
@@ -792,7 +761,7 @@ function WorkDispatchRow({
             </NativeSelect>
             <Button
               className="primary-button w-full min-[561px]:w-auto min-[821px]:w-full min-[1181px]:w-auto"
-              disabled={!assignmentByKey[item.key] || assigningKey === item.key}
+              disabled={!engineers.some((engineer) => engineer.id === assignmentByKey[item.key]) || assigningKey === item.key}
               onClick={() => onAssign(item)}
               type="button"
               variant="default"
@@ -850,27 +819,42 @@ function QualityReviewChecklist({ item }: { item: WorkItem }) {
 
 function ReviewAttachmentsPanel({ item }: { item: WorkItem }) {
   const entityType = attachmentEntityType(item.kind);
+  const panel = useRef<HTMLDivElement>(null);
+  const [nearViewport, setNearViewport] = useState(() => typeof IntersectionObserver === 'undefined');
+  useEffect(() => {
+    if (nearViewport || !panel.current) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) setNearViewport(true);
+    }, { rootMargin: '600px 0px' });
+    observer.observe(panel.current);
+    return () => observer.disconnect();
+  }, [nearViewport]);
   const attachmentsQuery = useQuery({
-    enabled: item.reviewStatus === 'PENDING',
+    enabled: nearViewport && item.reviewStatus === 'PENDING',
     queryKey: ['review-attachments', entityType, item.id],
-    queryFn: async () => {
-      const result = await apiFetch<Paginated<ReviewAttachment>>(`/attachments?entityType=${entityType}&entityId=${item.id}&limit=100`);
+    queryFn: async ({ signal }) => {
+      const result = await apiFetch<Paginated<ReviewAttachment>>(`/attachments?entityType=${entityType}&entityId=${item.id}&limit=100`, { signal });
       return result.data ?? [];
     },
   });
   const attachments = attachmentsQuery.data ?? [];
 
   return (
-    <div className="grid gap-2 rounded-lg border border-[#dbe5ef] bg-white p-3">
+    <div ref={panel} className="grid gap-2 rounded-lg border border-[#dbe5ef] bg-white p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <strong className="text-sm text-[#1f1f1f]">Ảnh và tài liệu kỹ sư đã tải lên</strong>
         </div>
         <span className="rounded-full bg-[#f4f4f5] px-2.5 py-1 text-xs font-semibold text-[#18181b]">
-          {attachmentsQuery.isLoading ? '...' : attachments.length}
+          {attachmentsQuery.data ? attachments.length : '—'}
         </span>
       </div>
 
+      {attachmentsQuery.isError && (
+        <button type="button" className="secondary-button" onClick={() => void attachmentsQuery.refetch()}>
+          Tải lại tài liệu
+        </button>
+      )}
       {attachmentsQuery.isLoading ? (
         <div className="flex min-h-14 items-center gap-2 rounded-lg border border-dashed border-[#d6d6d6] bg-[#fafafa] p-3 text-sm text-[#666666]">
           <Loader2 className="spin-icon" size={16} />
@@ -902,7 +886,7 @@ function ReviewAttachmentsPanel({ item }: { item: WorkItem }) {
         </div>
       ) : null}
 
-      {!attachmentsQuery.isLoading && !attachments.length ? (
+      {attachmentsQuery.data && !attachments.length ? (
         <div className="rounded-lg border border-dashed border-[#e4e4e7] bg-[#fafafa] px-3 py-3 text-sm text-[#666666]">
           Chưa có ảnh hoặc tài liệu đính kèm cho phiếu này.
         </div>
@@ -1041,17 +1025,23 @@ function workItemEngineers(item: WorkItem) {
 }
 
 function buildEngineerLoads(engineers: ApiUser[], items: WorkItem[]) {
-  return engineers
-    .map((engineer) => {
-      const relatedItems = items.filter((item) => workItemEngineers(item).some((assigned) => assigned.id === engineer.id));
-      return {
-        id: engineer.id,
-        name: technicalUserName(engineer),
-        total: relatedItems.length,
-        active: relatedItems.filter((item) => !isClosed(item.status)).length,
-        review: relatedItems.filter((item) => item.reviewStatus === 'PENDING').length,
-      };
-    })
+  const loads = new Map(engineers.map((engineer) => [engineer.id, {
+    id: engineer.id,
+    name: technicalUserName(engineer),
+    total: 0,
+    active: 0,
+    review: 0,
+  }]));
+  for (const item of items) {
+    for (const assigned of workItemEngineers(item)) {
+      const load = loads.get(assigned.id);
+      if (!load) continue;
+      load.total += 1;
+      if (!isClosed(item.status)) load.active += 1;
+      if (item.reviewStatus === 'PENDING') load.review += 1;
+    }
+  }
+  return Array.from(loads.values())
     .sort((left, right) => right.active - left.active || right.review - left.review || left.name.localeCompare(right.name));
 }
 

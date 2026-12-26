@@ -1,5 +1,6 @@
 import { CalendarDays, Clock3, FileText, Loader2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { ApiUser, Paginated, apiFetch, apiFetchAllPages, getApiBaseUrl, getToken } from '../../api';
 import { Notice } from '../../components/Notice';
@@ -34,8 +35,6 @@ import {
   formatDailyWorkDate,
   isOverdueTask,
   isTodayTask,
-  isUpcomingTask,
-  needsMachineProfile,
   matchesFilter,
   groupTasksByDate,
   materialRowsToText,
@@ -74,13 +73,46 @@ type EngineerDemoLoan = {
 
 export function EngineerTasksPage({ user }: { user: ApiUser }) {
   const pageSize = 10;
-  const [tasks, setTasks] = useState<EngineerTask[]>([]);
-  const [demoLoans, setDemoLoans] = useState<EngineerDemoLoan[]>([]);
-  const [loadingDemos, setLoadingDemos] = useState(true);
   const [confirmingDemo, setConfirmingDemo] = useState('');
-  const [dailyWorkNotes, setDailyWorkNotes] = useState<DailyWorkNote[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadingDailyWork, setLoadingDailyWork] = useState(true);
+  const tasksQuery = useQuery({
+    queryKey: ['work-assignments', 'dashboard', 'engineer', user.id],
+    staleTime: 0,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const id = encodeURIComponent(user.id);
+      const [repairs, maintenances, installations] = await Promise.all([
+        apiFetchAllPages<RepairTask>(`/repairs?engineerId=${id}`, 100, signal),
+        apiFetchAllPages<MaintenanceTask>(`/maintenance?engineerId=${id}`, 100, signal),
+        apiFetchAllPages<InstallationTask>(`/installations?installedById=${id}`, 100, signal),
+      ]);
+      return [
+        ...repairs.map((task) => ({ ...task, kind: 'repair' as const })),
+        ...maintenances.map((task) => ({ ...task, kind: 'maintenance' as const })),
+        ...installations.map((task) => ({ ...task, kind: 'installation' as const })),
+      ].sort(compareTasks);
+    },
+  });
+  const demosQuery = useQuery({
+    queryKey: ['work-assignments', 'demos', user.id],
+    staleTime: 0,
+    retry: false,
+    queryFn: ({ signal }) => apiFetchAllPages<EngineerDemoLoan>('/demo-loans', 100, signal),
+  });
+  const today = startOfDay(new Date());
+  const from = toDateInput(today);
+  const to = toDateInput(addDays(today, 60));
+  const notesQuery = useQuery({
+    queryKey: ['daily-work', 'notes', 'engineer', user.id, from, to],
+    staleTime: 0,
+    retry: false,
+    queryFn: ({ signal }) => apiFetch<DailyWorkNote[]>(`/daily-work-notes?from=${from}&to=${to}`, { signal }),
+  });
+  const tasks = tasksQuery.data ?? [];
+  const demoLoans = demosQuery.data ?? [];
+  const dailyWorkNotes = notesQuery.data ?? [];
+  const loading = tasksQuery.isLoading;
+  const loadingDemos = demosQuery.isLoading;
+  const refreshing = tasksQuery.isFetching || demosQuery.isFetching || notesQuery.isFetching;
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
   const [loadingAttachments, setLoadingAttachments] = useState(false);
   const [error, setError] = useState('');
@@ -111,12 +143,6 @@ export function EngineerTasksPage({ user }: { user: ApiUser }) {
   const selectedTaskRequestKey = useRef('');
   const [loadingTaskDetail, setLoadingTaskDetail] = useState(false);
   const [taskDetailError, setTaskDetailError] = useState('');
-
-  useEffect(() => {
-    loadTasks();
-    loadDemoLoans();
-    loadDailyWorkNotes();
-  }, [user.id]);
 
   const demoGroups = useMemo(() => {
     const groups = new Map<string, EngineerDemoLoan[]>();
@@ -205,16 +231,10 @@ export function EngineerTasksPage({ user }: { user: ApiUser }) {
 
   const taskStats = useMemo(
     () => ({
-      action: tasks.filter((task) => matchesFilter(task, 'action')).length,
-      open: tasks.filter((task) => matchesFilter(task, 'open')).length,
-      progress: tasks.filter((task) => matchesFilter(task, 'progress')).length,
-      done: tasks.filter((task) => matchesFilter(task, 'done')).length,
       today: tasks.filter(isTodayTask).length,
       overdue: tasks.filter(isOverdueTask).length,
-      upcoming: tasks.filter(isUpcomingTask).length,
       review: tasks.filter((task) => task.reviewStatus === 'PENDING').length,
       revision: tasks.filter((task) => task.reviewStatus === 'NEEDS_REVISION').length,
-      missingMachine: tasks.filter(needsMachineProfile).length,
     }),
     [tasks],
   );
@@ -252,38 +272,10 @@ export function EngineerTasksPage({ user }: { user: ApiUser }) {
     };
   }, [tasks]);
 
-  async function loadTasks() {
-    setLoading(true);
-    setError('');
-
-    try {
-      const [repairs, maintenances, installations] = await Promise.all([
-        apiFetchAllPages<RepairTask>(`/repairs?engineerId=${encodeURIComponent(user.id)}`),
-        apiFetchAllPages<MaintenanceTask>(`/maintenance?engineerId=${encodeURIComponent(user.id)}`),
-        apiFetchAllPages<InstallationTask>(`/installations?installedById=${encodeURIComponent(user.id)}`),
-      ]);
-
-      setTasks([
-        ...repairs.map((task) => ({ ...task, kind: 'repair' as const })),
-        ...maintenances.map((task) => ({ ...task, kind: 'maintenance' as const })),
-        ...installations.map((task) => ({ ...task, kind: 'installation' as const })),
-      ].sort(compareTasks));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không tải được việc được giao.');
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function loadDemoLoans() {
-    setLoadingDemos(true);
-    try {
-      setDemoLoans(await apiFetchAllPages<EngineerDemoLoan>('/demo-loans'));
-    } catch {
-      setDemoLoans([]);
-    } finally {
-      setLoadingDemos(false);
-    }
+  function refreshWorkspace() {
+    void tasksQuery.refetch({ cancelRefetch: false });
+    void demosQuery.refetch({ cancelRefetch: false });
+    void notesQuery.refetch({ cancelRefetch: false });
   }
 
   async function confirmDemoHandover(group: { ticketCode: string; loans: EngineerDemoLoan[] }) {
@@ -296,31 +288,11 @@ export function EngineerTasksPage({ user }: { user: ApiUser }) {
         body: JSON.stringify({ occurredAt: new Date().toISOString() }),
       })));
       setSuccess(`Đã xác nhận bàn giao phiếu ${group.ticketCode}.`);
-      await loadDemoLoans();
+      await demosQuery.refetch();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không xác nhận được bàn giao máy demo.');
     } finally {
       setConfirmingDemo('');
-    }
-  }
-
-  async function loadDailyWorkNotes() {
-    setLoadingDailyWork(true);
-
-    const today = startOfDay(new Date());
-    const future = addDays(today, 60);
-    const query = new URLSearchParams({
-      from: toDateInput(today),
-      to: toDateInput(future),
-    });
-
-    try {
-      const result = await apiFetch<DailyWorkNote[]>(`/daily-work-notes?${query.toString()}`);
-      setDailyWorkNotes(result);
-    } catch {
-      setDailyWorkNotes([]);
-    } finally {
-      setLoadingDailyWork(false);
     }
   }
 
@@ -639,27 +611,30 @@ export function EngineerTasksPage({ user }: { user: ApiUser }) {
           <h1>Việc của tôi</h1>
         </div>
         <div className="engineer-task-hero__actions">
-          <button className="secondary-button" onClick={() => void loadTasks()} type="button">
-            {loading ? <Loader2 className="spin-icon" size={16} /> : <Clock3 size={16} />}
+          <button className="secondary-button" aria-busy={refreshing} disabled={refreshing} onClick={refreshWorkspace} type="button">
+            {refreshing ? <Loader2 className="spin-icon" size={16} /> : <Clock3 size={16} />}
             Làm mới
           </button>
         </div>
       </section>
 
       {error ? <Notice message={error} /> : null}
+      {tasksQuery.isError && <Notice message="Không tải được việc được giao." />}
+      {demosQuery.isError && <Notice message="Không tải được phiếu demo." />}
+      {notesQuery.isError && <Notice message="Không tải được lịch công tác." />}
       {success ? <div className="success-notice">{success}</div> : null}
 
       <section className="engineer-focus-strip" aria-label="Lối tắt công việc">
         <button onClick={() => focusTaskList('today')} type="button">
-          <strong>{taskStats.today}</strong>
+          <strong>{!tasksQuery.data ? '—' : taskStats.today}</strong>
           <span>Hôm nay</span>
         </button>
         <button onClick={() => focusTaskList('revision')} type="button">
-          <strong>{taskStats.revision}</strong>
+          <strong>{!tasksQuery.data ? '—' : taskStats.revision}</strong>
           <span>Cần bổ sung</span>
         </button>
         <button onClick={() => focusTaskList('overdue')} type="button">
-          <strong>{taskStats.overdue}</strong>
+          <strong>{!tasksQuery.data ? '—' : taskStats.overdue}</strong>
           <span>Quá hạn</span>
         </button>
         <Link to="/daily-work">
@@ -667,7 +642,7 @@ export function EngineerTasksPage({ user }: { user: ApiUser }) {
           Lịch công tác
         </Link>
         <button onClick={() => focusTaskList('review')} type="button">
-          <strong>{taskStats.review}</strong>
+          <strong>{!tasksQuery.data ? '—' : taskStats.review}</strong>
           <span>Chờ duyệt</span>
         </button>
         <Link to={`/weekly-reports?weekStart=${toDateInput(startOfWeek(new Date()))}`}>
@@ -682,7 +657,7 @@ export function EngineerTasksPage({ user }: { user: ApiUser }) {
             <span className="text-xs font-semibold uppercase tracking-[0.1em] text-[#356d87]">Phiếu demo được giao</span>
             <h2 className="mt-1 text-xl font-semibold text-[#263b45]">Lịch demo và bàn giao thiết bị</h2>
           </div>
-          <div className="rounded-xl bg-[#edf4f6] px-4 py-2 text-sm text-[#58717b]">Tháng này <strong className="ml-1 text-[#2e6278]">{monthlyDemoCount}</strong> lượt demo</div>
+          <div className="rounded-xl bg-[#edf4f6] px-4 py-2 text-sm text-[#58717b]">Tháng này <strong className="ml-1 text-[#2e6278]">{loadingDemos ? '—' : monthlyDemoCount}</strong> lượt demo</div>
         </header>
         {loadingDemos ? <p className="text-sm text-[#667085]">Đang tải phiếu demo…</p> : null}
         <div className="grid gap-2">
@@ -698,7 +673,7 @@ export function EngineerTasksPage({ user }: { user: ApiUser }) {
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Link className="secondary-button compact" to="/service-tickets?type=demo">Mở phiếu</Link>
-                  {waiting.length ? <button className="primary-button compact" disabled={confirmingDemo === group.ticketCode} onClick={() => void confirmDemoHandover(group)} type="button">{confirmingDemo === group.ticketCode ? <Loader2 className="spin-icon" size={15} /> : null}Xác nhận bàn giao</button> : null}
+                  {waiting.length ? <button className="primary-button compact" disabled={demosQuery.isFetching || demosQuery.isError || confirmingDemo === group.ticketCode} onClick={() => void confirmDemoHandover(group)} type="button">{confirmingDemo === group.ticketCode ? <Loader2 className="spin-icon" size={15} /> : null}Xác nhận bàn giao</button> : null}
                 </div>
               </article>
             );
@@ -713,7 +688,9 @@ export function EngineerTasksPage({ user }: { user: ApiUser }) {
         groupedTasks={groupedFilteredTasks}
         kindFilter={kindFilter}
         loading={loading}
-        loadingDailyWork={loadingDailyWork}
+        loadingDailyWork={notesQuery.isLoading}
+        tasksUnavailable={tasksQuery.isError && !tasksQuery.data}
+        notesUnavailable={notesQuery.isError && !notesQuery.data}
         notes={pagedDailyWorkNotes}
         engineerName={user.fullName || user.email || 'Tôi'}
         engineerPhotoUrl={user.engineerProfile?.photoUrl}

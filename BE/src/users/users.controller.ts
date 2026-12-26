@@ -37,6 +37,11 @@ export class UsersController {
     return this.usersService.findAll(query, user);
   }
 
+  @Get('technical-options')
+  technicalOptions(@CurrentUser() user: RequestUser) {
+    return this.usersService.technicalOptions(user);
+  }
+
   @Get(':id')
   findOne(@Param('id') id: string, @CurrentUser() user: RequestUser) {
     return this.usersService.findOne(id, user);

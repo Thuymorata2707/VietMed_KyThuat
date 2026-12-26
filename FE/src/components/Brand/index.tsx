@@ -4,7 +4,7 @@ type BrandProps = {
   size?: 'default' | 'large';
 };
 
-const logoUrl = 'https://cdn.hstatic.net/themes/200001042017/1001404866/14/logo.png?v=1335';
+const logoUrl = '/vietmed-logo.png';
 
 export function Brand({ compact = false, logoOnly = false, size = 'default' }: BrandProps) {
   const isLarge = size === 'large';

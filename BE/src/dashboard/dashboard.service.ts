@@ -222,6 +222,8 @@ export class DashboardService {
       ],
     };
 
+    // The workload charts do not display industry breakdowns or filter options.
+    const workloadOnly = query.compact === '1' && query.view === 'workload';
     const [repairs, maintenances, installations, demos, engineers, industries] =
       await Promise.all([
         includeRepairs
@@ -237,14 +239,12 @@ export class DashboardService {
                 engineerId: true,
                 assignments: { select: { engineerId: true } },
                 customerId: true,
-                customer: { select: this.customerSummarySelect() },
                 machineId: true,
                 machine: {
                   select: {
                     id: true,
                     customerId: true,
-                    customer: { select: this.customerSummarySelect() },
-                    businessLine: {
+                    businessLine: workloadOnly ? false : {
                       select: {
                         productIndustry: {
                           select: {
@@ -272,14 +272,12 @@ export class DashboardService {
                 engineerId: true,
                 assignments: { select: { engineerId: true } },
                 customerId: true,
-                customer: { select: this.customerSummarySelect() },
                 machineId: true,
                 machine: {
                   select: {
                     id: true,
                     customerId: true,
-                    customer: { select: this.customerSummarySelect() },
-                    businessLine: {
+                    businessLine: workloadOnly ? false : {
                       select: {
                         productIndustry: {
                           select: {
@@ -302,16 +300,16 @@ export class DashboardService {
                 status: true,
                 reviewStatus: true,
                 installedAt: true,
+                completedAt: true,
                 installedBy: { select: this.userSummarySelect() },
                 installedById: true,
                 assignments: { select: { engineerId: true } },
                 customerId: true,
-                customer: { select: this.customerSummarySelect() },
                 machineId: true,
-                machine: {
+                machine: workloadOnly ? false : {
                   select: {
                     id: true,
-                    businessLine: {
+                    businessLine: workloadOnly ? false : {
                       select: {
                         productIndustry: {
                           select: {
@@ -323,7 +321,7 @@ export class DashboardService {
                     },
                   },
                 },
-                businessLine: {
+                businessLine: workloadOnly ? false : {
                   select: {
                     productIndustry: {
                       select: {
@@ -333,9 +331,9 @@ export class DashboardService {
                     },
                   },
                 },
-                plannedMachineModel: {
+                plannedMachineModel: workloadOnly ? false : {
                   select: {
-                    businessLine: {
+                    businessLine: workloadOnly ? false : {
                       select: {
                         productIndustry: {
                           select: {
@@ -363,13 +361,12 @@ export class DashboardService {
                 engineer: { select: this.userSummarySelect() },
                 assignments: { select: { engineerId: true } },
                 customerId: true,
-                customer: { select: { id: true } },
                 machineId: true,
                 machine: {
                   select: {
                     id: true,
                     customerId: true,
-                    businessLine: {
+                    businessLine: workloadOnly ? false : {
                       select: {
                         productIndustry: { select: { id: true, name: true } },
                       },
@@ -401,7 +398,7 @@ export class DashboardService {
             id: true,
             email: true,
             fullName: true,
-            region: {
+            region: workloadOnly ? false : {
               select: {
                 id: true,
                 name: true,
@@ -418,7 +415,7 @@ export class DashboardService {
             fullName: 'asc',
           },
         }),
-        this.prisma.productIndustry.findMany({
+        query.compact === '1' ? [] : this.prisma.productIndustry.findMany({
           where: {
             status: 'ACTIVE',
           },
@@ -483,7 +480,7 @@ export class DashboardService {
           status: item.status,
           reviewStatus: item.reviewStatus,
           date: item.installedAt,
-          completedAt: item.status === 'INSTALLED' ? item.installedAt : null,
+          completedAt: item.status === 'INSTALLED' ? item.completedAt ?? item.installedAt : null,
           engineerId: item.installedById,
           engineerName:
             item.installedBy?.fullName || item.installedBy?.email || null,
@@ -511,6 +508,7 @@ export class DashboardService {
       })),
     ];
 
+    const engineersById = new Map(engineers.map((engineer) => [engineer.id, engineer]));
     const customers = new Set(
       tasks.map((item) => item.customerId).filter(Boolean),
     );
@@ -535,8 +533,10 @@ export class DashboardService {
         todayStart,
       ),
     ).length;
-    const completionRate = tasks.length
-      ? Math.round((completed / tasks.length) * 100)
+    const cancelled = tasks.filter((task) => task.status === 'CANCELLED').length;
+    const eligible = tasks.length - cancelled;
+    const completionRate = eligible
+      ? Math.round((completed / eligible) * 100)
       : 0;
     const typeCounts = {
       repair: tasks.filter((item) => item.kind === 'repair').length,
@@ -552,11 +552,12 @@ export class DashboardService {
         end: period.end.toISOString(),
       },
       filters: {
-        engineers,
+        engineers: query.compact === '1' ? [] : engineers,
         productIndustries: industries,
       },
       summary: {
         total: tasks.length,
+        cancelled,
         completed,
         open,
         waitingReview,
@@ -566,11 +567,11 @@ export class DashboardService {
         completionRate,
       },
       typeCounts,
-      byEngineer: this.buildEngineerStatistics(tasks, engineers).map((engineer) => ({
+      byEngineer: this.buildEngineerStatistics(tasks, engineers, todayStart).map((engineer) => ({
         ...engineer,
-        photoUrl: engineers.find((item) => item.id === engineer.engineerId)?.engineerProfile?.photoUrl ?? null,
+        photoUrl: engineersById.get(engineer.engineerId)?.engineerProfile?.photoUrl ?? null,
       })),
-      byIndustry: this.buildIndustryStatistics(tasks),
+      byIndustry: workloadOnly ? [] : this.buildIndustryStatistics(tasks),
       trend: this.buildDailyTrend(tasks, period.start, period.end),
     };
   }
@@ -1285,15 +1286,15 @@ export class DashboardService {
     };
   }
 
-  async getSummary(user?: RequestUser) {
-    const cacheKey = [user?.id ?? 'anonymous', user?.roleName ?? '', user?.regionId ?? '']
+  async getSummary(user?: RequestUser, compact = false) {
+    const cacheKey = [user?.id ?? 'anonymous', user?.roleName ?? '', user?.regionId ?? '', user?.regionCode, user?.expertiseGroup, user?.expertiseGroups?.join(','), compact]
       .join(':');
     const now = Date.now();
     const cached = this.summaryCache.get(cacheKey);
     if (cached && cached.expiresAt > now) return cached.value;
 
-    const value = this.buildSummary(user);
-    this.summaryCache.set(cacheKey, { expiresAt: now + 15_000, value });
+    const value = this.buildSummary(user, compact);
+    this.summaryCache.set(cacheKey, { expiresAt: now + (compact ? 2_000 : 15_000), value });
     if (this.summaryCache.size > 100) {
       const oldestKey = this.summaryCache.keys().next().value;
       if (oldestKey) this.summaryCache.delete(oldestKey);
@@ -1309,7 +1310,7 @@ export class DashboardService {
     }
   }
 
-  private async buildSummary(user?: RequestUser) {
+  private async buildSummary(user?: RequestUser, compact = false) {
     const todayStart = startOfVietnamDay();
     const customerScope = customerAccessWhere(user);
     const businessLineScope = this.businessLineAccessWhere(user);
@@ -1338,17 +1339,17 @@ export class DashboardService {
       openDemoLoans,
       openDeviceServiceTickets,
     ] = await Promise.all([
-      this.prisma.customer.groupBy({
+      compact ? [] : this.prisma.customer.groupBy({
         by: ['status', 'customerType'],
         where: this.customerWhere(customerScope),
         _count: { _all: true },
       }),
-      this.prisma.businessLine.groupBy({
+      compact ? [] : this.prisma.businessLine.groupBy({
         by: ['status'],
         where: this.businessLineWhere(businessLineScope),
         _count: { _all: true },
       }),
-      this.prisma.machineInventoryMovement.count({
+      compact ? 0 : this.prisma.machineInventoryMovement.count({
         where: this.inventoryMovementWhere(inventoryMovementScope),
       }),
       this.prisma.machine.groupBy({
@@ -1356,7 +1357,7 @@ export class DashboardService {
         where: this.machineWhere(machineScope),
         _count: { _all: true },
       }),
-      this.prisma.user.count({ where: this.userWhere(userScope) }),
+      compact ? 0 : this.prisma.user.count({ where: this.userWhere(userScope) }),
       this.prisma.repair.groupBy({
         by: ['status'],
         where: this.repairWhere(repairScope),
@@ -1388,7 +1389,7 @@ export class DashboardService {
           ],
         }),
       }),
-      this.prisma.maintenance.count({
+      compact ? 0 : this.prisma.maintenance.count({
         where: this.maintenanceWhere(maintenanceScope, {
           status: { in: ['SCHEDULED', 'ASSIGNED'] },
           scheduledDate: {
@@ -1574,6 +1575,15 @@ export class DashboardService {
       OTHER: otherMachines,
     };
 
+    if (compact) {
+      return {
+        totalMachines, verifiedMachines, pendingReviewMachines,
+        machineStatusCounts, machineInventoryStatusCounts,
+        repairStatusCounts, maintenanceStatusCounts,
+        openMaintenances, openInstallations, openDemoLoans, openDeviceServiceTickets,
+        openTicketsWithoutMachine: openRepairsWithoutMachine + openMaintenancesWithoutMachine,
+      };
+    }
     return {
       totalCustomers,
       customerStatusCounts,
@@ -1749,6 +1759,7 @@ export class DashboardService {
   private buildEngineerStatistics(
     tasks: TechnicalTask[],
     engineers: Array<{ id: string; fullName: string; email: string; engineerProfile?: { photoUrl?: string | null } | null }>,
+    todayStart: Date,
   ) {
     const map = new Map<
       string,
@@ -1761,6 +1772,7 @@ export class DashboardService {
         installation: number;
         demo: number;
         completed: number;
+        cancelled: number;
         open: number;
         waitingReview: number;
         overdue: number;
@@ -1782,6 +1794,7 @@ export class DashboardService {
         installation: 0,
         demo: 0,
         completed: 0,
+        cancelled: 0,
         open: 0,
         waitingReview: 0,
         overdue: 0,
@@ -1793,8 +1806,9 @@ export class DashboardService {
       current[task.kind] += 1;
       if (this.isCompletedTask(task.kind, task.status)) current.completed += 1;
       if (!this.isClosedTask(task.kind, task.status)) current.open += 1;
+      if (task.status === 'CANCELLED') current.cancelled += 1;
       if (task.reviewStatus === 'PENDING') current.waitingReview += 1;
-      if (this.isOverdueTask(task.kind, task.status)) current.overdue += 1;
+      if (this.isOverdueTask(task.kind, task.status, task.dueDate, todayStart)) current.overdue += 1;
       if (task.customerId) current.customers.add(task.customerId);
       if (task.machineId) current.machines.add(task.machineId);
       map.set(engineerId, current);
@@ -1812,6 +1826,7 @@ export class DashboardService {
           installation: 0,
           demo: 0,
           completed: 0,
+        cancelled: 0,
           open: 0,
           waitingReview: 0,
           overdue: 0,
@@ -1831,13 +1846,14 @@ export class DashboardService {
         installation: item.installation,
         demo: item.demo,
         completed: item.completed,
+        cancelled: item.cancelled,
         open: item.open,
         waitingReview: item.waitingReview,
         overdue: item.overdue,
         customers: item.customers.size,
         machines: item.machines.size,
-        completionRate: item.total
-          ? Math.round((item.completed / item.total) * 100)
+        completionRate: item.total > item.cancelled
+          ? Math.round((item.completed / (item.total - item.cancelled)) * 100)
           : 0,
       }))
       .sort((left, right) => right.total - left.total);

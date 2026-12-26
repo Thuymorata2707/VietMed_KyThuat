@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { DailyWorkStatus, DailyWorkType, Prisma } from '@prisma/client';
 import { isAdmin, isEngineer, userAccessWhere } from '../auth/access-scope';
+import { addDateOnlyDays, startOfVietnamDay } from '../common/date-only';
 import { RequestUser } from '../common/request-user.type';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -52,15 +53,28 @@ export class DailyWorkNotesService {
       throw new BadRequestException('from and to are required');
     }
     const from = this.parseDate(query.from, 'from');
-    const to = this.startOfNextDay(this.parseDate(query.to, 'to'));
+    const end = this.parseDate(query.to, 'to');
+    if (end < from) throw new BadRequestException('Ngày kết thúc phải từ ngày bắt đầu trở đi.');
+    const trips = query.type === DailyWorkType.BUSINESS_TRIP;
+    const today = startOfVietnamDay();
+    const to = addDateOnlyDays(trips && end > today ? today : end, 1);
     const userWhere = userAccessWhere(user);
+    const noteWhere: Prisma.DailyWorkNoteWhereInput = {
+      workDate: { gte: from, lt: to },
+      status: DailyWorkStatus.APPROVED,
+      type: trips
+        ? DailyWorkType.BUSINESS_TRIP
+        : { notIn: [DailyWorkType.LEAVE, DailyWorkType.UNPAID_LEAVE] },
+    };
     const [engineers, workdays] = await Promise.all([
       this.prisma.user.findMany({
         where: {
           AND: [
             userWhere,
+            trips
+              ? { OR: [{ status: 'ACTIVE' }, { dailyWorkNotes: { some: noteWhere } }] }
+              : { status: 'ACTIVE' },
             {
-              status: 'ACTIVE',
               OR: [
                 { role: { name: 'engineer' } },
                 { engineerProfile: { isNot: null } },
@@ -74,9 +88,7 @@ export class DailyWorkNotesService {
       this.prisma.dailyWorkNote.findMany({
         where: {
           user: userWhere,
-          workDate: { gte: from, lt: to },
-          status: DailyWorkStatus.APPROVED,
-          type: { notIn: [DailyWorkType.LEAVE, DailyWorkType.UNPAID_LEAVE] },
+          ...noteWhere,
         },
         select: { userId: true, workDate: true },
         orderBy: [{ userId: 'asc' }, { workDate: 'asc' }],
@@ -90,6 +102,7 @@ export class DailyWorkNotesService {
     }
 
     return {
+      ...(trips ? { type: DailyWorkType.BUSINESS_TRIP } : {}),
       engineers: engineers.map((engineer) => ({
         ...engineer,
         workDates: [...(datesByUser.get(engineer.id) ?? [])],

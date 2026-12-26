@@ -1,3 +1,4 @@
+import { AsyncEntityPicker } from '../EngineerTasksPage/components/AsyncEntityPicker';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
@@ -10,7 +11,7 @@ import { getRoleName } from '../../auth/roles';
 import { invalidateWorkTicketQueries } from '../../utils/workDeleteRequests';
 import { DateInput } from '../../components/DateInput';
 import { EngineerPicker } from '../../components/EngineerPicker';
-import { isTechnicalUser } from '../../utils/technicalUsers';
+import { technicalOptions } from '../../lib/technicalOptions';
 import { ModelInfoFields } from '../../components/ModelInfoFields';
 import { Notice } from '../../components/Notice';
 import { DeleteTicketDialog } from '../../components/DeleteTicketDialog';
@@ -256,12 +257,11 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
         // record is created when the installation is completed.
         setMachineAccessoriesText(serializeMachineAccessories(mainDeviceItem?.accessories));
       }
-      await loadMachineModels();
-      await loadStockMachines();
-      if (isAdmin) {
-        await loadEngineers();
-      }
-      await attachmentsPanel.loadAttachments();
+      await Promise.all([
+        loadMachineModels(),
+        isAdmin ? loadEngineers() : undefined,
+        attachmentsPanel.loadAttachments(),
+      ]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không tải được phiếu lắp đặt.');
     } finally {
@@ -275,8 +275,7 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
 
   async function loadEngineers() {
     try {
-      const response = await apiFetchAllPages<EngineerOption>('/users?status=ACTIVE');
-      setEngineers(response.filter(isTechnicalUser));
+      setEngineers(await queryClient.fetchQuery(technicalOptions));
     } catch {
       setEngineers([]);
     }
@@ -284,21 +283,13 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
 
   async function loadMachineModels() {
     try {
-      const result = await apiFetchAllPages<MachineModelOption>('/machine-models');
+      const result = await queryClient.fetchQuery({
+        queryKey: ['ticket-options', 'models', user.id],
+        queryFn: () => apiFetchAllPages<MachineModelOption>('/machine-models'),
+      });
       setMachineModels(result);
     } catch {
       setMachineModels([]);
-    }
-  }
-
-  async function loadStockMachines() {
-    try {
-      const availableMachines = await apiFetchAllPages<StockMachine>(
-        '/machines?inventoryStatus=IN_STOCK',
-      );
-      setStockMachines(mergeMachines(availableMachines));
-    } catch {
-      setStockMachines([]);
     }
   }
 
@@ -354,8 +345,8 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
     }));
   }
 
-  function selectStockMachine(machineId: string) {
-    const machine = stockMachines.find((m) => m.id === machineId);
+  function selectStockMachine(machineId: string, machine?: StockMachine) {
+    setStockMachines(machine ? [machine] : []);
     if (!machine) {
       updateForm({ machineId: '' });
       setMachineSerialNumber('');
@@ -641,34 +632,28 @@ export function InstallationUpdatePage({ user }: { user: ApiUser }) {
                 </div>
               </div>
               <div className="grid gap-5 md:grid-cols-2">
-                <label className={`${labelClass} md:col-span-2`}>
-                  Chọn máy có sẵn trong kho
+                <div className={`${labelClass} md:col-span-2`}>
                   {status === 'INSTALLED' && selectedMachine ? (
-                    <div className={`${fieldClass} flex items-center bg-[#f4f4f5]`}>
-                      {selectedMachine.machineCode} · S/N {selectedMachine.serialNumber || '—'} · {selectedMachine.modelName || selectedMachine.name}
-                    </div>
+                    <>
+                      Máy đã lắp đặt
+                      <div className={`${fieldClass} flex items-center bg-[#f4f4f5]`}>
+                        {selectedMachine.machineCode} · S/N {selectedMachine.serialNumber || '—'} · {selectedMachine.modelName || selectedMachine.name}
+                      </div>
+                    </>
                   ) : (
-                    <NativeSelect
-                      className={fieldClass}
-                      onChange={(event) => selectStockMachine(event.target.value)}
+                    <AsyncEntityPicker<StockMachine>
+                      clearable
+                      label="Chọn máy có sẵn trong kho"
+                      endpoint="/machines?inventoryStatus=IN_STOCK"
+                      inputClassName={fieldClass}
+                      placeholder="Tìm mã máy, model hoặc S/N"
+                      initialOptions={selectedMachine ? [stockMachineOption({ id: selectedMachine.id, serialNumber: selectedMachine.serialNumber, machineCode: selectedMachine.machineCode, modelName: selectedMachine.modelName, name: selectedMachine.name })] : []}
+                      formatOption={stockMachineOption}
+                      onChange={selectStockMachine}
                       value={form.machineId}
-                    >
-                      <option value="">Chưa liên kết — khai báo máy bên dưới</option>
-                      {selectedMachine && !stockMachines.some((machine) => machine.id === selectedMachine.id) ? (
-                        <option value={selectedMachine.id}>
-                          {[selectedMachine.machineCode, selectedMachine.serialNumber ? `S/N ${selectedMachine.serialNumber}` : '', selectedMachine.modelName || selectedMachine.name]
-                            .filter(Boolean)
-                            .join(' - ')}
-                        </option>
-                      ) : null}
-                      {stockMachines.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {[m.machineCode, m.serialNumber ? `S/N ${m.serialNumber}` : '', m.modelName || m.name].filter(Boolean).join(' - ')}
-                        </option>
-                      ))}
-                    </NativeSelect>
+                    />
                   )}
-                </label>
+                </div>
                 {selectedMachine ? (
                   <div className="grid gap-3 rounded-2xl border border-[#e8e3df] bg-[#faf8f6] p-4 md:col-span-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1177,15 +1162,6 @@ function machineModelLabel(model: MachineModelOption) {
   return machineModelOptionLabel(model) || machineModelName(model) || 'Model';
 }
 
-function mergeMachines(machines: StockMachine[]) {
-  const seen = new Set<string>();
-  return machines.filter((machine) => {
-    if (!machine.id || seen.has(machine.id)) return false;
-    seen.add(machine.id);
-    return true;
-  });
-}
-
 function modelIdByName(models: MachineModelOption[], value: string) {
   const normalized = value.trim().toLowerCase();
   if (!normalized) return '';
@@ -1344,4 +1320,12 @@ function safeFileName(value: string) {
     .replace(/[^a-zA-Z0-9_-]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .toLowerCase();
+}
+
+function stockMachineOption(row: StockMachine) {
+  return {
+    value: row.id,
+    row,
+    label: [row.machineCode, row.serialNumber && `S/N ${row.serialNumber}`, row.modelName || row.name].filter(Boolean).join(' · '),
+  };
 }

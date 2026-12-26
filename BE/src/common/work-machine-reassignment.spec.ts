@@ -37,6 +37,7 @@ describe('work ticket machine reassignment', () => {
   it('reconciles the previous machine when a repair is moved to another machine', async () => {
     const current = {
       id: 'repair-1',
+      description: 'Máy không lên nguồn',
       status: RepairStatus.ASSIGNED,
       machineId: 'machine-1',
       customerId: 'customer-1',

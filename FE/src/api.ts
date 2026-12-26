@@ -77,6 +77,11 @@ export function setToken(token: string) {
 }
 
 export function clearToken() {
+  try {
+    for (const key of Object.keys(sessionStorage)) {
+      if (key.startsWith('vietmed:ticket:')) sessionStorage.removeItem(key);
+    }
+  } catch { /* Storage can be disabled. */ }
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
   void fetch(`${API_BASE_URL}/auth/logout`, {
@@ -123,7 +128,8 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
   const abortFromCaller = () => controller.abort(externalSignal?.reason);
   if (externalSignal?.aborted) abortFromCaller();
   else externalSignal?.addEventListener('abort', abortFromCaller, { once: true });
-  const timeoutId = window.setTimeout(() => controller.abort(), API_REQUEST_TIMEOUT_MS);
+  const initialRead = !isUnsafeMethod(options.method) && /^\/(auth\/me|dashboard\/summary|notifications\/unread-count)(?:\?|$)/.test(path);
+  const timeoutId = window.setTimeout(() => controller.abort(), initialRead ? 15_000 : API_REQUEST_TIMEOUT_MS);
 
   activeApiRequests += 1;
   reportApiStatus();
@@ -175,10 +181,10 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
   }
 }
 
-export async function apiFetchAllPages<T>(path: string, pageSize = 100): Promise<T[]> {
+export async function apiFetchAllPages<T>(path: string, pageSize = 100, signal?: AbortSignal): Promise<T[]> {
   const safePageSize = Math.min(Math.max(pageSize, 1), 100);
   const firstPath = withPagination(path, 1, safePageSize);
-  const firstPage = await apiFetch<Paginated<T> | T[]>(firstPath);
+  const firstPage = await apiFetch<Paginated<T> | T[]>(firstPath, { signal });
   const getRows = (result: Paginated<T> | T[]) =>
     Array.isArray(result) ? result : result?.data ?? [];
   const pages = [getRows(firstPage)];
@@ -194,7 +200,7 @@ export async function apiFetchAllPages<T>(path: string, pageSize = 100): Promise
     );
     const nextPages = await Promise.all(
       pageNumbers.map((page) =>
-        apiFetch<Paginated<T> | T[]>(withPagination(path, page, safePageSize)),
+        apiFetch<Paginated<T> | T[]>(withPagination(path, page, safePageSize), { signal }),
       ),
     );
     pages.push(...nextPages.map(getRows));

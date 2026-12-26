@@ -192,6 +192,11 @@ export class MachinesService {
     const limit = query.limit ?? 20;
     const where = this.withAccessScope(this.buildFindAllWhere(query), user);
 
+    if (query.countOnly === '1') {
+      const total = await this.prisma.machine.count({ where });
+      return this.toPaginatedResult([], page, limit, total);
+    }
+
     const [data, total] = await this.prisma.$transaction([
       this.prisma.machine.findMany({
         where,
@@ -1768,6 +1773,15 @@ export class MachinesService {
       });
     }
 
+    if (query.demoEligible === '1') {
+      filters.push({
+        demoPreparationStatus: { not: 'REQUIRED' },
+        OR: [
+          { inventoryStatus: 'IN_STOCK', status: 'ACTIVE' },
+          { inventoryStatus: 'RETURNED', status: 'REPAIRING' },
+        ],
+      });
+    }
     const inventoryStatuses = query.inventoryStatuses
       ?.split(',')
       .map((value) => value.trim())

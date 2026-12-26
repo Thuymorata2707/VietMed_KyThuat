@@ -1,10 +1,10 @@
 import { Brand } from '../Brand';
 
-export function Splash() {
+export function Splash({ label = 'Đang kiểm tra phiên làm việc' }: { label?: string }) {
   return (
     <div className="flex min-h-screen items-center justify-center gap-3 bg-[#f4f7fb] p-6">
       <Brand />
-      <span>Đang kiểm tra phiên làm việc</span>
+      <span role="status">{label}</span>
     </div>
   );
 }

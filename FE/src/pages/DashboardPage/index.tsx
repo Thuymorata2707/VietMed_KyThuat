@@ -38,7 +38,7 @@ type Summary = {
 
 type TrendDay = { date: string; repair: number; maintenance: number; installation: number; demo: number; total: number };
 type TechnicalStatistics = {
-  summary: { total: number; completed: number; open: number; overdue: number };
+  summary: { cancelled: number; completionRate: number; total: number; completed: number; open: number; overdue: number };
   trend: TrendDay[];
   byEngineer: EngineerWork[];
   filters?: { engineers?: Array<{ id: string; engineerProfile?: { photoUrl?: string | null } | null }> };
@@ -65,16 +65,16 @@ export function DashboardPage({ role }: { role: RoleName; user: ApiUser }) {
   const validRange = range.from <= range.to;
   const dashboardQuery = useQuery({
     queryKey: queryKeys.dashboard.overview,
-    queryFn: () => apiFetch<Summary>('/dashboard/summary'),
+    queryFn: ({ signal }) => apiFetch<Summary>('/dashboard/summary?compact=1', { signal }),
   });
   const statisticsQuery = useQuery({
     queryKey: ['dashboard', 'activity-trend', range.from, range.to],
-    queryFn: () => apiFetch<TechnicalStatistics>(`/dashboard/technical-statistics?from=${range.from}&to=${range.to}`),
+    queryFn: ({ signal }) => apiFetch<TechnicalStatistics>(`/dashboard/technical-statistics?compact=1&view=workload&from=${range.from}&to=${range.to}`, { signal }),
     enabled: validRange,
   });
 
   const summary = dashboardQuery.data;
-  const loading = dashboardQuery.isLoading;
+  const unavailable = !summary;
   const refreshing = dashboardQuery.isFetching || statisticsQuery.isFetching;
   const error = dashboardQuery.error instanceof Error ? dashboardQuery.error.message : dashboardQuery.isError ? 'Không tải được dữ liệu tổng quan.' : '';
   const updatedAt = dashboardQuery.dataUpdatedAt
@@ -123,7 +123,7 @@ export function DashboardPage({ role }: { role: RoleName; user: ApiUser }) {
             <h1>Tổng quan</h1>
             <p className="dashboard-subtitle">Vận hành kỹ thuật <span aria-hidden="true">·</span> {range.caption}</p>
           </div>
-          <span className="dashboard-live"><i aria-hidden="true" />Dữ liệu cập nhật lúc {updatedAt}</span>
+          <span className="dashboard-live"><i aria-hidden="true" />{dashboardQuery.isError ? 'Lỗi cập nhật' : refreshing ? 'Đang cập nhật…' : `Cập nhật lúc ${updatedAt}`}</span>
         </header>
 
         <div className="dashboard-toolbar">
@@ -132,8 +132,8 @@ export function DashboardPage({ role }: { role: RoleName; user: ApiUser }) {
             <DateInput className="dashboard-date-filter" label="Đến ngày" onChange={setCustomTo} value={customTo} />
           </div>
           <div className="dashboard-toolbar-actions">
-            {canOpenReports ? <Link className="dashboard-full-report" to={`/reports?view=operations&from=${range.from}&to=${range.to}`}><ArrowUpRight size={15} />Báo cáo đầy đủ</Link> : null}
-            <Button className="dashboard-refresh" disabled={refreshing} onClick={() => { void dashboardQuery.refetch(); void statisticsQuery.refetch(); }} type="button" variant="outline">
+            {validRange && canOpenReports ? <Link className="dashboard-full-report" to={`/reports?view=operations&scope=core&from=${range.from}&to=${range.to}`}><ArrowUpRight size={15} />Báo cáo đầy đủ</Link> : null}
+            <Button className="dashboard-refresh" disabled={refreshing} onClick={() => { void dashboardQuery.refetch(); if (validRange) void statisticsQuery.refetch(); }} type="button" variant="outline">
               {refreshing ? <Loader2 className="spin-icon" size={15} /> : <RefreshCw size={15} />}
               Làm mới
             </Button>
@@ -149,77 +149,85 @@ export function DashboardPage({ role }: { role: RoleName; user: ApiUser }) {
             <Link className={`dashboard-metric metric-${metric.tone}`} key={metric.label} to={metric.href}>
               <div className="dashboard-metric-top"><span className="dashboard-metric-label">{metric.label}</span><ArrowUpRight aria-hidden="true" className="dashboard-metric-arrow" size={17} /></div>
               <div className="dashboard-metric-body">
-                <span className="dashboard-metric-reading"><strong className="dashboard-metric-value">{loading ? '—' : metric.value.toLocaleString('vi-VN')}</strong><small>{metric.unit}</small></span>
+                <span className="dashboard-metric-reading"><strong className="dashboard-metric-value">{unavailable ? '—' : metric.value.toLocaleString('vi-VN')}</strong><small>{metric.unit}</small></span>
                 <span className={`dashboard-metric-visual metric-visual-${metric.visual}`} aria-hidden="true">
-                  {metric.visual === 'activity' ? <span className="dashboard-metric-bars">{[openRepairs, openMaintenances, summary?.openInstallations ?? 0, summary?.openDemoLoans ?? 0, summary?.openDeviceServiceTickets ?? 0].map((value, index, values) => <i key={index} style={{ height: `${Math.max(5, value / Math.max(1, ...values) * 48)}px` }} />)}</span>
+                  {unavailable ? null : metric.visual === 'activity' ? <span className="dashboard-metric-bars">{[openRepairs, openMaintenances, summary?.openInstallations ?? 0, summary?.openDemoLoans ?? 0, summary?.openDeviceServiceTickets ?? 0].map((value, index, values) => <i key={index} style={{ height: `${Math.max(5, value / Math.max(1, ...values) * 48)}px` }} />)}</span>
                     : metric.visual === 'alert' ? <span className="dashboard-metric-alert-mark">{overdueMaintenances ? '!' : '✓'}</span>
                       : metric.visual === 'review' ? <span className="dashboard-metric-review-mark"><i /><i /><i /></span>
                         : <span className="dashboard-metric-ring" style={{ '--meter': `${installedPercent}%` } as CSSProperties}>{installedPercent}%</span>}
                 </span>
               </div>
-              <span className="dashboard-metric-detail">{metric.detail}</span>
+              <span className="dashboard-metric-detail">{unavailable ? '—' : metric.detail}</span>
               <span className="dashboard-metric-footer">{metric.linkLabel}<ChevronRight aria-hidden="true" size={15} /></span>
             </Link>
           ))}
         </section>
 
-        <section className="dashboard-content-grid">
+        {validRange && <section className="dashboard-content-grid">
           <Card className="dashboard-panel dashboard-trend-panel">
             <div className="dashboard-panel-head">
               <div><span className="dashboard-eyebrow">KHỐI LƯỢNG CÔNG VIỆC</span><h2>Hoạt động theo thời gian</h2></div>
             </div>
             <div className="dashboard-chart-summary">
-              <span><strong>{statisticsQuery.isLoading ? '—' : (trendSummary?.total ?? 0).toLocaleString('vi-VN')}</strong> công việc trong kỳ</span>
-              <span>Đơn vị: phiếu</span>
+              <span><strong>{!trendSummary ? '—' : (trendSummary?.total ?? 0).toLocaleString('vi-VN')}</strong> công việc trong kỳ</span>
+              <span>4 nghiệp vụ · {trendSummary ? `${trendSummary.cancelled ?? 0} hủy · ${trendSummary.completionRate ?? 0}% hoàn thành (trừ hủy)` : "—"}</span>
             </div>
             <TrendChart points={chartPoints} loading={statisticsQuery.isLoading} error={statisticsQuery.isError} />
             <div className="dashboard-chart-legend" aria-label="Chú giải biểu đồ">
               <span><i className="legend-installation" />Lắp đặt</span><span><i className="legend-repair" />Sửa chữa</span><span><i className="legend-maintenance" />Bảo trì</span><span><i className="legend-demo" />Demo / dùng thử</span>
             </div>
             <div className="dashboard-period-totals">
-              <div><span>Lắp đặt</span><strong>{statisticsQuery.isLoading ? '—' : (trendSummary ? chartPoints.reduce((sum, point) => sum + point.installation, 0) : 0).toLocaleString('vi-VN')}</strong></div>
-              <div><span>Sửa chữa</span><strong>{statisticsQuery.isLoading ? '—' : (trendSummary ? chartPoints.reduce((sum, point) => sum + point.repair, 0) : 0).toLocaleString('vi-VN')}</strong></div>
-              <div><span>Bảo trì</span><strong>{statisticsQuery.isLoading ? '—' : (trendSummary ? chartPoints.reduce((sum, point) => sum + point.maintenance, 0) : 0).toLocaleString('vi-VN')}</strong></div>
-              <div><span>Demo / dùng thử</span><strong>{statisticsQuery.isLoading ? '—' : (trendSummary ? chartPoints.reduce((sum, point) => sum + (point.demo ?? 0), 0) : 0).toLocaleString('vi-VN')}</strong></div>
-              {canOpenReports ? <Link to={`/reports?view=operations&from=${range.from}&to=${range.to}`}>Chi tiết thống kê <ChevronRight size={15} /></Link> : null}
+              {(['installation', 'repair', 'maintenance', 'demo'] as const).map((kind) => {
+                const label = { installation: 'Lắp đặt', repair: 'Sửa chữa', maintenance: 'Bảo trì', demo: 'Demo / dùng thử' }[kind];
+                const total = chartPoints.reduce((sum, point) => sum + (point[kind] ?? 0), 0);
+                const content = <><span>{label}</span><strong>{trendSummary ? total.toLocaleString('vi-VN') : '—'}</strong></>;
+                return <div key={kind}>{canOpenReports && trendSummary
+                  ? <Link className="dashboard-count-link" to={`/reports?view=details&scope=${kind}&from=${range.from}&to=${range.to}`}>{content}</Link>
+                  : content}</div>;
+              })}
+              {validRange && canOpenReports ? <Link to={`/reports?view=operations&scope=core&from=${range.from}&to=${range.to}`}>Chi tiết thống kê <ChevronRight size={15} /></Link> : null}
             </div>
           </Card>
 
           <Card className="dashboard-panel dashboard-engineer-panel">
             <div className="dashboard-panel-head">
-              <div><span className="dashboard-eyebrow">PHÂN BỔ CÔNG VIỆC</span><h2>Theo kỹ sư</h2><p>{engineerWorks.length} kỹ sư trong danh sách</p></div>
-              {role === 'admin' || role === 'engineer' ? <Link className="dashboard-panel-link" to={`/reports?view=operations&from=${range.from}&to=${range.to}`}>Hiệu suất <ArrowUpRight size={14} /></Link> : null}
+              <div><span className="dashboard-eyebrow">PHÂN BỔ CÔNG VIỆC</span><h2>Theo kỹ sư</h2><p>{trendSummary ? engineerWorks.length : '—'} kỹ sư trong danh sách</p></div>
+              {validRange && (role === 'admin' || role === 'engineer') ? <Link className="dashboard-panel-link" to={`/reports?view=operations&scope=core&from=${range.from}&to=${range.to}`}>Hiệu suất <ArrowUpRight size={14} /></Link> : null}
             </div>
-            <EngineerWorkChart engineers={engineerWorks.map((engineer) => ({ ...engineer, photoUrl: statisticsQuery.data?.filters?.engineers?.find((item) => item.id === engineer.engineerId)?.engineerProfile?.photoUrl }))} loading={statisticsQuery.isLoading} error={statisticsQuery.isError} />
+            <EngineerWorkChart detailsUrl={canOpenReports ? `/reports?view=details&scope=core&from=${range.from}&to=${range.to}` : ''} engineers={engineerWorks} loading={statisticsQuery.isLoading} error={statisticsQuery.isError} />
           </Card>
-        </section>
+        </section>}
 
         <section className="dashboard-bottom-grid">
           <Card className="dashboard-panel dashboard-queue-panel">
             <div className="dashboard-panel-head"><div><span className="dashboard-eyebrow">ĐIỀU PHỐI</span><h2>Phiếu đang mở</h2></div><Link className="dashboard-panel-link" to="/service-tickets">Tất cả phiếu <ArrowUpRight size={14} /></Link></div>
+            {unavailable ? (
+              <div className="dashboard-chart-message">{dashboardQuery.isError ? 'Không tải được phiếu đang mở.' : 'Đang tải phiếu…'}</div>
+            ) : <>
             <div className="dashboard-work-list">
-              <WorkRow label="Sửa chữa" value={openRepairs} href="/service-tickets" />
-              <WorkRow label="Bảo trì" value={openMaintenances} href="/service-tickets" />
+              <WorkRow label="Sửa chữa" value={openRepairs} href="/service-tickets?type=repairs" />
+              <WorkRow label="Bảo trì" value={openMaintenances} href="/service-tickets?type=maintenance" />
               <WorkRow label="Lắp đặt" value={summary?.openInstallations ?? 0} href="/installations" />
               <WorkRow label="Demo / dùng thử" value={summary?.openDemoLoans ?? 0} href="/demo-loans" />
-              <WorkRow label="Nhận / trả thiết bị" value={summary?.openDeviceServiceTickets ?? 0} href="/service-tickets" />
+              <WorkRow label="Nhận / trả thiết bị" value={summary?.openDeviceServiceTickets ?? 0} href="/service-tickets?type=device-service" />
             </div>
             <div className="dashboard-queue-attention">
               <div className="dashboard-attention-heading"><span className="dashboard-eyebrow">CẦN THEO DÕI</span><span>{priorityRows.length}</span></div>
               {priorityRows.length ? <div className="dashboard-priority-list">{priorityRows.map((item) => <Link className="dashboard-priority-row" key={item.label} to={item.href}><i className={`priority-mark tone-${item.tone}`} /><span><strong>{item.label}</strong><small>{item.detail}</small></span><b>{item.value.toLocaleString('vi-VN')}</b><ChevronRight size={15} /></Link>)}</div> : <div className="dashboard-empty"><CheckCircle2 size={17} /> Không có mục cần xử lý</div>}
             </div>
+            </>}
           </Card>
 
           <Card className="dashboard-panel dashboard-status-panel">
             <div className="dashboard-panel-head">
-              <div><span className="dashboard-eyebrow">TÀI SẢN</span><h2>Tình trạng thiết bị</h2><p>{totalMachines.toLocaleString('vi-VN')} thiết bị trong phạm vi</p></div>
+              <div><span className="dashboard-eyebrow">TÀI SẢN</span><h2>Tình trạng thiết bị</h2><p>{unavailable ? '—' : totalMachines.toLocaleString('vi-VN')} thiết bị trong phạm vi</p></div>
               <Link className="dashboard-panel-link" to="/technical-machines">Danh sách thiết bị <ArrowUpRight size={14} /></Link>
             </div>
-            <div className="dashboard-status-overview"><strong>{loading ? '—' : (machineStatus.ACTIVE ?? 0).toLocaleString('vi-VN')}</strong><span>đang hoạt động</span><div className="dashboard-status-track" aria-hidden="true">{statusRows.map((row) => <span key={row.label} style={{ background: row.color, width: `${totalMachines ? Math.max(row.value ? 1 : 0, row.value / totalMachines * 100) : 0}%` }} />)}</div></div>
+            <div className="dashboard-status-overview"><strong>{unavailable ? '—' : (machineStatus.ACTIVE ?? 0).toLocaleString('vi-VN')}</strong><span>đang hoạt động</span><div className="dashboard-status-track" aria-hidden="true">{statusRows.map((row) => <span key={row.label} style={{ background: row.color, width: `${totalMachines ? Math.max(row.value ? 1 : 0, row.value / totalMachines * 100) : 0}%` }} />)}</div></div>
             <div className="dashboard-status-list">
-              {statusRows.map((row) => <div className="dashboard-status-row" key={row.label}><span><i style={{ background: row.color }} />{row.label}</span><strong>{loading ? '—' : row.value.toLocaleString('vi-VN')}</strong></div>)}
+              {statusRows.map((row) => <div className="dashboard-status-row" key={row.label}><span><i style={{ background: row.color }} />{row.label}</span><strong>{unavailable ? '—' : row.value.toLocaleString('vi-VN')}</strong></div>)}
             </div>
-            <div className="dashboard-verification-line"><span>Hồ sơ đã xác minh</span><strong>{loading ? '—' : `${(summary?.verifiedMachines ?? 0).toLocaleString('vi-VN')} / ${totalMachines.toLocaleString('vi-VN')}`}</strong></div>
+            <div className="dashboard-verification-line"><span>Hồ sơ đã xác minh</span><strong>{unavailable ? '—' : `${(summary?.verifiedMachines ?? 0).toLocaleString('vi-VN')} / ${totalMachines.toLocaleString('vi-VN')}`}</strong></div>
           </Card>
         </section>
 
@@ -320,7 +328,7 @@ function TrendChart({ points, loading, error }: { points: TrendPoint[]; loading:
   );
 }
 
-function EngineerWorkChart({ engineers, loading, error }: { engineers: EngineerWork[]; loading: boolean; error: boolean }) {
+function EngineerWorkChart({ detailsUrl, engineers, loading, error }: { detailsUrl: string; engineers: EngineerWork[]; loading: boolean; error: boolean }) {
   const maxTotal = Math.max(1, ...engineers.map((engineer) => engineer.total));
   if (error) return <div className="dashboard-chart-message">Không tải được số liệu theo kỹ sư.</div>;
   if (loading) return <div className="dashboard-chart-message"><Loader2 className="spin-icon" size={18} /> Đang tải số liệu</div>;
@@ -346,7 +354,11 @@ function EngineerWorkChart({ engineers, loading, error }: { engineers: EngineerW
                 <i className="engineer-bar-demo" style={{ width: `${engineer.total ? (engineer.demo ?? 0) / engineer.total * 100 : 0}%` }} />
               </span>
             </span>
-            <strong className="dashboard-engineer-total">{engineer.total.toLocaleString('vi-VN')}</strong>
+            <strong className="dashboard-engineer-total">
+              {detailsUrl && engineer.engineerId !== '__unassigned__'
+                ? <Link className="dashboard-count-link" aria-label={`Xem ${engineer.total} phiếu của ${engineer.engineerName}`} to={`${detailsUrl}&engineerId=${encodeURIComponent(engineer.engineerId)}`}>{engineer.total.toLocaleString('vi-VN')}</Link>
+                : engineer.total.toLocaleString('vi-VN')}
+            </strong>
           </div>
         ))}
       </div>

@@ -5,7 +5,7 @@ import { ArrowLeft, Loader2, Plus } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ApiUser, apiFetch, apiFetchAllPages } from '../../api';
+import { ApiUser, Paginated, apiFetch, apiFetchAllPages } from '../../api';
 import { DateInput } from '../../components/DateInput';
 import { EngineerPicker } from '../../components/EngineerPicker';
 import { MachineAccessoryEditor } from '../../components/MachineAccessoryEditor';
@@ -19,7 +19,7 @@ import { AsyncEntityPicker, type PickerOption } from '../EngineerTasksPage/compo
 import { getRoleName } from '../../auth/roles';
 import { displayLabel } from '../../utils/displayLabels';
 import { parseMachineAccessoriesInput, serializeMachineAccessories } from '../../utils/machineAccessories';
-import { isTechnicalUser } from '../../utils/technicalUsers';
+import { technicalOptions } from '../../lib/technicalOptions';
 
 type DemoCreateStep = 'records' | 'handover';
 
@@ -129,10 +129,7 @@ type QuickMachineForm = {
 
 type DemoLoanOptions = {
   customers: CustomerOption[];
-  engineers: EngineerOption[];
-  machineModels: MachineModelOption[];
   machines: MachineOption[];
-  provinces: ProvinceOption[];
 };
 type SelectedDemoMachine = { machineId: string; machineUse: DemoLoanForm['machineUse'] };
 
@@ -146,10 +143,22 @@ export function DemoLoanCreatePage({ user }: { user: ApiUser }) {
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const returnTo = searchParams.get('returnTo') || '/service-tickets';
-  const [form, setForm] = useState<DemoLoanForm>(() => emptyDemoLoanForm());
-  const [selectedDemoMachines, setSelectedDemoMachines] = useState<SelectedDemoMachine[]>([]);
-  const [customerOptions, setCustomerOptions] = useState<Array<PickerOption<CustomerOption>>>([]);
-  const [machineOptions, setMachineOptions] = useState<Array<PickerOption<MachineOption>>>([]);
+  const draftKey = `vietmed:ticket:demo:${user.id}:${user.region?.id ?? ''}`;
+  const [draft] = useState<{
+    form: DemoLoanForm;
+    selected: SelectedDemoMachine[];
+    customers: PickerOption<CustomerOption>[];
+    machines: PickerOption<MachineOption>[];
+  } | null>(() => {
+    try { return JSON.parse(sessionStorage.getItem(draftKey) || 'null'); }
+    catch { return null; }
+  });
+  const [dirty, setDirty] = useState(false);
+  const [draftError, setDraftError] = useState(false);
+  const [form, setForm] = useState<DemoLoanForm>(() => draft?.form ?? emptyDemoLoanForm());
+  const [selectedDemoMachines, setSelectedDemoMachines] = useState<SelectedDemoMachine[]>(draft?.selected ?? []);
+  const [customerOptions, setCustomerOptions] = useState<Array<PickerOption<CustomerOption>>>(draft?.customers ?? []);
+  const [machineOptions, setMachineOptions] = useState<Array<PickerOption<MachineOption>>>(draft?.machines ?? []);
   const [quickCustomerOpen, setQuickCustomerOpen] = useState(false);
   const [quickMachineOpen, setQuickMachineOpen] = useState(false);
   const [quickCustomerForm, setQuickCustomerForm] = useState<QuickCustomerForm>(emptyQuickCustomerForm);
@@ -162,34 +171,38 @@ export function DemoLoanCreatePage({ user }: { user: ApiUser }) {
   const isEngineer = role === 'engineer';
 
   const optionsQuery = useQuery({
-    queryKey: ['demo-loans', 'create-options'],
-    queryFn: async (): Promise<DemoLoanOptions> => {
-      const [customers, engineers, machineModels, inStockMachines, returnedMachines, provinces] = await Promise.all([
-        apiFetchAllPages<CustomerOption>('/customers'),
-        apiFetchAllPages<EngineerOption>('/users?status=ACTIVE'),
-        apiFetchAllPages<MachineModelOption>('/machine-models'),
-        apiFetchAllPages<MachineOption>('/machines?inventoryStatus=IN_STOCK'),
-        apiFetchAllPages<MachineOption>('/machines?inventoryStatus=RETURNED'),
-        apiFetchAllPages<ProvinceOption>('/provinces'),
+    queryKey: ['demo-loans', 'create-options', user.id],
+    queryFn: async ({ signal }): Promise<DemoLoanOptions> => {
+      const [customers, availableMachines] = await Promise.all([
+        apiFetch<Paginated<CustomerOption>>('/customers?limit=20', { signal }),
+        apiFetch<Paginated<MachineOption>>('/machines?demoEligible=1&limit=20', { signal }),
       ]);
-
       return {
-        customers,
-        engineers: engineers.filter(isTechnicalUser),
-        machineModels,
-        machines: mergeMachines([...inStockMachines, ...returnedMachines]),
-        provinces,
+        customers: customers.data,
+        machines: availableMachines.data.filter(isEligibleDemoMachine),
       };
     },
   });
+  const engineersQuery = useQuery({ ...technicalOptions, enabled: !isEngineer });
+  const modelsQuery = useQuery({
+    enabled: quickMachineOpen,
+    queryKey: ['ticket-options', 'models', user.id],
+    queryFn: ({ signal }) => apiFetchAllPages<MachineModelOption>('/machine-models', 100, signal),
+  });
+  const provincesQuery = useQuery({
+    enabled: quickCustomerOpen,
+    queryKey: ['ticket-options', 'provinces', user.id],
+    queryFn: ({ signal }) => apiFetchAllPages<ProvinceOption>('/provinces', 100, signal),
+  });
 
   const customers = optionsQuery.data?.customers ?? [];
-  const engineers = optionsQuery.data?.engineers ?? [];
-  const machineModels = optionsQuery.data?.machineModels ?? [];
+  const engineers: EngineerOption[] = isEngineer ? [] : engineersQuery.data ?? [];
+  const machineModels = modelsQuery.data ?? [];
   const selectedQuickMachineModel = machineModels.find((model) => model.id === quickMachineForm.machineModelId);
 
   useEffect(() => {
     let cancelled = false;
+    if (!quickMachineOpen) return;
     const source = selectedQuickMachineModel?.code || selectedQuickMachineModel?.name || quickMachineForm.name || 'MAY';
     const params = new URLSearchParams({ source });
 
@@ -204,9 +217,9 @@ export function DemoLoanCreatePage({ user }: { user: ApiUser }) {
     return () => {
       cancelled = true;
     };
-  }, [selectedQuickMachineModel?.code, selectedQuickMachineModel?.name, quickMachineForm.name]);
+  }, [quickMachineOpen, selectedQuickMachineModel?.code, selectedQuickMachineModel?.name, quickMachineForm.name]);
   const machines = optionsQuery.data?.machines ?? [];
-  const provinces = optionsQuery.data?.provinces ?? [];
+  const provinces = provincesQuery.data ?? [];
   const selectedCustomer = useMemo(
     () => customers.find((customer) => customer.id === form.customerId) || customerOptions.find((item) => item.value === form.customerId)?.row,
     [customerOptions, customers, form.customerId],
@@ -222,6 +235,7 @@ export function DemoLoanCreatePage({ user }: { user: ApiUser }) {
   }, [isEngineer, user.id]);
 
   useEffect(() => {
+    if (!customers.length) return;
     setCustomerOptions((current) =>
       mergePickerOptions([
         ...current,
@@ -235,6 +249,7 @@ export function DemoLoanCreatePage({ user }: { user: ApiUser }) {
   }, [customers]);
 
   useEffect(() => {
+    if (!machines.length) return;
     setMachineOptions((current) =>
       mergePickerOptions([
         ...current,
@@ -246,6 +261,22 @@ export function DemoLoanCreatePage({ user }: { user: ApiUser }) {
       ]),
     );
   }, [machines]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    try {
+      sessionStorage.setItem(draftKey, JSON.stringify({
+        form, selected: selectedDemoMachines,
+        customers: customerOptions.filter((option) => option.value === form.customerId),
+        machines: machineOptions.filter((option) => selectedDemoMachines.some((item) => item.machineId === option.value)),
+      }));
+    } catch { setDraftError(true); }
+  }, [dirty, draftKey, form, selectedDemoMachines, customerOptions, machineOptions]);
+
+  function discardDraft() {
+    setDirty(false);
+    try { sessionStorage.removeItem(draftKey); } catch { /* Storage unavailable. */ }
+  }
 
   const createMutation = useMutation({
     mutationFn: () =>
@@ -263,6 +294,9 @@ export function DemoLoanCreatePage({ user }: { user: ApiUser }) {
         }),
       }),
     onSuccess: async () => {
+      discardDraft();
+      void queryClient.invalidateQueries({ queryKey: ['reports'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
       setSuccess(`Đã tạo ${selectedDemoMachines.length} phiếu demo và giữ máy khỏi kho.`);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['demo-loans'] }),
@@ -396,9 +430,12 @@ export function DemoLoanCreatePage({ user }: { user: ApiUser }) {
     setCurrentStep('handover');
   }
 
-  const loading = optionsQuery.isLoading || optionsQuery.isFetching;
+  const loading = optionsQuery.isLoading;
   const error =
     formError ||
+    (!isEngineer && engineersQuery.error?.message) ||
+    (quickMachineOpen && modelsQuery.error?.message) ||
+    (quickCustomerOpen && provincesQuery.error?.message) ||
     (optionsQuery.error instanceof Error ? optionsQuery.error.message : '') ||
     (createCustomerMutation.error instanceof Error ? createCustomerMutation.error.message : '') ||
     (createMachineMutation.error instanceof Error ? createMachineMutation.error.message : '') ||
@@ -417,12 +454,21 @@ export function DemoLoanCreatePage({ user }: { user: ApiUser }) {
         </button>
       </div>
 
+      {draftError && <Notice message="Trình duyệt không lưu được bản nháp." />}
+      {draft && !success && <div className="flex items-center justify-between gap-2 text-sm">
+        Đã khôi phục bản nháp demo.
+        <button type="button" className="secondary-button" onClick={() => {
+          if (!window.confirm('Xóa bản nháp demo này?')) return;
+          discardDraft();
+          navigate(0);
+        }}>Xóa nháp</button>
+      </div>}
       {error ? <Notice message={error} /> : null}
       {success ? <div className="success-notice">{success}</div> : null}
 
       <DemoCreateStepper currentStep={currentStep} />
 
-      <form className="grid gap-5 min-[1240px]:grid-cols-[minmax(0,1fr)_360px]" onSubmit={submit}>
+      <form onChangeCapture={() => setDirty(true)} onClickCapture={() => setDirty(true)} className="grid gap-5 min-[1240px]:grid-cols-[minmax(0,1fr)_360px]" onSubmit={submit}>
         <div className="grid gap-5">
           {currentStep === 'records' ? (
           <section className={panelClass}>
@@ -468,7 +514,7 @@ export function DemoLoanCreatePage({ user }: { user: ApiUser }) {
                     </label>
                   </div>
                 ) : (
-                  <EngineerPicker className="rounded-2xl border border-[#cbd5e1] bg-white p-3" disabled={loading} engineers={engineers} label="Kỹ sư thực hiện" onChange={(engineerIds) => updateForm({ engineerIds })} required value={form.engineerIds} />
+                  <EngineerPicker className="rounded-2xl border border-[#cbd5e1] bg-white p-3" disabled={engineersQuery.isLoading} engineers={engineers} label="Kỹ sư thực hiện" onChange={(engineerIds) => updateForm({ engineerIds })} required value={form.engineerIds} />
                 )}
               </div>
 
@@ -476,7 +522,7 @@ export function DemoLoanCreatePage({ user }: { user: ApiUser }) {
                 <AsyncEntityPicker<MachineOption>
                   disabled={loading}
                   className="min-w-0 text-sm font-semibold text-[#334155]"
-                  endpoint="/machines?limit=20"
+                  endpoint="/machines?demoEligible=1&limit=20"
                   formatOption={(machine) => ({
                     label: machineLabel(machine),
                     row: machine,
@@ -536,7 +582,7 @@ export function DemoLoanCreatePage({ user }: { user: ApiUser }) {
                 <QuickMachinePanel
                   className="order-6"
                   form={quickMachineForm}
-                  loading={createMachineMutation.isPending}
+                  loading={createMachineMutation.isPending || modelsQuery.isLoading}
                   machineModels={machineModels}
                   previewCode={quickMachinePreviewCode}
                   onChange={(patch) => setQuickMachineForm((current) => ({ ...current, ...patch }))}
@@ -548,7 +594,7 @@ export function DemoLoanCreatePage({ user }: { user: ApiUser }) {
                 <QuickCustomerPanel
                   className="order-7"
                   form={quickCustomerForm}
-                  loading={createCustomerMutation.isPending}
+                  loading={createCustomerMutation.isPending || provincesQuery.isLoading}
                   onChange={(patch) => setQuickCustomerForm((current) => ({ ...current, ...patch }))}
                   onSubmit={() => createCustomerMutation.mutate()}
                   provinces={provinces}
@@ -651,12 +697,12 @@ function DemoCreateStepper({ currentStep }: { currentStep: DemoCreateStep }) {
   const currentIndex = steps.findIndex((step) => step.key === currentStep);
 
   return (
-    <section className="grid gap-2 rounded-xl bg-[#f6f8f7] p-3 shadow-[inset_0_0_0_1px_rgba(24,24,27,0.06)] md:grid-cols-2">
+    <section className="grid grid-cols-2 gap-2 rounded-xl border border-[#e8e3df] bg-white p-2">
       {steps.map((step, index) => {
         const active = step.key === currentStep;
         const done = index < currentIndex;
         return (
-          <div className={`grid gap-1 rounded-xl px-4 py-3 ${active ? 'bg-white shadow-[0_10px_24px_rgba(24,24,27,0.08)]' : done ? 'bg-[#eefaf3]' : 'bg-transparent'}`} key={step.key}>
+          <div className={`grid gap-1 rounded-xl px-4 py-3 ${active ? 'bg-[#fbf0f1] text-[#821427]' : done ? 'bg-[#eefaf3]' : 'bg-transparent'}`} key={step.key}>
             <span className={`text-xs font-bold uppercase ${active || done ? 'text-[#2f6f63]' : 'text-[#8a94a6]'}`}>Bước {index + 1}</span>
             <strong className="text-sm text-[#202124]">{step.label}</strong>
           </div>
@@ -946,12 +992,6 @@ function machineAccessoryMode(model?: MachineModelOption): 'probe' | 'endoscopy'
   if (isEndoscopyMachineModel(model)) return 'endoscopy';
   if (isUltrasoundMachineModel(model)) return 'probe';
   return 'generic';
-}
-
-function mergeMachines(machines: MachineOption[]) {
-  const byId = new Map<string, MachineOption>();
-  machines.forEach((machine) => byId.set(machine.id, machine));
-  return Array.from(byId.values()).sort((left, right) => machineLabel(left).localeCompare(machineLabel(right), 'vi'));
 }
 
 function mergePickerOptions<T>(options: Array<PickerOption<T>>) {

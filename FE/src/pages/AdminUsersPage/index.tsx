@@ -225,7 +225,7 @@ export function AdminUsersPage({ formMode, user }: { formMode?: 'create' | 'edit
     },
     onSuccess: async ({ isEditing }) => {
       setSuccess(isEditing ? 'Đã cập nhật tài khoản.' : 'Đã tạo tài khoản mới.');
-      await queryClient.invalidateQueries({ queryKey: queryKeys.adminUsers.bootstrap });
+      await queryClient.invalidateQueries({ queryKey: ['admin-users'] });
       if (isFormPage) {
         navigate('/users');
       } else {
@@ -243,7 +243,7 @@ export function AdminUsersPage({ formMode, user }: { formMode?: 'create' | 'edit
     },
     onSuccess: async (status) => {
       setSuccess(status === 'ACTIVE' ? 'Đã kích hoạt tài khoản.' : 'Đã vô hiệu hóa tài khoản.');
-      await queryClient.invalidateQueries({ queryKey: queryKeys.adminUsers.bootstrap });
+      await queryClient.invalidateQueries({ queryKey: ['admin-users'] });
     },
   });
 
@@ -252,7 +252,7 @@ export function AdminUsersPage({ formMode, user }: { formMode?: 'create' | 'edit
     onSuccess: async () => {
       setSuccess('Đã xóa nhân sự.');
       setDeletingUser(null);
-      await queryClient.invalidateQueries({ queryKey: queryKeys.adminUsers.bootstrap });
+      await queryClient.invalidateQueries({ queryKey: ['admin-users'] });
     },
   });
 

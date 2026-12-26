@@ -27,6 +27,8 @@ type EngineerWorkspacePanelProps = {
   kindFilter: KindFilter;
   loading: boolean;
   loadingDailyWork: boolean;
+  tasksUnavailable: boolean;
+  notesUnavailable: boolean;
   notes: DailyWorkNote[];
   engineerName: string;
   engineerPhotoUrl?: string | null;
@@ -51,6 +53,8 @@ export function EngineerWorkspacePanel({
   kindFilter,
   loading,
   loadingDailyWork,
+  tasksUnavailable,
+  notesUnavailable,
   notes,
   engineerName,
   engineerPhotoUrl,
@@ -67,7 +71,7 @@ export function EngineerWorkspacePanel({
 }: EngineerWorkspacePanelProps) {
   return (
     <section className="engineer-task-panel">
-      <BusinessTabBar activeTab={businessTab} counts={businessTabCounts} loading={loading} loadingDailyWork={loadingDailyWork} onChange={onBusinessTabChange} />
+      <BusinessTabBar activeTab={businessTab} counts={businessTabCounts} loading={loading || tasksUnavailable} loadingDailyWork={loadingDailyWork || notesUnavailable} onChange={onBusinessTabChange} />
 
       <TaskToolbar
         businessTab={businessTab}
@@ -80,13 +84,13 @@ export function EngineerWorkspacePanel({
       />
 
       <div className="task-list">
-        {loading ? <TaskLoadingState label="Đang tải việc được giao..." /> : null}
+        {loading && businessTab !== 'calendar' ? <TaskLoadingState label="Đang tải việc được giao..." /> : null}
 
-        {!loading && businessTab === 'calendar' ? (
+        {!notesUnavailable && businessTab === 'calendar' ? (
           <DailyWorkNotesList engineerName={engineerName} engineerPhotoUrl={engineerPhotoUrl} loading={loadingDailyWork} notes={notes} />
         ) : null}
 
-        {!loading && businessTab !== 'calendar' && groupedTasks.length === 0 ? (
+        {!loading && !tasksUnavailable && businessTab !== 'calendar' && groupedTasks.length === 0 ? (
           <TaskEmptyState
             title={businessTabCounts[businessTab] > 0 ? 'Không có việc khớp với bộ lọc hiện tại' : 'Chưa có công việc được giao'}
             action={filter !== 'all' || kindFilter !== 'all' || query ? (
@@ -116,7 +120,7 @@ export function EngineerWorkspacePanel({
             ))
           : null}
 
-        {!loading && totalCount > pageSize ? (
+        {!(businessTab === 'calendar' ? loadingDailyWork : loading) && totalCount > pageSize ? (
           <PaginationBar
             count={totalCount}
             itemLabel={businessTab === 'calendar' ? 'lịch công việc' : 'phiếu'}
@@ -175,14 +179,14 @@ function TaskToolbar({
 }) {
   return (
     <div className="task-toolbar">
-      <SearchField ariaLabel="Tìm công việc" className="task-search" onChange={onQueryChange} onClear={() => onQueryChange('')} placeholder="Tìm mã phiếu, mã máy, serial, khách hàng" value={query} />
+      <SearchField ariaLabel="Tìm công việc" className="task-search" onChange={onQueryChange} onClear={() => onQueryChange('')} placeholder="Phiếu, máy, serial, khách hàng" value={query} />
       <div className="task-toolbar__filters">
         <label className="task-filter-select task-status-select">
           <span>Trạng thái</span>
           <NativeSelect onChange={(event) => onFilterChange(event.target.value as TaskFilter)} value={filter}>
             <option value="action">Cần xử lý</option>
             <option value="revision">Cần bổ sung</option>
-            <option value="review">Chờ phê duyệt</option>
+            <option value="review">Chờ duyệt</option>
             <option value="progress">Đang làm</option>
             <option value="done">Hoàn tất</option>
             <option value="all">Tất cả</option>
@@ -194,16 +198,16 @@ function TaskToolbar({
             <NativeSelect onChange={(event) => onKindFilterChange(event.target.value as KindFilter)} value={kindFilter}>
               {businessTab === 'all' ? (
                 <>
-                  <option value="all">Tất cả loại việc</option>
+                  <option value="all">Tất cả</option>
                   <option value="repair">Sửa chữa</option>
                   <option value="maintenance">Bảo trì</option>
                   <option value="installation">Lắp đặt</option>
                 </>
               ) : (
                 <>
-                  <option value="all">Tất cả bảo hành</option>
-                  <option value="repair">Sửa chữa bảo hành</option>
-                  <option value="maintenance">Bảo trì bảo hành</option>
+                  <option value="all">Tất cả</option>
+                  <option value="repair">Sửa chữa</option>
+                  <option value="maintenance">Bảo trì</option>
                 </>
               )}
             </NativeSelect>

@@ -1,3 +1,4 @@
+import { repairListSelect } from '../common/work-list-select';
 import { sequenceCode } from '../common/sequence-code';
 import {
   assertSerialNumbersAvailable,
@@ -259,20 +260,37 @@ export class RepairsService {
   ): Promise<PaginatedResult<unknown>> {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
-    const where = this.withAccessScope(this.buildFindAllWhere(query), user);
+    const scope = this.withAccessScope(this.buildFindAllWhere(query), user);
+    const where: Prisma.RepairWhereInput = query.queue
+      ? {
+          AND: [
+            scope,
+            query.queue === 'history'
+              ? { status: 'COMPLETED', reviewStatus: { not: 'PENDING' } }
+              : {
+                  OR: [
+                    { reviewStatus: 'PENDING' },
+                    { status: { notIn: ['COMPLETED', 'CANCELLED'] } },
+                  ],
+                },
+          ],
+        }
+      : scope;
 
+    const pagination = {
+      where,
+      orderBy: [
+        { createdAt: 'desc' },
+        { updatedAt: 'desc' },
+        { reportedAt: 'desc' },
+      ],
+      skip: (page - 1) * limit,
+      take: limit,
+    } satisfies Prisma.RepairFindManyArgs;
     const [data, total] = await this.prisma.$transaction([
-      this.prisma.repair.findMany({
-        where,
-        include: this.defaultInclude(),
-        orderBy: [
-          { createdAt: 'desc' },
-          { updatedAt: 'desc' },
-          { reportedAt: 'desc' },
-        ],
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
+      query.view
+        ? this.prisma.repair.findMany({ ...pagination, select: repairListSelect(query.view) })
+        : this.prisma.repair.findMany({ ...pagination, include: this.defaultInclude() }),
       this.prisma.repair.count({ where }),
     ]);
 

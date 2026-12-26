@@ -64,3 +64,49 @@ describe('DashboardService.getSummary', () => {
     });
   });
 });
+
+describe('DashboardService technical statistics', () => {
+  it('omits industry joins only for the compact workload chart', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const service = new DashboardService({
+      user: { findMany }, repair: { findMany }, maintenance: { findMany },
+      machineInstallation: { findMany }, demoLoan: { findMany },
+    } as never);
+    const user = { id: 'admin', roleName: 'admin' } as never;
+    const query = { compact: '1', from: '2026-12-01', to: '2026-12-31' };
+    const result = await service.getTechnicalStatistics(user, { ...query, view: 'workload' });
+    expect(result.byIndustry).toEqual([]);
+    const selections = () => findMany.mock.calls.map(([args]) => args.select);
+    expect(selections().filter((select) => select.machine?.select?.businessLine === false)).toHaveLength(3);
+    expect(selections()).toContainEqual(expect.objectContaining({
+      machine: false, plannedMachineModel: false, businessLine: false,
+    }));
+    findMany.mockClear();
+    await service.getTechnicalStatistics(user, query);
+    expect(selections().filter((select) => select.machine?.select?.businessLine)).toHaveLength(4);
+  });
+
+  it('counts overdue work for every participant and excludes cancellations from completion rates', async () => {
+    const engineers = ['a', 'b'].map((id) => ({ id, fullName: id, email: id }));
+    const task = {
+      scheduledDate: new Date('2020-01-01T00:00:00Z'),
+      engineerId: 'a',
+      assignments: [{ engineerId: 'a' }, { engineerId: 'b' }],
+    };
+    const prisma = {
+      user: { findMany: async () => engineers },
+      maintenance: { findMany: async () =>
+        ['SCHEDULED', 'COMPLETED', 'CANCELLED'].map((status) => ({ ...task, status })) },
+    };
+    const service = new DashboardService(prisma as never);
+    const result = await service.getTechnicalStatistics(
+      { id: 'admin', roleName: 'admin', regionId: 'r' } as never,
+      { from: '2020-01-01', to: '2020-01-31', workType: 'maintenance', compact: '1' },
+    );
+    expect(result.summary).toMatchObject({ total: 3, overdue: 1, completionRate: 50, cancelled: 1 });
+    expect(result.byEngineer).toHaveLength(2);
+    for (const engineer of result.byEngineer) {
+      expect(engineer).toMatchObject({ total: 3, overdue: 1, completionRate: 50 });
+    }
+  });
+});

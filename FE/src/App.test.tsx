@@ -36,7 +36,7 @@ describe('App session rehydration', () => {
     vi.clearAllMocks();
   });
 
-  it('renders from the stored user while session validation runs in the background', () => {
+  it('renders from the stored user while session validation runs in the background', async () => {
     localStorage.setItem('vietmed_access_token', 'cached-token');
     localStorage.setItem(
       'vietmed_current_user',
@@ -53,8 +53,8 @@ describe('App session rehydration', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText('App shell rendered')).toBeInTheDocument();
     expect(screen.queryByText('Đang kiểm tra phiên làm việc')).toBeNull();
+    expect(await screen.findByText('App shell rendered')).toBeInTheDocument();
     expect(useQuery).toHaveBeenCalledWith(
       expect.objectContaining({
         queryKey: ['auth', 'me'],

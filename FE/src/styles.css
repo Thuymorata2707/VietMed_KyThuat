@@ -3,7 +3,7 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Urbanist", "Be Vietnam Pro", "Aptos", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: "Be Vietnam Pro", "Aptos", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 }
 
@@ -100,7 +100,6 @@
   --shadow-modal: 0 22px 64px rgba(32, 38, 46, 0.22);
   --motion-fast: 140ms;
   --motion-base: 200ms;
-  --motion-page: 260ms;
   --ease-standard: cubic-bezier(0.2, 0.7, 0.2, 1);
   --ease-emphasized: cubic-bezier(0.16, 1, 0.3, 1);
   color: var(--color-text);
@@ -132,12 +131,10 @@
 
 :where(button:not(:disabled), [role="button"], summary):hover {
   filter: brightness(0.94);
-  transform: translateY(-2px);
 }
 
 :where(button:not(:disabled), [role="button"], summary):active {
   filter: brightness(0.98);
-  transform: translateY(0);
 }
 
 :where(a[href]):hover {
@@ -274,13 +271,6 @@ p {
   @apply inline-flex cursor-pointer items-center justify-center border-0;
 }
 
-.icon-button:hover,
-.secondary-button:hover,
-.primary-button:hover,
-.danger-button:hover {
-  @apply -translate-y-px;
-}
-
 .icon-button {
   @apply h-[34px] w-[34px] border bg-white;
   border-color: var(--input);
@@ -304,8 +294,8 @@ p {
 .secondary-button,
 .primary-button,
 .danger-button {
-  @apply min-h-9 gap-2 whitespace-nowrap px-4 text-sm font-medium;
-  border-radius: 999px;
+  @apply min-h-10 gap-2 whitespace-nowrap px-4 text-sm font-medium;
+  border-radius: var(--radius-md);
 }
 
 .form-input {
@@ -428,33 +418,6 @@ p {
 .app-shell {
   background: var(--color-page);
   isolation: isolate;
-}
-
-.app-pointer-wash {
-  position: fixed;
-  z-index: 2;
-  top: 0;
-  left: 0;
-  width: 340px;
-  height: 340px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(141, 24, 37, 0.12) 0%, rgba(141, 24, 37, 0.075) 24%, rgba(141, 24, 37, 0.035) 48%, transparent 72%);
-  filter: blur(10px);
-  opacity: 0;
-  pointer-events: none;
-  transform: translate3d(var(--pointer-x, -500px), var(--pointer-y, -500px), 0) translate(-50%, -50%);
-  transition: opacity 220ms ease, transform 190ms cubic-bezier(0.2, 0.7, 0.2, 1);
-  will-change: opacity, transform;
-}
-
-.app-pointer-wash[data-visible="true"] {
-  opacity: 0.4;
-}
-
-@media (prefers-reduced-motion: reduce), (pointer: coarse) {
-  .app-pointer-wash {
-    display: none;
-  }
 }
 
 @media (min-width: 1181px) {
@@ -618,7 +581,7 @@ p {
   white-space: nowrap;
   transition: color 170ms ease, background 170ms ease, transform 170ms ease;
 }
-.app-top-nav > a:hover { transform: translateY(-1px); background: #f0efed; color: var(--primary); }
+.app-top-nav > a:hover { transform: none; background: #f0efed; color: var(--primary); }
 .app-top-nav > a.is-active,
 .app-top-nav > a[aria-current="page"] { background: var(--primary); color: #fff; }
 .app-role-pill { min-height: 34px; border-radius: 999px; background: #e9e7e3; padding: 8px 12px; color: #494844; font-size: 11px; font-weight: 600; white-space: nowrap; }
@@ -636,15 +599,20 @@ p {
 .app-header button, .app-header a { transition: background-color var(--motion-base) var(--ease-standard), border-color var(--motion-base) var(--ease-standard), color var(--motion-base) var(--ease-standard), transform var(--motion-base) var(--ease-standard); }
 .app-header button:hover, .app-header a:hover { border-color: #c5c3bf; }
 
-.route-stage {
-  min-width: 0;
-  transform-origin: 50% 0;
-  animation: route-enter var(--motion-page) var(--ease-emphasized);
+.route-stage { min-width: 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .route-stage { animation: route-enter var(--motion-fast) var(--ease-standard); }
+  @keyframes route-enter {
+    from { opacity: .8; }
+    to { opacity: 1; }
+  }
 }
 
-@keyframes route-enter {
-  from { opacity: 0; transform: translate3d(0, 7px, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
+.app-shell :is(.app-top-nav, .app-secondary-nav, .app-tabbar-items) > a:focus-visible,
+.app-secondary-link:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -3px;
 }
 
 .ui-popover-enter {
@@ -661,11 +629,11 @@ p {
 .service-ticket-workspace { gap: 14px; }
 
 .page-kicker {
-  color: #77746f;
-  font-size: 10px;
+  color: var(--color-muted);
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: .09em;
-  text-transform: uppercase;
+  letter-spacing: .02em;
+  text-transform: none;
 }
 
 .page-title-card {
@@ -827,9 +795,9 @@ p {
 }
 
 .app-shell th {
-  background: #efeeeb !important;
-  color: #6a6863 !important;
-  font-size: 11px;
+  background: #f5f4f1;
+  color: #56544f;
+  font-size: 12px;
   font-weight: 650;
   letter-spacing: 0.015em;
   text-transform: none;
@@ -839,12 +807,13 @@ p {
   color: var(--color-text);
 }
 
-.app-shell main h1 {
-  color: #181818;
-  font-size: clamp(32px, 3vw, 44px);
-  font-weight: 620;
-  letter-spacing: -.05em;
-  line-height: 1.05;
+#main-content h1 {
+  color: var(--color-text);
+  font-size: clamp(23px, 2.2vw, 30px);
+  font-weight: 650;
+  letter-spacing: -.03em;
+  line-height: 1.25;
+  text-wrap: balance;
 }
 
 .app-shell main h2 {
@@ -865,8 +834,8 @@ p {
 
 .app-shell main .rounded-xl.border.bg-card:not(.dashboard-panel),
 .app-shell main .rounded-2xl.border.bg-card:not(.dashboard-panel) {
-  border-radius: 20px;
-  border-color: #eceae6;
+  border-radius: var(--radius-lg);
+  border-color: var(--border);
   background: #fff;
   box-shadow: var(--shadow-sm);
 }
@@ -897,9 +866,9 @@ p {
   background-color: #fff;
 }
 
-.app-shell :is(button, a):active { transform: translateY(1px) scale(0.985); }
-
-.app-shell :is(input, select, textarea) { border-radius: var(--radius-md); }
+.app-shell :is(input, select, textarea)[aria-invalid="true"] {
+  border-color: var(--color-danger) !important;
+}
 .app-shell :is(button, a):focus-visible { outline: 2px solid color-mix(in srgb, var(--color-accent) 55%, white); outline-offset: 2px; }
 
 .app-shell input,
@@ -1969,7 +1938,7 @@ p {
 .service-ticket-demo-table tbody td { padding-left: 16px; padding-right: 16px; vertical-align: middle; }
 
 .service-ticket-table-section { min-width: 0; }
-.service-ticket-table-frame { border: 1px solid #e5e2de; border-radius: var(--radius-lg); overflow-x: auto; }
+.service-ticket-table-frame { position: relative; border: 1px solid #e5e2de; border-radius: var(--radius-lg); overflow-x: auto; }
 .service-ticket-table-frame thead th { padding: 14px 16px; white-space: nowrap; }
 @media (max-width: 1180px) {
   .service-ticket-demo-table { min-width: 1280px; }
@@ -2008,6 +1977,10 @@ p {
   .service-ticket-state-filter { flex: 1; }
   .service-ticket-state-filter select { min-height: 42px; width: 100%; }
   .ticket-portal-hero { min-height: 68px; padding: 14px 16px; }
+  .ticket-portal-hero .secondary-button { width: auto; flex-shrink: 0; }
+  @media (max-width: 639px) {
+    .ticket-portal-hero .secondary-button { width: 44px; height: 44px; padding: 0; }
+  }
   .ticket-portal-choice-panel > h2 { padding: 13px 16px; }
   .ticket-portal-choice-grid { gap: 9px; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px; }
   .ticket-portal-choice { gap: 8px; min-height: 68px; padding: 10px; }
@@ -2018,7 +1991,10 @@ p {
   .ticket-portal-choice-copy span { font-size: 11px; }
   .ticket-portal-choice-trailing strong { font-size: 16px; }
   .ticket-portal-report-card { align-items: flex-start; flex-direction: column; padding: 18px; }
-  .service-ticket-page-heading { align-items: flex-start; }
+  .service-ticket-page-heading { align-items: stretch; flex-direction: column; gap: 12px; }
+  .service-ticket-page-heading .operation-board-actions { align-items: center; width: 100%; gap: 8px; }
+  .operation-board-actions .primary-button { flex: 1 1 auto; width: auto; padding-inline: 10px; }
+  .operation-board-actions .service-ticket-refresh { flex: 0 0 40px; }
   .service-ticket-page-title h1 { font-size: 22px; }
 }
 
@@ -2368,7 +2344,7 @@ main .overflow-x-auto > table td {
     -webkit-tap-highlight-color: transparent;
     transition: background-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard), transform var(--motion-fast) var(--ease-standard);
   }
-  .app-tabbar-items > :is(a, button):hover:not(.is-active) { transform: translateY(-1px); background: #faf8f6; }
+  .app-tabbar-items > :is(a, button):hover:not(.is-active) { transform: none; background: #faf8f6; }
   .app-tabbar-items > :is(a, button).is-active svg { color: var(--color-brand); }
   .app-tabbar-items > :is(a, button) svg { width: 20px; height: 20px; }
   .app-tabbar-items > :is(a, button) span { overflow: hidden; max-width: 100%; font-size: 10px; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
@@ -2733,4 +2709,35 @@ table.data-table .table-state { font-size: 13px; }
 @keyframes sidebar-tooltip-enter {
   from { opacity: 0; translate: -3px 0; }
   to { opacity: 1; translate: 0 0; }
+}
+
+@media (max-width: 540px) {
+  .app-topbar-brand > div > div:first-child { width: 96px; height: 38px; }
+  .app-topbar-brand > div > div:last-child { display: none; }
+  .app-topbar-brand img { width: 96px !important; }
+  .app-topbar-actions > a:not([title="Tài khoản"]) { min-width: 38px; }
+}
+
+@media (max-width: 640px) {
+  .ticket-create-form { padding-bottom: 86px; }
+  .ticket-steps > div { min-height: 48px; grid-template-columns: 24px minmax(0,1fr); gap: 6px; padding: 8px; }
+  .ticket-steps > div > span { width: 24px; height: 24px; }
+  .ticket-steps strong { font-size: 12px; white-space: normal; line-height: 1.3; }
+  .ticket-create-form .ticket-actions {
+    position: fixed;
+    inset: auto 0 calc(67px + max(0px, env(safe-area-inset-bottom) - 5px)) 0;
+    z-index: 32;
+    background: white;
+    border-radius: 0;
+    padding: 8px 12px;
+  }
+  .ticket-actions > div { grid-template-columns: minmax(75px, 1fr) minmax(0, 1.7fr); }
+  .ticket-actions button { white-space: normal; min-height: 44px; padding: 6px 8px; line-height: 1.3; font-size: 13px; }
+}
+
+.ticket-create-form [aria-invalid="true"] { border-color: #a6192e; }
+.ticket-create-form :is(input, select, textarea) { scroll-margin-block: 110px 180px; }
+@media (max-width: 640px) {
+  .ticket-create-heading { flex-wrap: nowrap; align-items: center; }
+  .ticket-create-heading > .secondary-button { flex: 0 0 auto; width: auto; }
 }
