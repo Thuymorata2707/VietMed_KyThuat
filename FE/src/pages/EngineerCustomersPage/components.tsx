@@ -662,16 +662,16 @@ function WorkHistoryCard({
   ].filter((row) => row.value);
 
   return (
-    <article className="grid min-w-0 gap-3 rounded-2xl border border-[#e4e4e7] bg-white p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+    <article className="grid min-w-0 gap-3 rounded-xl border border-[#e4e4e7] bg-white p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
       <div className="grid min-w-0 grid-cols-[36px_minmax(0,1fr)] gap-3">
         <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#f4f4f5] text-[#333333]">
           {item.kind === 'repair' ? <Wrench size={16} /> : item.kind === 'maintenance' ? <CalendarClock size={16} /> : item.kind === 'inventory' ? <ClipboardList size={16} /> : <Stethoscope size={16} />}
         </div>
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <strong className="min-w-0 [overflow-wrap:anywhere] text-sm font-extrabold text-[#1f1f1f]">{item.code || item.title}</strong>
-            <span className="rounded-md bg-[#f4f4f5] px-2 py-1 text-[11px] font-bold text-[#52525b]">{taskKindLabel(item.kind)}</span>
-            <span className="rounded-md border border-[#e4e4e7] px-2 py-1 text-[11px] font-bold text-[#555555]">{displayStatus(item.status)}</span>
+            <strong className="min-w-0 [overflow-wrap:anywhere] text-sm font-semibold text-[#1f1f1f]">{item.code || item.title}</strong>
+            <span className="whitespace-nowrap rounded-md bg-[#f4f4f5] px-2 py-1 text-[11px] font-bold text-[#52525b]">{taskKindLabel(item.kind)}</span>
+            <span className="whitespace-nowrap rounded-md border border-[#e4e4e7] px-2 py-1 text-[11px] font-bold text-[#555555]">{displayStatus(item.status)}</span>
           </div>
           <span className="mt-1 block [overflow-wrap:anywhere] text-xs text-[#666666]">
             {[formatDate(item.date), machineLabel, item.person].filter(Boolean).join(' · ') || item.title}
@@ -681,7 +681,7 @@ function WorkHistoryCard({
       </div>
 
       <div className="flex flex-wrap gap-2 pl-12 sm:pl-0">
-        <Button onClick={onToggle} type="button" variant="secondary">
+        <Button aria-expanded={isExpanded} onClick={onToggle} type="button" variant="secondary">
           {isExpanded ? 'Ẩn chi tiết' : 'Chi tiết'}
           <ChevronDown className={`transition ${isExpanded ? 'rotate-180' : ''}`} size={15} />
         </Button>
@@ -689,13 +689,13 @@ function WorkHistoryCard({
       </div>
 
       {isExpanded ? (
-        <div className="grid gap-3 rounded-2xl border border-[#e4e4e7] bg-white p-3 sm:ml-[46px]">
+        <div className="col-span-full grid min-w-0 gap-3 border-t border-border pt-3">
           {detailRows.length ? (
             <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
               {detailRows.map((row) => (
                 <div className="grid gap-1 rounded-xl bg-[#fafafa] px-3 py-2" key={row.label}>
-                  <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#8a8a8a]">{row.label}</span>
-                  <strong className="[overflow-wrap:anywhere] text-xs text-[#333333]">{row.value}</strong>
+                  <span className="text-xs font-medium text-muted-foreground">{row.label}</span>
+                  <strong className="[overflow-wrap:anywhere] text-sm font-medium text-[#333333]">{row.value}</strong>
                 </div>
               ))}
             </div>
@@ -703,9 +703,9 @@ function WorkHistoryCard({
           {longNotes.length ? (
             <div className="grid gap-2">
               {longNotes.map((row) => (
-                <div className="grid gap-1 rounded-xl border border-[#eeeeee] bg-white px-3 py-2" key={row.label}>
-                  <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#8a8a8a]">{row.label}</span>
-                  <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-xs font-medium leading-5 text-[#333333]">{row.value}</p>
+                <div className="grid min-w-0 gap-1 px-3 py-1" key={row.label}>
+                  <span className="text-xs font-medium text-muted-foreground">{row.label}</span>
+                  <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm font-medium leading-5 text-[#333333]">{row.value}</p>
                 </div>
               ))}
             </div>

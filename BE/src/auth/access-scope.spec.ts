@@ -19,3 +19,47 @@ describe('customerAccessWhere', () => {
     });
   });
 });
+
+describe('branch customer territory', () => {
+  const admin: RequestUser = {
+    id: 'admin',
+    email: 'admin@example.test',
+    roleId: 'role-admin',
+    roleName: 'admin',
+    regionId: 'legacy-id',
+    regionCode: 'HN',
+  };
+
+  it.each(['HN', 'HCM'])(
+    'uses the current province assignment for %s',
+    (code) => {
+      const scope = customerAccessWhere({
+        ...admin,
+        regionCode: code.toLowerCase(),
+      });
+      expect(scope).toEqual({
+        OR: [
+          { provinceRef: { is: { branch: { is: { code } } } } },
+          {
+            provinceId: null,
+            OR: [
+              { regionId: admin.regionId },
+              {
+                AND: [
+                  { regionId: null },
+                  { importReviewRegionId: admin.regionId },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+    },
+  );
+
+  it.each(['manager', 'engineer'])('preserves %s access', (roleName) => {
+    expect(customerAccessWhere({ ...admin, roleName })).toEqual(
+      customerAccessWhere({ ...admin, roleName, regionCode: null }),
+    );
+  });
+});

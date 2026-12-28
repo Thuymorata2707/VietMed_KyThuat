@@ -1,3 +1,4 @@
+import { CustomerCare, type FleetCustomer } from './CustomerCare';
 import { StatisticsGroups, StatisticsPanel } from './StatisticsPanel';
 import { DataTable } from '@/components/DataTable';
 import { PaginationBar } from '@/components/DataListControls';
@@ -63,7 +64,7 @@ export type WorkReportRow = {
   note: string | null;
 };
 
-type TechnicalReportGroup = {
+export type TechnicalReportGroup = {
   id: string;
   label: string;
   total: number;
@@ -126,6 +127,7 @@ type TechnicalReport = {
   };
   byEngineer: TechnicalReportGroup[];
   byCustomer: TechnicalReportGroup[];
+  fleet?: FleetCustomer[];
   byMachine: TechnicalMachineGroup[];
   byModel: TechnicalReportGroup[];
   rows: WorkReportRow[];
@@ -185,7 +187,7 @@ export function ReportsPage({ currentRole, user }: { currentRole: RoleName; user
   const [periodPreset, setPeriodPreset] = useState<'month' | 'quarter' | 'year' | 'fiveYears' | 'custom'>(() => inferPeriodPreset(from, to));
 
   const requestParams = useMemo(() => {
-    const params = new URLSearchParams({ from, to, view: 'workspace' });
+    const params = new URLSearchParams({ from, to, view: activeHubSection === 'customers' ? 'customers' : 'workspace' });
     if (statistics) params.set('scope', 'statistics');
     else if (scope !== 'all') params.set('scope', scope);
     if (byCompletion) params.set('basis', 'completed');
@@ -194,7 +196,7 @@ export function ReportsPage({ currentRole, user }: { currentRole: RoleName; user
     if (model) params.set('machineModelId', model);
     if (province) params.set('province', province);
     return params.toString();
-  }, [statistics, scope, byCompletion, customer, engineerId, from, model, province, to]);
+  }, [activeHubSection, statistics, scope, byCompletion, customer, engineerId, from, model, province, to]);
 
   const reportQuery = useQuery({
     enabled: !trips,
@@ -295,7 +297,7 @@ export function ReportsPage({ currentRole, user }: { currentRole: RoleName; user
           from={from}
           to={to}
           engineerId={engineerId}
-          actions={!statistics && (
+          actions={!statistics && activeHubSection !== 'customers' && (
             <Button variant="outline" disabled={!report} onClick={exportCsv} type="button">
             <Download size={16} />
             Xuất Excel
@@ -605,7 +607,9 @@ function ReportContent({ onChangeView, onOperationsFocus, onOpenCustomer, report
       </div>
     );
   }
-  if (view === 'customers') return <div className="grid items-start gap-4"><WorkGroupChart onSelect={onOpenCustomer} rows={report.byCustomer} title="Khách hàng phát sinh nhiều công việc" /><GroupTable onSelect={onOpenCustomer} rows={report.byCustomer} title="Chi tiết hoạt động khách hàng" /></div>;
+  if (view === 'customers') return (
+    <CustomerCare from={report.filters.from} to={report.filters.to} fleet={report.fleet} groups={report.byCustomer} rows={report.rows} onOpen={onOpenCustomer} />
+  );
   return <DetailTable rows={report.rows} />;
 }
 
@@ -672,65 +676,6 @@ function KindTable({ report }: { report: TechnicalReport }) {
         </div>
       </div> : <ChartEmpty message="Chưa có công việc phát sinh trong kỳ này." />}
     </Card>
-  );
-}
-
-function GroupTable({ linkRow, onSelect, rows, title }: { linkRow?: (row: TechnicalReportGroup) => string; onSelect?: (id: string) => void; rows: TechnicalReportGroup[]; title: string }) {
-  const pagination = usePagedRows(rows, title);
-
-  return (
-    <section className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
-      <TableTitle count={rows.length} title={title} />
-      <div className="overflow-x-auto">
-        <DataTable className="w-full min-w-[900px] text-left text-sm">
-          <thead className="text-xs uppercase text-[#667085]">
-            <tr>
-              <th className="border-b border-[#eef0f3] px-4 py-3">Tên</th>
-              <th className="border-b border-[#eef0f3] px-4 py-3">Hồ sơ</th>
-              <th className="border-b border-[#eef0f3] px-4 py-3">Lắp đặt</th>
-              <th className="border-b border-[#eef0f3] px-4 py-3">Sửa chữa</th>
-              <th className="border-b border-[#eef0f3] px-4 py-3">Bảo trì</th>
-              <th className="border-b border-[#eef0f3] px-4 py-3">Demo</th>
-              <th className="border-b border-[#eef0f3] px-4 py-3">Nhận/trả</th>
-              <th className="border-b border-[#eef0f3] px-4 py-3">Hỗ trợ ứng dụng</th>
-              <th className="border-b border-[#eef0f3] px-4 py-3">Khách / máy</th>
-              <th className="border-b border-[#eef0f3] px-4 py-3">Gần nhất</th>
-            </tr>
-          </thead>
-          <tbody>
-            {pagination.rows.map((row) => (
-              <tr className="hover:bg-[#fafafa]" key={row.id}>
-                <td className="border-b border-[#f1f2f4] px-4 py-3">
-                  {linkRow ? (
-                    <Link className="inline-flex items-center gap-1 font-semibold text-[#202124] transition hover:text-primary" to={linkRow(row)}>
-                      {row.label}<ArrowLeft className="rotate-180" size={14} />
-                    </Link>
-                  ) : onSelect ? (
-                    <button className="inline-flex items-center gap-1 font-semibold text-[#202124] transition hover:text-primary" onClick={() => onSelect(row.id)} type="button">
-                      {row.label}
-                      <ArrowLeft className="rotate-180" size={14} />
-                    </button>
-                  ) : (
-                    <span className="font-semibold text-[#202124]">{row.label}</span>
-                  )}
-                </td>
-                <td className="border-b border-[#f1f2f4] px-4 py-3 font-semibold">{row.total}</td>
-                <td className="border-b border-[#f1f2f4] px-4 py-3">{row.installation}</td>
-                <td className="border-b border-[#f1f2f4] px-4 py-3">{row.repair}</td>
-                <td className="border-b border-[#f1f2f4] px-4 py-3">{row.maintenance}</td>
-                <td className="border-b border-[#f1f2f4] px-4 py-3">{row.demo}</td>
-                <td className="border-b border-[#f1f2f4] px-4 py-3">{row.deviceService}</td>
-                <td className="border-b border-[#f1f2f4] px-4 py-3">{row.applicationSupport}</td>
-                <td className="border-b border-[#f1f2f4] px-4 py-3 text-[#667085]">{row.customers} khách · {row.machines} máy</td>
-                <td className="border-b border-[#f1f2f4] px-4 py-3 text-[#667085]">{formatDate(row.lastWorkedAt)}</td>
-              </tr>
-            ))}
-            <EmptyRow colSpan={10} show={!rows.length} />
-          </tbody>
-        </DataTable>
-      </div>
-      <ReportTablePager {...pagination} label="kết quả" />
-    </section>
   );
 }
 
@@ -1005,6 +950,7 @@ function DetailTable({ rows }: { rows: WorkReportRow[] }) {
 }
 
 function CustomerDetailView({ customerId, onBack, report }: { customerId: string; onBack: () => void; report: TechnicalReport }) {
+  const installed = report.fleet?.find(item => item.id === customerId)?.installed;
   const group = report.byCustomer.find((item) => item.id === customerId);
   const [kindFilter, setKindFilter] = useState<WorkKind | ''>('');
 
@@ -1060,13 +1006,14 @@ function CustomerDetailView({ customerId, onBack, report }: { customerId: string
         <span className="text-xs font-semibold uppercase tracking-wide text-primary">Báo cáo theo khách hàng</span>
         <h2 className="mt-1 text-2xl font-semibold text-[#202124]">{group.label}</h2>
         <p className="mt-1 text-sm font-medium text-[#667085]">
-          {group.total} việc · {group.machines} máy · gần nhất {formatDate(group.lastWorkedAt)} · {formatDate(report.filters.from)} - {formatDate(report.filters.to)}
+          {installed != null && `${installed} máy đang lắp · `}{group.total} việc · {group.machines} máy có việc trong kỳ · gần nhất {formatDate(group.lastWorkedAt)} · {formatDate(report.filters.from)} - {formatDate(report.filters.to)}
         </p>
-        <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
           <KindStat label="Lắp đặt" value={group.installation} />
           <KindStat label="Sửa chữa" value={group.repair} />
           <KindStat label="Bảo trì" value={group.maintenance} />
           <KindStat label="Demo" value={group.demo} />
+          <KindStat label="Nhận/trả" value={group.deviceService} />
           <KindStat label="Hỗ trợ ứng dụng" value={group.applicationSupport} />
         </div>
         {customerId && !customerId.startsWith('unknown') && customerId !== group.label ? (
@@ -1077,13 +1024,13 @@ function CustomerDetailView({ customerId, onBack, report }: { customerId: string
       </section>
 
       <section className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
-        <TableTitle count={machineRows.length} title={`Máy của ${group.label}`} />
+        <TableTitle count={machineRows.length} title={`Máy có việc trong kỳ · ${group.label}`} />
         {machineRows.length ? (
           <div className="overflow-x-auto">
             <DataTable className="w-full min-w-[860px] text-left text-sm">
               <thead className="text-xs uppercase text-[#667085]">
                 <tr>
-                  {['Máy', 'Model', 'Khách hàng', 'Tỉnh', 'Tổng', 'Lắp đặt', 'Sửa chữa', 'Bảo trì', 'Demo', 'Hỗ trợ ứng dụng', 'Gần nhất'].map((header) => (
+                  {['Máy', 'Model', 'Khách hàng', 'Tỉnh', 'Tổng', 'Lắp đặt', 'Sửa chữa', 'Bảo trì', 'Demo', 'Nhận/trả', 'Hỗ trợ ứng dụng', 'Gần nhất'].map((header) => (
                     <th className="border-b border-[#eef0f3] px-4 py-3" key={header}>{header}</th>
                   ))}
                 </tr>

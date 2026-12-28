@@ -1346,63 +1346,6 @@
   padding-left: 18px;
 }
 
-.task-repair-detail-grid {
-  display: grid;
-  gap: 10px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin: 0;
-}
-
-.task-repair-detail-grid div {
-  min-width: 0;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: #ffffff;
-  padding: 10px;
-}
-
-.task-repair-detail-grid dt {
-  color: #666666;
-  font-size: 12px;
-  margin-bottom: 4px;
-}
-
-.task-repair-detail-grid dd {
-  color: #1f1f1f;
-  font-weight: 650;
-  margin: 0;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
-.task-repair-detail-grid .wide-detail {
-  grid-column: 1 / -1;
-}
-
-.installed-device-table {
-  overflow-x: auto;
-}
-
-.installed-device-table table {
-  border-collapse: collapse;
-  min-width: 620px;
-  width: 100%;
-}
-
-.installed-device-table th,
-.installed-device-table td {
-  border-bottom: 1px solid #eeeeee;
-  color: #333333;
-  font-size: 13px;
-  padding: 9px 10px;
-  text-align: left;
-}
-
-.installed-device-table th {
-  color: #1f1f1f;
-  font-weight: 700;
-}
-
 .task-readonly-note {
   background: #fff8ed;
   border-color: #efd8a8;
@@ -1665,9 +1608,6 @@
     grid-template-columns: 1fr;
   }
 
-  .task-repair-detail-grid {
-    grid-template-columns: 1fr;
-  }
 
   .installation-device-row {
     grid-template-columns: 1fr;

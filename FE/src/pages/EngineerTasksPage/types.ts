@@ -232,6 +232,8 @@ export type InstallationTask = WorkReviewFields & {
   warrantyStartDate?: string | null;
   warrantyEndDate?: string | null;
   warrantyNote?: string | null;
+  checkedByNameSnapshot?: string | null;
+  usedParts?: WorkOperationPart[];
   handoverInstallerName?: string | null;
   handoverInstallerPosition?: string | null;
   handoverVehicle?: string | null;

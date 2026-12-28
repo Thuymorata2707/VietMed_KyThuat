@@ -62,6 +62,10 @@ export class ReportsController {
     assertPermission(user, PERMISSIONS.REPAIR_READ);
     assertPermission(user, PERMISSIONS.MAINTENANCE_READ);
     assertPermission(user, PERMISSIONS.DEMO_LOAN_READ);
+    if (query.view === 'customers') {
+      assertPermission(user, PERMISSIONS.CUSTOMER_READ);
+      assertPermission(user, PERMISSIONS.MACHINE_READ);
+    }
     return this.reportsService.getTechnicalReport(user, query);
   }
 

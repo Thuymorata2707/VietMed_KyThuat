@@ -308,8 +308,8 @@ export function taskDescription(task: EngineerTask) {
 
 export function taskCustomer(task: EngineerTask) {
   if (task.kind === 'installation') return task.customer?.name || task.machine?.customer?.name;
-  if (task.kind === 'repair') return task.usingDepartment || task.machine?.customer?.name;
-  if (task.kind === 'maintenance') return task.usingDepartment || task.machine?.customer?.name;
+  if (task.kind === 'repair') return task.customer?.name || task.usingDepartment || task.machine?.customer?.name;
+  if (task.kind === 'maintenance') return task.customer?.name || task.usingDepartment || task.machine?.customer?.name;
   return undefined;
 }
 

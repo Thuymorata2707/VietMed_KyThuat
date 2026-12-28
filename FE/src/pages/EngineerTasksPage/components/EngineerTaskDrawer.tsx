@@ -1,4 +1,4 @@
-import { DataTable } from '@/components/DataTable';
+import { TaskKindDetails } from './TaskKindDetails';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
@@ -6,10 +6,8 @@ import { ArrowRight, FileText, MapPin, Plus, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { GoogleMapsDirectionsButton } from '../../../components/VietnamAddressSelects';
 import { drawerFieldClass, drawerInputClass, drawerTextareaClass } from '../constants';
-import type { AttachmentType, ComponentAccessoryOption, EngineerTask, InstallationDeviceItem, TaskAttachment } from '../types';
+import type { AttachmentType, ComponentAccessoryOption, EngineerTask, TaskAttachment } from '../types';
 import {
-  deviceConditionLabel,
-  formatDate,
   reviewStatusLabel,
   statusLabel,
   taskCustomer,
@@ -20,7 +18,6 @@ import {
   taskSerialText,
   taskTitle,
   taskUpdateHref,
-  warrantyStatusLabel,
 } from '../utils';
 import { TaskAttachmentsPanel } from './TaskAttachmentsPanel';
 
@@ -120,16 +117,16 @@ export function EngineerTaskDrawer({
   onWorkLogTextChange,
 }: EngineerTaskDrawerProps) {
   return (
-    <div className="fixed inset-0 z-40 flex justify-center bg-[rgba(24,24,27,0.38)] p-4 max-[640px]:p-0" onClick={onClose} role="presentation">
+    <div className="fixed inset-0 z-[80] flex justify-center bg-[rgba(24,24,27,0.38)] p-4 max-[640px]:p-0" onClick={onClose} role="presentation">
       <aside
-        aria-modal="true"
-        className="grid h-full w-full max-w-[1280px] grid-rows-[auto_auto_auto_1fr] overflow-y-auto rounded-lg border border-[#e4e4e7] bg-white p-6 font-sans shadow-[0_24px_80px_rgba(15,23,42,0.2)] max-[640px]:rounded-none max-[640px]:border-0 max-[640px]:p-4"
+        aria-labelledby="engineer-task-title" aria-modal="true"
+        className="grid h-full w-full min-w-0 max-w-[1120px] grid-cols-[minmax(0,1fr)] content-start [overflow-wrap:anywhere] overflow-y-auto rounded-lg border border-[#e4e4e7] bg-white p-6 font-sans shadow-[0_24px_80px_rgba(15,23,42,0.2)] max-[640px]:rounded-none max-[640px]:border-0 max-[640px]:p-4"
         onClick={(event) => event.stopPropagation()}
         role="dialog"
       >
         <DrawerHeader onClose={onClose} task={task} />
         <DrawerSummary task={task} />
-        <TaskKindDetails task={task} />
+        <div className="mt-5"><TaskKindDetails task={task} /></div>
         {loadingTaskDetail ? <div className="mt-3 rounded-lg border border-[#d9e5ea] bg-[#f7fafb] px-3 py-2 text-sm text-[#52616a]">Đang tải đầy đủ thông tin phiếu…</div> : null}
         {taskDetailError ? <div className="mt-3 rounded-lg border border-[#efd8a8] bg-[#fff8ed] px-3 py-2 text-sm text-[#9b5a17]" role="alert">{taskDetailError}</div> : null}
         <EngineerWorkBench
@@ -187,7 +184,7 @@ function DrawerHeader({ onClose, task }: { onClose: () => void; task: EngineerTa
         <span className="text-[12px] font-bold text-[#18181b]">{taskKindLabel(task.kind)}</span>
         <h2 className="mt-1 text-[clamp(22px,2.4vw,30px)] leading-[1.12] tracking-[-0.04em] text-[#1f1f1f] [text-wrap:balance]">{taskTitle(task)}</h2>
       </div>
-      <button className="task-close h-[34px] w-[34px] rounded-lg border border-[#e5e5e5] bg-[#f4f7fb] text-[#333333]" onClick={onClose} title="Đóng" type="button">
+      <button className="task-close shrink-0 h-[34px] w-[34px] rounded-lg border border-[#e5e5e5] bg-[#f4f7fb] text-[#333333]" onClick={onClose} title="Đóng" type="button">
         <X size={16} />
       </button>
     </div>
@@ -508,188 +505,11 @@ function RouteAndDailySummary({ address, summary }: { address: string; summary: 
   );
 }
 
-function TaskKindDetails({ task }: { task: EngineerTask }) {
-  return (
-    <>
-      {task.kind === 'repair' ? <RepairDetails task={task} /> : null}
-      {task.kind === 'maintenance' ? <MaintenanceDetails task={task} /> : null}
-      {task.kind === 'maintenance' && task.checklist?.length ? <SimpleListBlock items={task.checklist} title="Checklist bảo trì" /> : null}
-      {task.kind === 'installation' && task.accessories?.length ? <SimpleListBlock items={task.accessories} title="Phụ kiện lắp đặt" /> : null}
-      {task.kind === 'installation' ? <InstallationDetails task={task} /> : null}
-    </>
-  );
-}
-
-function RepairDetails({ task }: { task: Extract<EngineerTask, { kind: 'repair' }> }) {
-  return (
-    <div className="task-info-block">
-      <h3>Thông tin phiếu sửa chữa tại chỗ</h3>
-      <dl className="task-repair-detail-grid">
-        <DetailItem label="Ngày tiếp nhận" value={task.reportedAt ? formatDate(task.reportedAt) : '-'} />
-        <DetailItem label="Ngày dự kiến sửa chữa" value={task.scheduledDate ? formatDate(task.scheduledDate) : '-'} />
-        <DetailItem label="Ngày kết thúc sửa chữa" value={task.completedAt ? formatDate(task.completedAt) : '-'} />
-        <DetailItem label="Mức độ ưu tiên" value={priorityLabel(task.priority)} />
-        <DetailItem label="Người tạo phiếu" value={task.createdBy?.fullName || task.createdBy?.email || '-'} />
-        <DetailItem label="Kỹ sư phụ trách" value={task.assignments?.map((assignment) => assignment.engineer?.fullName || assignment.engineer?.email).filter(Boolean).join(', ') || task.engineer?.fullName || task.engineer?.email || '-'} />
-        <DetailItem label="Đơn vị sử dụng" value={task.usingDepartment || '-'} />
-        <DetailItem label="Người đại diện" value={task.representative || '-'} />
-        <DetailItem label="Chức vụ người đại diện" value={task.representativePosition || '-'} />
-        <DetailItem label="Số điện thoại" value={task.contactPhone || '-'} />
-        <DetailItem label="Địa chỉ" value={task.address || '-'} wide />
-        <DetailItem label="Tên thiết bị" value={task.deviceName || task.machine?.modelName || '-'} />
-        <DetailItem label="Model" value={task.modelName || task.machine?.modelName || '-'} />
-        <DetailItem label="S/N" value={task.serialNumber || task.machine?.serialNumber || '-'} />
-        <DetailItem label="Bảo hành" value={warrantyStatusLabel(task.warrantyStatus)} />
-        <DetailItem label="Thời hạn bảo hành" value={task.warrantyTerm || '-'} />
-        <DetailItem label="Mô tả lỗi" value={task.description || '-'} wide />
-        <DetailItem label="Kiểm tra tình trạng thiết bị" value={task.conditionAssessment || '-'} wide />
-        <DetailItem label="Phụ kiện tiếp nhận" value={task.receivedAccessories || '-'} wide />
-        <DetailItem label="Nguyên nhân sơ bộ" value={task.preliminaryCause || '-'} wide />
-        <DetailItem label="Phương pháp sửa chữa" value={task.repairMethod || '-'} wide />
-        <DetailItem label="Hư hỏng, khắc phục và chi phí" value={task.repairCostItems || '-'} wide />
-        <DetailItem label="Tổng chi phí sửa chữa" value={task.totalRepairCost || '-'} />
-        <DetailItem label="Chi phí bằng chữ" value={task.repairCostInWords || '-'} />
-        <DetailItem label="Kết quả xử lý" value={task.resultNote || '-'} wide />
-        <DetailItem label="Phản hồi khách hàng" value={task.customerFeedback || '-'} wide />
-      </dl>
-    </div>
-  );
-}
-
-function MaintenanceDetails({ task }: { task: Extract<EngineerTask, { kind: 'maintenance' }> }) {
-  return (
-    <div className="task-info-block">
-      <h3>Thông tin phiếu bảo trì</h3>
-      <dl className="task-repair-detail-grid">
-        <DetailItem label="Loại bảo trì" value={maintenanceTypeLabel(task.type)} />
-        <DetailItem label="Ngày bảo trì" value={task.scheduledDate ? formatDate(task.scheduledDate) : '-'} />
-        <DetailItem label="Lịch bảo trì tiếp theo" value={task.nextDueDate ? formatDate(task.nextDueDate) : '-'} />
-        <DetailItem label="Kỹ sư phụ trách" value={task.assignments?.map((assignment) => assignment.engineer?.fullName || assignment.engineer?.email).filter(Boolean).join(', ') || task.engineer?.fullName || task.engineer?.email || '-'} />
-        <DetailItem label="Đơn vị sử dụng" value={task.usingDepartment || '-'} />
-        <DetailItem label="Người đại diện" value={task.representative || '-'} />
-        <DetailItem label="Số điện thoại" value={task.contactPhone || '-'} />
-        <DetailItem label="Địa chỉ" value={task.address || task.customer?.fullAddress || task.customer?.address || '-'} wide />
-        <DetailItem label="Tên thiết bị" value={task.deviceName || task.machine?.modelName || '-'} />
-        <DetailItem label="Model" value={task.modelName || task.machine?.modelName || '-'} />
-        <DetailItem label="S/N" value={task.serialNumber || task.machine?.serialNumber || '-'} />
-        <DetailItem label="Checklist công việc" value={task.checklist?.join('\n') || '-'} wide />
-        <DetailItem label="Phụ kiện tiếp nhận" value={task.receivedAccessories || '-'} wide />
-        <DetailItem label="Ghi chú bảo trì" value={task.description || '-'} wide />
-        <DetailItem label="Kết quả bảo trì" value={task.resultNote || '-'} wide />
-      </dl>
-    </div>
-  );
-}
-
-function InstallationDetails({ task }: { task: Extract<EngineerTask, { kind: 'installation' }> }) {
-  const deviceItems = task.installedDeviceItems || [];
-
-  return (
-    <div className="task-info-block">
-      <h3>Phiếu bàn giao và bảo hành thiết bị</h3>
-      <dl className="task-repair-detail-grid">
-        <DetailItem label="Ngày lắp đặt" value={task.installedAt ? formatDate(task.installedAt) : '-'} />
-        <DetailItem label="Kỹ sư thực hiện" value={task.assignments?.map((assignment) => assignment.engineer?.fullName || assignment.engineer?.email).filter(Boolean).join(', ') || task.installedBy?.fullName || '-'} />
-        <DetailItem label="Khách hàng" value={task.customer?.name || task.machine?.customer?.name || '-'} />
-        <DetailItem label="Người lắp đặt" value={task.handoverInstallerName || '-'} />
-        <DetailItem label="Chức vụ bên bàn giao" value={task.handoverInstallerPosition || '-'} />
-        <DetailItem label="Phương tiện đi" value={task.handoverVehicle || '-'} />
-        <DetailItem label="Ngày đi" value={task.handoverDepartureDate ? formatDate(task.handoverDepartureDate) : '-'} />
-        <DetailItem label="Địa chỉ lắp đặt" value={task.receiverInstallAddress || '-'} wide />
-        <DetailItem label="Người đại diện" value={task.receiverRepresentative || '-'} />
-        <DetailItem label="Chức vụ bên nhận" value={task.receiverPosition || '-'} />
-        <DetailItem label="SĐT bên nhận" value={task.receiverPhone || '-'} />
-        <DetailItem label="Tình trạng thiết bị" value={deviceConditionLabel(task.deviceCondition, task.deviceConditionNote)} wide />
-        <DetailItem label="Bắt đầu bảo hành" value={task.warrantyStartDate || task.warrantyCard?.startDate ? formatDate((task.warrantyStartDate || task.warrantyCard?.startDate)!) : '-'} />
-        <DetailItem label="Kết thúc bảo hành" value={task.warrantyEndDate || task.warrantyCard?.endDate ? formatDate((task.warrantyEndDate || task.warrantyCard?.endDate)!) : '-'} />
-        <DetailItem label="Ghi chú bảo hành" value={task.warrantyNote || task.warrantyCard?.note || '-'} wide />
-        <DetailItem label="Ghi chú lắp đặt" value={task.note || '-'} wide />
-      </dl>
-      {deviceItems.length ? <InstalledDeviceItemsTable items={deviceItems} /> : null}
-    </div>
-  );
-}
-
-function priorityLabel(value?: string | null) {
-  if (value === 'URGENT') return 'Khẩn cấp';
-  if (value === 'HIGH') return 'Cao';
-  if (value === 'LOW') return 'Thấp';
-  if (value === 'NORMAL') return 'Bình thường';
-  return value || '-';
-}
-
-function maintenanceTypeLabel(value?: string | null) {
-  if (value === 'PERIODIC') return 'Định kỳ';
-  if (value === 'WARRANTY') return 'Bảo hành';
-  if (value === 'CONTRACT') return 'Hợp đồng';
-  if (value === 'INTERNAL') return 'Nội bộ';
-  if (value === 'OTHER') return 'Khác';
-  return value || '-';
-}
-
-function SimpleListBlock({ items, title }: { items: string[]; title: string }) {
-  return (
-    <div className="task-info-block">
-      <h3>{title}</h3>
-      <ul>
-        {items.map((item) => (
-          <li key={item}>{item}</li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-function DetailItem({ label, value, wide = false }: { label: string; value: string; wide?: boolean }) {
-  return (
-    <div className={wide ? 'wide-detail' : undefined}>
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-    </div>
-  );
-}
-
-function InstalledDeviceItemsTable({ items }: { items: InstallationDeviceItem[] }) {
-  return (
-    <div className="installed-device-table">
-      <DataTable>
-        <thead>
-          <tr>
-            <th>Vai trò</th>
-            <th>Tên hàng</th>
-            <th>Model</th>
-            <th>S/N</th>
-            <th>NSX</th>
-            <th>SL</th>
-            <th>Bảo hành</th>
-            <th>Phụ kiện</th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((item, index) => (
-            <tr key={`${item.itemName}-${index}`}>
-              <td>{item.isPrimary ? 'Máy chính' : 'Thiết bị'}</td>
-              <td>{item.itemName || '-'}</td>
-              <td>{item.model || '-'}</td>
-              <td>{item.serialNumber || '-'}</td>
-              <td>{item.manufactureDate ? formatDate(item.manufactureDate) : '-'}</td>
-              <td>{item.quantity || 1}</td>
-              <td>{item.warrantyPeriod || '-'}</td>
-              <td>{typeof item.accessoriesText === 'string' ? item.accessoriesText : '-'}</td>
-            </tr>
-          ))}
-        </tbody>
-      </DataTable>
-    </div>
-  );
-}
-
 function OpenUpdatePagePanel({ task }: { task: EngineerTask }) {
   return (
     <section className="rounded-xl border border-[#e7c8ca] bg-[#fdf8f8] p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <span className="text-xs font-semibold uppercase tracking-[0.08em] text-[#8d1825]">Cập nhật phiếu</span>
           <h3 className="mt-1 text-base font-bold text-[#172554]">Cập nhật phiếu</h3>
         </div>
         <Link className="task-action" to={taskUpdateHref(task)}>

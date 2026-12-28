@@ -11,6 +11,7 @@ import {
   WeeklyReportStatus,
 } from '@prisma/client';
 import {
+  customerTerritoryWhere,
   demoLoanAccessWhere,
   installationAccessWhere,
   isAdmin,
@@ -179,8 +180,8 @@ export class WeeklyReportsService {
           AND: [
             {
               OR: [
-                { customer: { regionId: user.regionId } },
-                { machine: { customer: { regionId: user.regionId } } },
+                { customer: customerTerritoryWhere(user) },
+                { machine: { customer: customerTerritoryWhere(user) } },
                 {
                   AND: [
                     { customerId: null },

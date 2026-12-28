@@ -1,7 +1,9 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { ApplicationSupportWorkType, Prisma } from '@prisma/client';
 import {
+  customerTerritoryWhere,
   customerAccessWhere,
+  machineAccessWhere,
   demoLoanAccessWhere,
   deviceServiceTicketAccessWhere,
   installationAccessWhere,
@@ -315,6 +317,43 @@ export class ReportsService {
     };
   }
 
+  async customerFleet(
+    user: RequestUser,
+    customerId?: string,
+    province?: string,
+    model?: string,
+  ) {
+    const machines: Prisma.MachineWhereInput = {
+      AND: [
+        machineAccessWhere(user),
+        { inventoryStatus: 'INSTALLED', status: { not: 'INACTIVE' } },
+        ...(model ? [{ OR: [
+          { machineModelId: model }, { modelName: model },
+          { machineModel: { is: { OR: [{ code: model }, { name: model }, { displayName: model }] } } },
+        ] }] : []),
+      ],
+    };
+    const customers = await this.prisma.customer.findMany({
+      where: {
+        AND: [
+          customerAccessWhere(user),
+          ...(customerId ? [{ OR: [{ id: customerId }, { name: customerId }, { shortName: customerId }] }] : []),
+          ...(province ? [{ province }] : []),
+        ],
+      },
+      select: {
+        id: true, name: true, province: true, contactPerson: true,
+        contactPhone: true, phone: true,
+        primaryEngineer: { select: { fullName: true } },
+        _count: { select: { machines: { where: machines } } },
+      },
+    });
+    return customers.map(({ _count, primaryEngineer, contactPhone, phone, ...item }) => ({
+      ...item, installed: _count.machines, engineer: primaryEngineer?.fullName,
+      phone: contactPhone || phone,
+    }));
+  }
+
   async getTechnicalReport(
     user: RequestUser,
     query: Record<string, string | undefined> = {},
@@ -325,7 +364,8 @@ export class ReportsService {
     const extra: WorkReportRow['kind'][] = ['deviceService', 'applicationSupport'];
     const scope = query.scope;
     const register = query.view === 'register';
-    const workspace = query.view === 'workspace';
+    const care = query.view === 'customers';
+    const workspace = query.view === 'workspace' || care;
     const includes = (kind: WorkReportRow['kind']) => {
       if (scope === 'statistics') return kind === 'repair' || kind === 'maintenance' || kind === 'installation';
       if (scope === 'core') return core.includes(kind);
@@ -561,7 +601,7 @@ export class ReportsService {
     ]);
 
     const rows = allRows.filter(
-      (row) => this.matchesModel(row, machineModelId),
+      (row) => (!care || row.status !== 'CANCELLED') && this.matchesModel(row, machineModelId),
     ).map((row) => {
       if (byCompletion && row.completedAt) {
         row.activityDate = row.date;
@@ -610,6 +650,7 @@ export class ReportsService {
     return {
       filters,
       summary,
+      ...(care ? { fleet: await this.customerFleet(user, customerKey, province, modelKey) } : {}),
       byEngineer: this.groupTechnicalRows(
         rows.flatMap((row) => {
           const participants = this.workRowEngineers(row);
@@ -2436,8 +2477,8 @@ export class ReportsService {
     if (user.roleName === 'admin' || user.roleName === 'manager') {
       return {
         OR: [
-          { customer: { regionId: user.regionId } },
-          { machine: { customer: { regionId: user.regionId } } },
+          { customer: customerTerritoryWhere(user) },
+          { machine: { customer: customerTerritoryWhere(user) } },
           {
             AND: [
               { customerId: null },

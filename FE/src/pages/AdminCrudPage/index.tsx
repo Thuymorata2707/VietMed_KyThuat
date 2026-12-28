@@ -94,7 +94,7 @@ export function AdminCrudPage({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [pagination, setPagination] = useState<PaginationState | null>(null);
   const [customerStats, setCustomerStats] = useState<CustomerStats>({ active: 0, assigned: 0, withMachines: 0 });
-  const [customerView, setCustomerView] = useState<'cards' | 'table'>('table');
+  const [customerView, setCustomerView] = useState<'cards' | 'table'>(() => window.matchMedia?.('(max-width: 760px)').matches ? 'cards' : 'table');
   const [page, setPage] = useState(1);
   const [pageJump, setPageJump] = useState('1');
   const [pageSize, setPageSize] = useState(20);
@@ -553,7 +553,7 @@ export function AdminCrudPage({
                   <th>Kỹ sư quản lý</th>
                   <th>Máy</th>
                   <th>Trạng thái</th>
-                  {canUpdate || canDelete ? <th className="actions-column"></th> : null}
+                  {canUpdate || canDelete ? <th className="actions-column">Thao tác</th> : null}
                 </tr>
               </thead>
               <tbody>
@@ -1656,13 +1656,13 @@ function CustomerTableRow({
   const type = displayLabel(String(readPath(row, 'customerType') ?? ''));
   const salesChannel = String(readPath(row, 'salesChannel') ?? '');
   const dealerName = formatDisplayValue(readPath(row, 'dealer.name'));
-  const address = [readPath(row, 'address'), readPath(row, 'locality'), readPath(row, 'ward'), readPath(row, 'district'), readPath(row, 'provinceRef.name') || readPath(row, 'province')]
+  const address = [readPath(row, 'address'), readPath(row, 'locality'), readPath(row, 'ward'), readPath(row, 'district')]
     .filter(Boolean)
     .map((value) => String(value))
     .join(', ');
   const province = formatDisplayValue(readPath(row, 'provinceRef.name') || readPath(row, 'province'));
   const branch = formatDisplayValue(readPath(row, 'provinceRef.branch.name'));
-  const phone = formatDisplayValue(readPath(row, 'contactPhone') || readPath(row, 'phone'));
+  const phone = formatDisplayValue(readPath(row, 'contactPhone') || readPath(row, 'phone')).replace(/^'(?=\d)/, '');
   const contact = formatDisplayValue(readPath(row, 'contactPerson'));
   const engineers = customerEngineerNames(row);
   const machineCount = Number(readPath(row, '_count.machines') ?? 0);
@@ -1677,6 +1677,7 @@ function CustomerTableRow({
       className="clickable-row customer-table-row"
       onClick={onSelect}
       onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return;
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
           onSelect();
@@ -1693,24 +1694,24 @@ function CustomerTableRow({
           </span>
           {type === 'Đại lý' ? (
             <small className="customer-channel-line">Đại lý phân phối · {Number(readPath(row, '_count.dealerCustomers') ?? 0)} khách hàng</small>
-          ) : (
+          ) : salesChannel ? (
             <small className="customer-channel-line">
               {salesChannel === 'DIRECT' ? 'Bán trực tiếp' : salesChannel === 'DEALER' ? `Qua ${dealerName !== '-' ? dealerName : 'đại lý'}` : 'Chưa xác định kênh'}
             </small>
-          )}
-          {address ? <small title={address}>{address}</small> : null}
+          ) : null}
+          {address && address !== province ? <small className="customer-address" title={address}>{address}</small> : null}
         </div>
       </td>
       <td>
         <div className="customer-stack-cell customer-stack-cell--compact">
           <strong title={province}>{province}</strong>
-          <small title={branch}>{branch}</small>
+          {branch !== '-' && branch !== province.replace(/^(Thành phố|Tỉnh) /i, '') && <small title={branch}>{branch}</small>}
         </div>
       </td>
       <td>
         <div className="customer-stack-cell customer-stack-cell--compact">
-          <strong>{contact}</strong>
-          <small title={phone}>{phone}</small>
+          <strong>{contact !== '-' ? contact : phone !== '-' ? phone : '—'}</strong>
+          {contact !== '-' && phone !== '-' && <small title={phone}>{phone}</small>}
           {readPath(row, 'contactEmail') ? <small title={String(readPath(row, 'contactEmail'))}>{String(readPath(row, 'contactEmail'))}</small> : null}
         </div>
       </td>

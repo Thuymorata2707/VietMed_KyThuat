@@ -98,3 +98,38 @@ it('preserves the selected topic on a second tap and swaps only the relevant fil
   expect(screen.getByLabelText('Mốc thống kê')).toBeInTheDocument();
   expect(screen.getByRole('navigation', { name: 'Nhóm thống kê' })).toBe(groups);
 });
+
+it('separates installed machines from period activity and opens customer work', async () => {
+  vi.mocked(apiFetch).mockResolvedValue({
+    filters: { from: '2026-12-01', to: '2026-12-31' },
+    fleet: [
+      { id: 'a', name: 'Bệnh viện A', installed: 12, phone: '0912 345 678' },
+      { id: 'b', name: 'Phòng khám B', installed: 1 },
+    ],
+    byCustomer: [{ id: 'b', label: 'Phòng khám B', total: 2, repair: 2, machines: 1 }],
+    byMachine: [],
+    rows: ['PENDING', 'COMPLETED'].map((status, index) => ({
+      id: String(index), customerId: 'b', kind: 'repair', status, date: '2026-12-05',
+    })),
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={['/reports?view=customers']}>
+        <ReportsPage currentRole="admin" user={{ id: 'test', email: 'qa@example.invalid' }} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByRole('link', { name: '0912345678' })).toHaveAttribute('href', 'tel:0912345678');
+  expect(apiFetch).toHaveBeenCalledWith(expect.stringContaining('view=customers'), expect.anything());
+  const ranking = screen.getByLabelText('Xếp hạng khách hàng');
+  fireEvent.change(ranking, { target: { value: 'quiet' } });
+  expect(screen.queryByText('2 việc')).toBeNull();
+  fireEvent.change(ranking, { target: { value: 'open' } });
+  expect(screen.getByText(/1 chưa xong/)).toBeInTheDocument();
+  const search = screen.getByLabelText('Tìm khách hàng trong xếp hạng');
+  fireEvent.change(search, { target: { value: 'benh vien' } });
+  expect(screen.getByText('Không có khách hàng phù hợp.')).toBeInTheDocument();
+  fireEvent.change(search, { target: { value: 'phong kham' } });
+  fireEvent.click(screen.getByText('2 việc'));
+  expect(screen.getByText(/1 máy đang lắp · 2 việc · 1 máy có việc trong kỳ/)).toBeInTheDocument();
+});

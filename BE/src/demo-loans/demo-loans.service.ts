@@ -21,6 +21,7 @@ import {
   RepairStatus,
 } from '@prisma/client';
 import {
+  customerTerritoryWhere,
   demoLoanAccessWhere,
   isAdmin,
   isEngineer,
@@ -984,15 +985,14 @@ export class DemoLoansService {
 
   private async ensureCustomer(customerId: string, user?: RequestUser) {
     const customer = await this.prisma.customer.findUnique({
-      where: { id: customerId },
+      where: {
+        id: customerId,
+        AND: user && (isAdmin(user) || isManager(user))
+          ? customerTerritoryWhere(user)
+          : undefined,
+      },
     });
     if (!customer) throw new BadRequestException('Customer does not exist');
-    if (
-      (isAdmin(user) || isManager(user)) &&
-      customer.regionId !== user?.regionId
-    ) {
-      throw new ForbiddenException('Customer is outside your region');
-    }
     return customer;
   }
 

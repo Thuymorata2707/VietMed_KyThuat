@@ -14,6 +14,23 @@ export function isEngineer(user?: RequestUser): boolean {
   return normalizeRoleName(user?.roleName) === 'engineer';
 }
 
+// A branch administers its assigned provinces. Only records without a
+// province keep their legacy region or import-review ownership.
+export function customerTerritoryWhere(
+  user: RequestUser,
+  legacy: Prisma.CustomerWhereInput = { regionId: user.regionId },
+): Prisma.CustomerWhereInput {
+  const code = user.regionCode?.trim().toUpperCase();
+  if (!isAdmin(user) || (code !== 'HN' && code !== 'HCM')) return legacy;
+
+  return {
+    OR: [
+      { provinceRef: { is: { branch: { is: { code } } } } },
+      { provinceId: null, ...legacy },
+    ],
+  };
+}
+
 export function machineAccessWhere(
   user?: RequestUser,
 ): Prisma.MachineWhereInput {
@@ -24,7 +41,7 @@ export function machineAccessWhere(
   if (isAdmin(user) || isManager(user)) {
     return {
       OR: [
-        { customer: { regionId: user.regionId } },
+        { customer: customerTerritoryWhere(user) },
         { installedBy: { regionId: user.regionId } },
         { primaryEngineer: { regionId: user.regionId } },
         {
@@ -74,12 +91,12 @@ export function customerAccessWhere(
   }
 
   if (isAdmin(user) || isManager(user)) {
-    return {
+    return customerTerritoryWhere(user, {
       OR: [
         { regionId: user.regionId },
         { AND: [{ regionId: null }, { importReviewRegionId: user.regionId }] },
       ],
-    };
+    });
   }
 
   if (isEngineer(user)) {
@@ -108,10 +125,8 @@ export function repairAccessWhere(user?: RequestUser): Prisma.RepairWhereInput {
   if (isAdmin(user) || isManager(user)) {
     return {
       OR: [
-        { customer: { regionId: user.regionId } },
-        { customer: { regionId: null, importReviewRegionId: user.regionId } },
-        { machine: { customer: { regionId: user.regionId } } },
-        { machine: { customer: { regionId: null, importReviewRegionId: user.regionId } } },
+        { customer: customerAccessWhere(user) },
+        { machine: { customer: customerAccessWhere(user) } },
         {
           AND: [
             { customerId: null },
@@ -119,7 +134,11 @@ export function repairAccessWhere(user?: RequestUser): Prisma.RepairWhereInput {
             {
               OR: [
                 { engineer: { regionId: user.regionId } },
-                { assignments: { some: { engineer: { regionId: user.regionId } } } },
+                {
+                  assignments: {
+                    some: { engineer: { regionId: user.regionId } },
+                  },
+                },
                 { createdBy: { regionId: user.regionId } },
               ],
             },
@@ -155,10 +174,8 @@ export function maintenanceAccessWhere(
   if (isAdmin(user) || isManager(user)) {
     return {
       OR: [
-        { customer: { regionId: user.regionId } },
-        { customer: { regionId: null, importReviewRegionId: user.regionId } },
-        { machine: { customer: { regionId: user.regionId } } },
-        { machine: { customer: { regionId: null, importReviewRegionId: user.regionId } } },
+        { customer: customerAccessWhere(user) },
+        { machine: { customer: customerAccessWhere(user) } },
         {
           AND: [
             { customerId: null },
@@ -166,7 +183,11 @@ export function maintenanceAccessWhere(
             {
               OR: [
                 { engineer: { regionId: user.regionId } },
-                { assignments: { some: { engineer: { regionId: user.regionId } } } },
+                {
+                  assignments: {
+                    some: { engineer: { regionId: user.regionId } },
+                  },
+                },
               ],
             },
           ],
@@ -200,10 +221,7 @@ export function installationAccessWhere(
 
   if (isAdmin(user) || isManager(user)) {
     return {
-      OR: [
-        { customer: { regionId: user.regionId } },
-        { customer: { regionId: null, importReviewRegionId: user.regionId } },
-      ],
+      OR: [{ customer: customerAccessWhere(user) }],
     };
   }
 
@@ -229,7 +247,7 @@ export function demoLoanAccessWhere(
   }
 
   if (isAdmin(user) || isManager(user)) {
-    return { customer: { regionId: user.regionId } };
+    return { customer: customerTerritoryWhere(user) };
   }
 
   if (isEngineer(user)) {
@@ -254,8 +272,8 @@ export function deviceServiceTicketAccessWhere(
   if (isAdmin(user) || isManager(user)) {
     return {
       OR: [
-        { customer: { regionId: user.regionId } },
-        { machine: { customer: { regionId: user.regionId } } },
+        { customer: customerTerritoryWhere(user) },
+        { machine: { customer: customerTerritoryWhere(user) } },
         {
           AND: [
             { customerId: null },
@@ -298,8 +316,8 @@ export function inventoryMovementAccessWhere(
   if (isAdmin(user) || isManager(user)) {
     return {
       OR: [
-        { customer: { regionId: user.regionId } },
-        { machine: { customer: { regionId: user.regionId } } },
+        { customer: customerTerritoryWhere(user) },
+        { machine: { customer: customerTerritoryWhere(user) } },
         {
           AND: [
             { customerId: null },

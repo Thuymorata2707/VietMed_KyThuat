@@ -244,3 +244,21 @@ describe('Technical report response sizes', () => {
     expect(engineers).not.toHaveBeenCalled();
   });
 });
+
+it('counts installed machines independently of tickets within customer and machine access', async () => {
+  const findMany = jest.fn().mockResolvedValue([
+    { id: 'a', name: 'PK A', _count: { machines: 3 }, phone: '123', primaryEngineer: null },
+  ]);
+  const service = new ReportsService({ customer: { findMany } } as never);
+  const user = { id: 'e', roleName: 'engineer' } as never;
+  expect(await service.customerFleet(user, 'a', 'Hà Nội', 'M')).toEqual([
+    expect.objectContaining({ id: 'a', installed: 3, phone: '123' }),
+  ]);
+  const { where, select } = findMany.mock.calls[0][0];
+  expect(where.AND[0].OR).toContainEqual({ primaryEngineerId: 'e' });
+  expect(where.AND).toContainEqual({ province: 'Hà Nội' });
+  const filters = select._count.select.machines.where.AND;
+  expect(filters[0].OR).toContainEqual({ installedById: 'e' });
+  expect(filters[1]).toEqual({ inventoryStatus: 'INSTALLED', status: { not: 'INACTIVE' } });
+  expect(filters[2].OR).toContainEqual({ machineModelId: 'M' });
+});

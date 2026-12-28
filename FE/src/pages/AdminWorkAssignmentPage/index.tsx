@@ -1,3 +1,4 @@
+import { TicketPreviewModal } from '@/components/TicketPreviewModal';
 import { NativeSelect } from '@/components/ui/native-select';
 import { PaginationBar, SearchField } from '@/components/DataListControls';
 import { Textarea } from '@/components/ui/textarea';
@@ -670,6 +671,7 @@ function WorkDispatchRow({
   reviewNote: string;
   reviewingKey: string;
 }) {
+  const [previewOpen, setPreviewOpen] = useState(false);
   const closed = isClosed(item.status);
   const pendingReview = item.reviewStatus === 'PENDING';
   const deleteRequest = isDeleteRequest(item);
@@ -686,7 +688,10 @@ function WorkDispatchRow({
       <div className="grid min-w-0 gap-[7px]">
         <div className={metaClass}>
           <span>{kindLabel(item.kind)}</span>
-          <span>{item.code}</span>
+          <button type="button" aria-label={`Xem chi tiết ${item.code}`} className="inline-flex items-center gap-1 font-semibold text-primary [overflow-wrap:anywhere] hover:underline" onClick={() => setPreviewOpen(true)}>
+            <Eye size={14} />{item.code}
+          </button>
+          {previewOpen && <TicketPreviewModal item={item} onClose={() => setPreviewOpen(false)} />}
           {item.date ? <span>{formatDate(item.date)}</span> : null}
           {item.createdBy?.fullName ? <span>Người tạo: {item.createdBy.fullName}</span> : null}
         </div>

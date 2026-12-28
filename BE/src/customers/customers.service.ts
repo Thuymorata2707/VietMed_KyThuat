@@ -479,7 +479,7 @@ export class CustomersService {
       this.validateOptionalPhone(dto.contactPhone, 'Số điện thoại liên hệ');
     }
 
-    if (dto.regionId !== undefined) {
+    if (dto.regionId !== undefined && dto.regionId !== current.regionId) {
       this.assertCanManageCustomerRegion(dto.regionId, actor);
       if (dto.regionId) await this.ensureRegionExists(dto.regionId);
     }

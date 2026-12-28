@@ -1,9 +1,9 @@
-export const workPanelClass = 'rounded-xl border border-border bg-card p-4 text-card-foreground shadow-sm sm:p-5';
-export const workSidePanelClass = 'rounded-xl border border-border bg-muted/30 p-4 text-card-foreground';
-export const workSectionHeaderClass = 'mb-4 flex items-start gap-3 border-b border-border pb-4';
+export const workPanelClass = 'min-w-0 [overflow-wrap:anywhere] rounded-xl border border-border bg-card p-4 text-card-foreground shadow-sm sm:p-5';
+export const workSidePanelClass = 'min-w-0 [overflow-wrap:anywhere] rounded-xl border border-border bg-muted/30 p-4 text-card-foreground';
+export const workSectionHeaderClass = 'mb-4 flex min-w-0 items-start gap-3 border-b border-border pb-4';
 export const workStepBadgeClass = 'flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-xs font-semibold text-primary';
 export const workEyebrowClass = 'text-xs font-semibold text-muted-foreground';
-export const workSectionTitleClass = 'mt-0.5 text-base font-semibold leading-snug text-foreground';
+export const workSectionTitleClass = 'mt-0.5 min-w-0 [overflow-wrap:anywhere] text-base font-semibold leading-snug text-foreground';
 export const workSectionDescriptionClass = 'mt-1 text-sm leading-5 text-muted-foreground';
 export const workLabelClass = 'grid min-w-0 content-start gap-2 text-sm font-medium text-foreground';
 export const workFieldClass = 'h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm font-medium text-foreground outline-none transition focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:ring-offset-1 disabled:bg-muted disabled:text-muted-foreground';

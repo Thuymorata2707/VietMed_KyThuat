@@ -11,7 +11,12 @@ import {
   ApplicationSupportWorkType,
   Prisma,
 } from '@prisma/client';
-import { isAdmin, isEngineer, isManager } from '../auth/access-scope';
+import {
+  customerTerritoryWhere,
+  isAdmin,
+  isEngineer,
+  isManager,
+} from '../auth/access-scope';
 import { assertPermission, PERMISSIONS } from '../auth/permissions';
 import { RequestUser } from '../common/request-user.type';
 import { PrismaService } from '../prisma/prisma.service';
@@ -189,8 +194,8 @@ export class ApplicationSupportService {
     if (isAdmin(user) || isManager(user)) {
       return {
         OR: [
-          { customer: { regionId: user.regionId } },
-          { machine: { customer: { regionId: user.regionId } } },
+          { customer: customerTerritoryWhere(user) },
+          { machine: { customer: customerTerritoryWhere(user) } },
           {
             AND: [
               { customerId: null },
@@ -291,15 +296,14 @@ export class ApplicationSupportService {
   ) {
     if (dto.customerId) {
       const customer = await this.prisma.customer.findUnique({
-        where: { id: dto.customerId },
+        where: {
+          id: dto.customerId,
+          AND: (isAdmin(user) || isManager(user))
+            ? customerTerritoryWhere(user)
+            : undefined,
+        },
       });
       if (!customer) throw new BadRequestException('Customer does not exist');
-      if (
-        (isAdmin(user) || isManager(user)) &&
-        customer.regionId !== user.regionId
-      ) {
-        throw new ForbiddenException('Customer is outside your region');
-      }
     }
     if (dto.machineId) {
       const machine = await this.prisma.machine.findUnique({

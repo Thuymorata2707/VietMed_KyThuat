@@ -1,3 +1,4 @@
+import { TicketDialog, TicketField } from '@/components/TicketDialog';
 import { NativeSelect } from '@/components/ui/native-select';
 import { SearchField } from '@/components/DataListControls';
 import { Textarea } from '@/components/ui/textarea';
@@ -680,55 +681,42 @@ function ApplicationSupportDetailModal({
   onEdit: () => void;
 }) {
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-[#182033]/45 p-4 backdrop-blur-sm" onClick={onClose} role="presentation">
-      <section aria-labelledby="application-case-detail-title" aria-modal="true" className="grid max-h-[90vh] w-full max-w-4xl gap-5 overflow-y-auto rounded-xl border border-border bg-card p-5 shadow-xl sm:p-6" onClick={(event) => event.stopPropagation()} role="dialog">
-        <header className="flex flex-wrap items-start justify-between gap-3 border-b border-[#eee9e4] pb-4">
-          <div>
-            <span className="text-sm font-medium text-[#737b80]">{workTypeLabels[item.workType]} · {statusLabels[item.status]}</span>
-            <h2 className="mt-1 text-xl font-semibold tracking-[-0.02em] text-[#252c30]" id="application-case-detail-title">{item.title}</h2>
-          </div>
-          <Button aria-label="Đóng chi tiết" onClick={onClose} size="sm" type="button" variant="outline">Đóng</Button>
-        </header>
+    <TicketDialog kind={workTypeLabels[item.workType]} title={item.title} onClose={onClose}
+      status={<span className="rounded-md bg-muted px-2 py-1 text-xs font-medium text-foreground">{statusLabels[item.status]}</span>} action={canEdit && <Button onClick={onEdit} type="button"><Edit3 size={16} />Sửa ca hỗ trợ</Button>}>
         <div className="grid gap-5 md:grid-cols-2">
           <section className="grid content-start gap-3">
             <h3 className="font-semibold text-[#252c30]">Tiếp nhận</h3>
-            <SupportDetailRow label="Ngày hỗ trợ" value={formatDate(item.supportedAt)} />
-            <SupportDetailRow label="Kênh" value={channelLabels[item.channel]} />
-            <SupportDetailRow label="Nhóm vấn đề" value={issueLabels[item.issueCategory]} />
-            <SupportDetailRow label="Thời lượng" value={item.durationMinutes ? `${item.durationMinutes} phút` : null} />
-            <SupportDetailRow label="Khách hàng" value={item.customer?.name || item.customerName} />
-            <SupportDetailRow label="Người liên hệ" value={[item.contactName, item.contactPhone].filter(Boolean).join(' · ')} />
-            <SupportDetailRow label="Kỹ sư" value={item.engineer?.fullName || item.engineer?.email} />
+            <TicketField label="Ngày hỗ trợ" value={formatDate(item.supportedAt)} />
+            <TicketField label="Kênh" value={channelLabels[item.channel]} />
+            <TicketField label="Nhóm vấn đề" value={issueLabels[item.issueCategory]} />
+            <TicketField label="Thời lượng" value={item.durationMinutes ? `${item.durationMinutes} phút` : null} />
+            <TicketField label="Khách hàng" value={item.customer?.name || item.customerName} />
+            <TicketField label="Người liên hệ" value={[item.contactName, item.contactPhone].filter(Boolean).join(' · ')} />
+            <TicketField label="Kỹ sư" value={item.engineer?.fullName || item.engineer?.email} />
           </section>
           <section className="grid content-start gap-3">
             <h3 className="font-semibold text-[#252c30]">Thiết bị và ứng dụng</h3>
-            <SupportDetailRow label="Máy" value={caseMachineLabel(item)} />
-            <SupportDetailRow label="Module" value={item.appModule} />
-            <SupportDetailRow label="Mức ảnh hưởng" value={item.impactLevel} />
-            <SupportDetailRow label="Hóa chất / kit" value={item.reagentName} />
-            <SupportDetailRow label="Lot / hạn dùng" value={[item.reagentLot, item.reagentExpiry ? formatDate(item.reagentExpiry) : ''].filter(Boolean).join(' · ')} />
-            <SupportDetailRow label="Assay / test" value={item.assayName} />
-            <SupportDetailRow label="Kết quả QC / calib" value={[item.qcResult, item.calibrationResult].filter(Boolean).join(' · ')} />
-            <SupportDetailRow label="LIS / HIS" value={item.lisHisStatus} />
+            <TicketField label="Máy" value={caseMachineLabel(item)} />
+            <TicketField label="Module" value={item.appModule} />
+            <TicketField label="Mức ảnh hưởng" value={item.impactLevel} />
+            <TicketField label="Hóa chất / kit" value={item.reagentName} />
+            <TicketField label="Lot / hạn dùng" value={[item.reagentLot, item.reagentExpiry ? formatDate(item.reagentExpiry) : ''].filter(Boolean).join(' · ')} />
+            <TicketField label="Assay / test" value={item.assayName} />
+            <TicketField label="Kết quả QC / calib" value={[item.qcResult, item.calibrationResult].filter(Boolean).join(' · ')} />
+            <TicketField label="LIS / HIS" value={item.lisHisStatus} />
           </section>
           <section className="grid content-start gap-3 md:col-span-2">
             <h3 className="font-semibold text-[#252c30]">Nội dung và kết quả</h3>
-            <SupportDetailRow label="Mô tả yêu cầu" value={item.issueDescription} />
-            <SupportDetailRow label="Cách xử lý" value={item.resolution} />
-            <SupportDetailRow label="Tồn đọng" value={item.pending} />
-            <SupportDetailRow label="Việc tiếp theo" value={item.nextAction} />
-            <SupportDetailRow label="Follow-up" value={item.followUpNeeded ? (item.followUpDate ? formatDate(item.followUpDate) : 'Có, chưa đặt ngày') : 'Không'} />
-            <SupportDetailRow label="Ghi chú" value={item.note} />
+            <TicketField label="Mô tả yêu cầu" value={item.issueDescription} />
+            <TicketField label="Cách xử lý" value={item.resolution} />
+            <TicketField label="Tồn đọng" value={item.pending} />
+            <TicketField label="Việc tiếp theo" value={item.nextAction} />
+            <TicketField label="Theo dõi tiếp" value={item.followUpNeeded ? (item.followUpDate ? formatDate(item.followUpDate) : 'Có, chưa đặt ngày') : 'Không'} />
+            <TicketField label="Ghi chú" value={item.note} />
           </section>
         </div>
-        {canEdit ? <div className="flex justify-end border-t border-border pt-4"><Button onClick={onEdit} type="button"><Edit3 size={16} />Sửa ca hỗ trợ</Button></div> : null}
-      </section>
-    </div>
+    </TicketDialog>
   );
-}
-
-function SupportDetailRow({ label, value }: { label: string; value?: string | null }) {
-  return <div className="grid gap-1 border-b border-[#f0ece8] pb-2 text-sm sm:grid-cols-[145px_minmax(0,1fr)]"><span className="text-[#737b80]">{label}</span><strong className="break-words font-medium text-[#252c30]">{value || '—'}</strong></div>;
 }
 
 function emptyForm(): FormState {

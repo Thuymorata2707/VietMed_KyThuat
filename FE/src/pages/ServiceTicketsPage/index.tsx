@@ -1,3 +1,5 @@
+import { TicketDialog, TicketField } from '@/components/TicketDialog';
+import { TicketPreviewModal, Badge, statusTone, reviewLabel, reviewTone } from '@/components/TicketPreviewModal';
 import { AsyncEntityPicker } from '../EngineerTasksPage/components/AsyncEntityPicker';
 import { DataTable } from '@/components/DataTable';
 import { PaginationBar, SearchField } from '@/components/DataListControls';
@@ -23,7 +25,6 @@ import { useDebouncedValue } from '../../lib/useDebouncedValue';
 import { displayLabel } from '../../utils/displayLabels';
 import { technicalOptions } from '../../lib/technicalOptions';
 import { technicalUserName } from '../../utils/technicalUsers';
-import { hasDeleteRequestNote } from '../../utils/workDeleteRequests';
 import { workFieldClass, workLabelClass, workTextareaClass } from '../../styles/workFormClasses';
 
 type ServiceTicketKind = 'repairs' | 'maintenance';
@@ -677,11 +678,11 @@ function TechnicalWorkRegister({
         {!loading && filteredRows.length === 0 ? <p className="rounded-xl bg-[#f7f5f2] px-4 py-8 text-center text-sm text-[#667085]">Không có phiếu phù hợp với bộ lọc.</p> : null}
       </div>
 
-      <div className="hidden overflow-hidden rounded-2xl border border-[#e3dfda] bg-white shadow-[0_8px_24px_rgba(24,24,27,0.04)] min-[1600px]:block">
-          <DataTable className="w-full min-w-full table-fixed text-left text-sm">
+      <div className="hidden overflow-x-auto rounded-xl border border-[#e3dfda] bg-white shadow-[0_8px_24px_rgba(24,24,27,0.04)] min-[1600px]:block">
+          <DataTable className="w-full min-w-[1320px] table-fixed text-left text-sm [overflow-wrap:anywhere]">
             <colgroup>
-              <col className="w-[8%]" /><col className="w-[9%]" /><col className="w-[12%]" /><col className="w-[25%]" />
-              <col className="w-[11%]" /><col className="w-[14%]" /><col className="w-[12%]" /><col className="w-[9%]" />
+              <col className="w-[120px]" /><col className="w-[160px]" /><col className="w-[176px]" /><col />
+              <col className="w-[11%]" /><col className="w-[17%]" /><col className="w-[12%]" /><col className="w-[180px]" />
             </colgroup>
             <thead className="bg-[#f5f6f8] text-[11px] uppercase tracking-wide text-[#667085]">
               <tr>
@@ -721,14 +722,14 @@ function TechnicalWorkRegister({
                 >
                   <td className="whitespace-nowrap border-b border-[#eef0f3] px-4 py-3 text-xs font-medium tabular-nums text-[#667085]">{formatDate(row.date)}</td>
                   <td className="whitespace-nowrap border-b border-[#eef0f3] px-3 py-3"><Badge className="whitespace-nowrap" tone={workKindTone(row.kind)}>{workKindLabel(row.kind)}</Badge></td>
-                  <td className="whitespace-nowrap border-b border-[#eef0f3] px-3 py-3"><span className="inline-flex rounded-md bg-[#f5f5f4] px-2 py-1 font-mono text-xs font-bold text-[#30343b]">{row.code}</span></td>
+                  <td className="whitespace-nowrap border-b border-[#eef0f3] px-3 py-3"><span className="inline-flex max-w-full whitespace-normal rounded-md bg-[#f5f5f4] px-2 py-1 font-mono text-xs font-bold text-[#30343b]">{row.code}</span></td>
                   <td className="border-b border-[#eef0f3] px-4 py-3">
                     <strong className="block truncate whitespace-nowrap text-sm font-semibold tabular-nums text-[#202124]">{hasReportValue(row.serialNumber) ? `S/N ${row.serialNumber}` : 'Chưa có S/N'}</strong>
                     <span className="block truncate text-[13px] font-medium text-[#667085]">{hasReportValue(row.model) ? row.model : 'Chưa có model'}</span>
                     {hasReportValue(row.machineCode) ? <span className="mt-0.5 block truncate text-xs font-medium text-[#98a2b3]">Mã máy: {row.machineCode}</span> : null}
                   </td>
                   <td className="border-b border-[#f1f2f4] px-4 py-3 text-[#667085]">{row.province || '-'}</td>
-                  <td className="border-b border-[#f1f2f4] px-4 py-3"><span className="block max-w-full truncate" title={row.customer || '-'}>{row.customer || '-'}</span></td>
+                  <td className="border-b border-[#f1f2f4] px-4 py-3"><span className="line-clamp-2" title={row.customer || '-'}>{row.customer || '-'}</span></td>
                   <td className="border-b border-[#f1f2f4] px-4 py-3"><span className="block max-w-full whitespace-normal" title={row.engineer || '-'}>{row.engineer || '-'}</span></td>
                   <td className="whitespace-nowrap border-b border-[#eef0f3] px-4 py-3"><Badge className="whitespace-nowrap" tone={statusTone(row.status)}>{displayLabel(row.status)}</Badge></td>
                 </tr>
@@ -931,12 +932,12 @@ function DemoLoansBoard({ onBack, user }: { onBack: () => void; user: ApiUser })
                   const engineersInGroup = [...new Map(group.loans.flatMap((item) => item.assignments ?? []).map((assignment) => [assignment.engineer.id, technicalUserName(assignment.engineer)])).values()];
                   return (
                     <tr className="border-b border-[#eeece9] last:border-0 hover:bg-[#faf9f8]" key={group.ticketCode}>
-                      <td><button className="block max-w-full truncate text-sm font-semibold text-[#8d1825] hover:underline" onClick={() => { setSelectedLoan(loan); setSelectedLoanMachines(group.loans); }} type="button">{group.ticketCode}</button><span className="mt-1 block text-[13px] text-[#77716b]">Demo / dùng thử</span></td>
+                      <td><button className="block max-w-full text-left text-sm font-semibold text-[#8d1825] [overflow-wrap:anywhere] hover:underline" onClick={() => { setSelectedLoan(loan); setSelectedLoanMachines(group.loans); }} type="button">{group.ticketCode}</button><span className="mt-1 block text-[13px] text-[#77716b]">Demo / dùng thử</span></td>
                       <td><div className="truncate text-sm font-medium text-[#292725]">{loan.customer ? demoCustomerLabel(loan.customer) : 'Chưa có khách'}</div><div className="mt-1 truncate text-[13px] text-[#77716b]" title={group.loans.map((item) => demoMachineLabel(item.machine)).join(', ')}>{group.loans.map((item) => demoMachineLabel(item.machine)).join(', ')}</div></td>
                       <td><div className="flex flex-wrap gap-1.5"><Badge tone={statusTone(loan.status)}>{demoStatusLabel(loan.status)}</Badge>{loan.preparationStatus === 'REQUIRED' ? <Badge tone={loan.returnRequiresRepair ? 'danger' : 'warn'}>{loan.returnRequiresRepair ? 'Chờ sửa chữa' : 'Chờ vệ sinh/đóng gói'}</Badge> : null}</div></td>
                       <td className="text-sm text-[#403d39]">{engineersInGroup.join(', ') || 'Chưa phân công'}</td>
                       <td className="text-sm tabular-nums text-[#6b6661]">{formatDate(loan.handedOverAt || loan.plannedHandoverAt)}<span className="mt-1 block text-[13px] text-[#77716b]">Thu hồi trước {formatDate(loan.expectedReturnAt)}</span></td>
-                      <td><div className="flex min-w-[210px] flex-wrap justify-start gap-1.5">
+                      <td><div className="flex min-w-0 flex-wrap justify-end gap-1.5">
                         <button className="secondary-button compact" onClick={() => { setSelectedLoan(loan); setSelectedLoanMachines(group.loans); }} type="button">Chi tiết</button>
                         {canManage && loan.status === 'PLANNED' ? <button className="secondary-button danger compact" disabled={actionMutation.isPending} onClick={() => actionMutation.mutate({ action: 'cancel', ids: group.loans.map((item) => item.id) })} type="button">Hủy lịch</button> : null}
                         {(canManage || (role === 'engineer' && assignedToCurrentUser)) && ['HANDED_OVER', 'OVERDUE'].includes(loan.status) ? <button className="primary-button compact" disabled={actionMutation.isPending} onClick={() => openReturnDraft(group.loans)} type="button">Ghi nhận thu hồi</button> : null}
@@ -1048,57 +1049,45 @@ function DemoLoanCard({
 
 function DemoLoanDetailModal({ loan, machines, onClose }: { loan: DemoLoanRow; machines: DemoLoanRow[]; onClose: () => void }) {
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-[#182033]/45 p-4 backdrop-blur-sm" onClick={onClose} role="presentation">
-      <section aria-labelledby="demo-ticket-detail-title" aria-modal="true" className="grid max-h-[90vh] w-full max-w-3xl gap-5 overflow-y-auto rounded-2xl border border-[#e7e2dc] bg-white p-5 shadow-[0_24px_72px_rgba(24,24,27,0.2)] sm:p-6" onClick={(event) => event.stopPropagation()} role="dialog">
-        <header className="flex flex-wrap items-start justify-between gap-3 border-b border-[#eee9e4] pb-4">
-          <div>
-            <span className="text-sm font-medium text-[#737b80]">Phiếu demo · {demoStatusLabel(loan.status)}</span>
-            <h2 className="mt-1 text-xl font-semibold tracking-[-0.02em] text-[#252c30]" id="demo-ticket-detail-title">{loan.ticketCode || loan.code}</h2>
-          </div>
-          <button aria-label="Đóng chi tiết" className="secondary-button compact" onClick={onClose} type="button">Đóng</button>
-        </header>
+    <TicketDialog kind="Phiếu demo" title={loan.ticketCode || loan.code} onClose={onClose}
+      status={<span className="inline-flex"><Badge tone={statusTone(loan.status)}>{demoStatusLabel(loan.status)}</Badge></span>}>
         <div className="grid gap-5 md:grid-cols-2">
           <section className="grid content-start gap-3">
             <h3 className="font-semibold text-[#252c30]">Thiết bị và khách hàng</h3>
-            <div className="grid gap-2 rounded-2xl bg-[#f8fafc] p-3">
+            <div className="grid gap-2 rounded-lg bg-muted p-3">
               <span className="text-sm text-[#737b80]">Thiết bị trong phiếu ({machines.length})</span>
               {machines.map((item) => <strong className="text-sm font-medium text-[#252c30]" key={item.id}>{demoMachineLabel(item.machine)}</strong>)}
             </div>
-            <RegisterDetailRow label="Khách hàng" value={loan.customer ? demoCustomerLabel(loan.customer) : 'Chưa có khách hàng'} />
-            <RegisterDetailRow label="Địa chỉ bàn giao" value={loan.handoverAddress || loan.customer?.fullAddress || loan.customer?.address} />
-            <RegisterDetailRow label="Giao việc cho" value={[...new Map(machines.flatMap((item) => item.assignments ?? []).map((assignment) => [assignment.engineer.id, technicalUserName(assignment.engineer)])).values()].join(', ')} />
-            <RegisterDetailRow label="Mục đích" value={loan.purpose} />
+            <TicketField label="Khách hàng" value={loan.customer ? demoCustomerLabel(loan.customer) : 'Chưa có khách hàng'} />
+            <TicketField label="Địa chỉ bàn giao" value={loan.handoverAddress || loan.customer?.fullAddress || loan.customer?.address} />
+            <TicketField label="Giao việc cho" value={[...new Map(machines.flatMap((item) => item.assignments ?? []).map((assignment) => [assignment.engineer.id, technicalUserName(assignment.engineer)])).values()].join(', ')} />
+            <TicketField label="Mục đích" value={loan.purpose} />
           </section>
           <section className="grid content-start gap-3">
             <h3 className="font-semibold text-[#252c30]">Bàn giao và thu hồi</h3>
-            <RegisterDetailRow label="Dự kiến bàn giao" value={formatTicketDate(loan.plannedHandoverAt)} />
-            <RegisterDetailRow label="Ngày bàn giao" value={formatTicketDate(loan.handedOverAt)} />
-            <RegisterDetailRow label="Kỹ sư xác nhận bàn giao" value={loan.handedOverBy ? technicalUserName(loan.handedOverBy) : null} />
-            <RegisterDetailRow label="Hạn thu hồi" value={formatTicketDate(loan.expectedReturnAt)} />
-            <RegisterDetailRow label="Ngày thu hồi" value={formatTicketDate(loan.returnedAt)} />
-            <RegisterDetailRow label="Kỹ sư thu hồi" value={loan.returnedBy ? technicalUserName(loan.returnedBy) : null} />
-            <RegisterDetailRow label="Loại máy" value={loan.machine?.demoCategory ? demoMachineCategoryLabel(loan.machine.demoCategory) : demoMachineUseLabel(loan.machineUse)} />
-            <RegisterDetailRow label="Sau thu hồi" value={demoPreparationLabel(loan.preparationStatus, loan.returnRequiresRepair)} />
-            <RegisterDetailRow label="Sửa chữa" value={loan.returnRequiresRepair ? 'Có' : 'Không'} />
-            <RegisterDetailRow label="Người nhận" value={[loan.receiverName, loan.receiverPosition, loan.receiverPhone].filter(Boolean).join(' · ')} />
+            <TicketField label="Dự kiến bàn giao" value={formatTicketDate(loan.plannedHandoverAt)} />
+            <TicketField label="Ngày bàn giao" value={formatTicketDate(loan.handedOverAt)} />
+            <TicketField label="Kỹ sư xác nhận bàn giao" value={loan.handedOverBy ? technicalUserName(loan.handedOverBy) : null} />
+            <TicketField label="Hạn thu hồi" value={formatTicketDate(loan.expectedReturnAt)} />
+            <TicketField label="Ngày thu hồi" value={formatTicketDate(loan.returnedAt)} />
+            <TicketField label="Kỹ sư thu hồi" value={loan.returnedBy ? technicalUserName(loan.returnedBy) : null} />
+            <TicketField label="Loại máy" value={loan.machine?.demoCategory ? demoMachineCategoryLabel(loan.machine.demoCategory) : demoMachineUseLabel(loan.machineUse)} />
+            <TicketField label="Sau thu hồi" value={demoPreparationLabel(loan.preparationStatus, loan.returnRequiresRepair)} />
+            <TicketField label="Sửa chữa" value={loan.returnRequiresRepair ? 'Có' : 'Không'} />
+            <TicketField label="Người nhận" value={[loan.receiverName, loan.receiverPosition, loan.receiverPhone].filter(Boolean).join(' · ')} />
           </section>
           <section className="grid content-start gap-3 md:col-span-2">
             <h3 className="font-semibold text-[#252c30]">Ghi nhận tình trạng</h3>
-            <RegisterDetailRow label="Tình trạng lúc bàn giao" value={loan.handoverCondition} />
-            <RegisterDetailRow label="Phụ kiện bàn giao" value={loan.handoverAccessories?.join(', ')} />
-            <RegisterDetailRow label="Ghi chú bàn giao" value={loan.handoverNote} />
-            <RegisterDetailRow label="Tình trạng khi thu hồi" value={loan.returnCondition} />
-            <RegisterDetailRow label="Phụ kiện thu hồi" value={loan.returnAccessories?.join(', ')} />
-            <RegisterDetailRow label="Ghi chú thu hồi" value={loan.returnNote} />
+            <TicketField label="Tình trạng lúc bàn giao" value={loan.handoverCondition} />
+            <TicketField label="Phụ kiện bàn giao" value={loan.handoverAccessories?.join(', ')} />
+            <TicketField label="Ghi chú bàn giao" value={loan.handoverNote} />
+            <TicketField label="Tình trạng khi thu hồi" value={loan.returnCondition} />
+            <TicketField label="Phụ kiện thu hồi" value={loan.returnAccessories?.join(', ')} />
+            <TicketField label="Ghi chú thu hồi" value={loan.returnNote} />
           </section>
         </div>
-      </section>
-    </div>
+    </TicketDialog>
   );
-}
-
-function RegisterDetailRow({ label, value }: { label: string; value?: string | null }) {
-  return <div className="grid gap-1 border-b border-[#f0ece8] pb-2 text-sm sm:grid-cols-[150px_minmax(0,1fr)]"><span className="text-[#737b80]">{label}</span><strong className="break-words font-medium text-[#252c30]">{value || '—'}</strong></div>;
 }
 
 function formatTicketDate(value?: string | null) {
@@ -1438,7 +1427,7 @@ function DeviceServiceBoard({ onBack, user }: { onBack: () => void; user: ApiUse
                   const partsTotal = usedParts.reduce((sum, part) => sum + Number(part.totalPrice ?? Number(part.quantity || 0) * Number(part.unitPrice || 0)), 0);
                   return (
                     <tr className="border-b border-[#eeece9] last:border-0 hover:bg-[#faf9f8]" key={ticket.id}>
-                      <td><button className="block max-w-full truncate text-sm font-semibold text-[#8d1825] hover:underline" onClick={() => setSelectedDeviceTicket(ticket)} type="button">{ticket.receiveCode}</button><span className="mt-1 block text-[13px] text-[#77716b]">{ticket.returnCode || 'Nhận / trả thiết bị'}</span></td>
+                      <td><button className="block max-w-full text-left text-sm font-semibold text-[#8d1825] [overflow-wrap:anywhere] hover:underline" onClick={() => setSelectedDeviceTicket(ticket)} type="button">{ticket.receiveCode}</button><span className="mt-1 block text-[13px] text-[#77716b]">{ticket.returnCode || 'Nhận / trả thiết bị'}</span></td>
                       <td><div className="truncate text-sm font-medium text-[#292725]">{ticket.customer ? demoCustomerLabel(ticket.customer) : ticket.usingDepartment || 'Chưa có khách hàng'}</div><div className="mt-1 truncate text-[13px] text-[#77716b]">{[ticket.deviceName || ticket.machine?.name || ticket.machine?.modelName, ticket.modelName, ticket.serialNumber ? `S/N ${ticket.serialNumber}` : ''].filter(Boolean).join(' · ') || 'Chưa ghi nhận thiết bị'}</div></td>
                       <td><div className="flex flex-wrap gap-1.5"><Badge tone={ticket.status === 'RETURNED' ? 'good' : 'warn'}>{deviceStatusLabel(ticket.status)}</Badge>{usedParts.length ? <Badge tone="neutral">{usedParts.length} phụ tùng · {formatMoney(partsTotal)}</Badge> : null}</div></td>
                       <td className="text-sm text-[#403d39]">{ticket.engineer ? technicalUserName(ticket.engineer) : 'Chưa phân công'}</td>
@@ -1523,15 +1512,6 @@ function OperationsBoard({
   useEffect(() => {
     setSelectedItem(null);
   }, [kind]);
-
-  useEffect(() => {
-    if (!selectedItem) return;
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') setSelectedItem(null);
-    }
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedItem]);
 
   const boardParams = useMemo(() => {
     const params = new URLSearchParams({ limit: String(pageSize), page: String(page) });
@@ -1677,7 +1657,7 @@ function OperationsBoard({
 
         {!loading && visibleItems.length > 0 ? (
           <div className="service-ticket-table-frame">
-            <DataTable className="w-full min-w-[960px] border-collapse text-left">
+            <DataTable className="ticket-board-table w-full min-w-[960px] border-collapse text-left">
               <thead>
                 <tr className="border-b border-[#e7e5e2] bg-[#f6f6f5] text-[13px] font-semibold text-[#625f5c]">
                   <th className="px-3 py-2.5">Phiếu</th>
@@ -1692,12 +1672,12 @@ function OperationsBoard({
                 {visibleItems.map((item) => (
                   <tr className={`border-b border-[#eeece9] transition-colors hover:bg-[#faf9f8] ${urgencyRank(item) >= 70 ? 'bg-[#fffafa]' : ''}`} key={`${item.kind}-${item.id}`}>
                     <td className="max-w-[300px] px-4 py-4 align-middle">
-                      <button className="block max-w-full truncate text-sm font-semibold text-[#8d1825] hover:underline" onClick={() => setSelectedItem(item)} type="button">{item.code}</button>
-                      <div className="mt-1 truncate text-[13px] text-[#77716b]">{item.title}</div>
+                      <button className="block max-w-full text-left text-sm font-semibold text-[#8d1825] [overflow-wrap:anywhere] hover:underline" onClick={() => setSelectedItem(item)} type="button">{item.code}</button>
+                      <div className="mt-1 line-clamp-2 text-[13px] text-[#625f5c] [overflow-wrap:anywhere]" title={item.title}>{item.title}</div>
                     </td>
                     <td className="max-w-[420px] px-4 py-4 align-middle">
-                      <div className="truncate text-sm font-medium text-[#292725]">{customerText(item)}</div>
-                      <div className="mt-1 truncate text-[13px] text-[#77716b]">{machineText(item)}</div>
+                      <div className="line-clamp-2 text-sm font-medium text-[#292725] [overflow-wrap:anywhere]" title={customerText(item)}>{customerText(item)}</div>
+                      <div className="mt-1 text-[13px] text-[#625f5c] [overflow-wrap:anywhere]">{machineText(item)}</div>
                     </td>
                     <td className="px-4 py-4 align-middle">
                       <div className="flex flex-wrap gap-1.5">
@@ -1707,7 +1687,7 @@ function OperationsBoard({
                     </td>
                     <td className="px-4 py-4 text-sm text-[#403d39]">{boardEngineerNames(item) || <span className="text-[#8d1825]">Chưa phân công</span>}</td>
                     <td className="whitespace-nowrap px-4 py-4 text-sm tabular-nums text-[#6b6661]">{item.date ? formatDate(item.date) : '—'}</td>
-                    <td className="px-4 py-4 text-right"><Link aria-label={`Mở phiếu ${item.code}`} className="service-ticket-row-action" to={editHref(item)}><ArrowRight size={16} /></Link></td>
+                    <td className="px-4 py-4 text-right"><Link title="Cập nhật phiếu" aria-label={`Cập nhật phiếu ${item.code}`} className="service-ticket-row-action" to={editHref(item)}><ArrowRight size={16} /></Link></td>
                   </tr>
                 ))}
               </tbody>
@@ -1718,7 +1698,7 @@ function OperationsBoard({
 
       {boardQuery.data?.meta ? <RegisterTablePager disabled={boardQuery.isFetching} page={boardQuery.data.meta.page} pageSize={boardQuery.data.meta.limit} total={boardQuery.data.meta.total} totalPages={Math.max(1, boardQuery.data.meta.totalPages)} onPageChange={setPage} /> : null}
       </section>
-      {selectedItem ? <TicketPreviewModal item={selectedItem} onClose={() => setSelectedItem(null)} /> : null}
+      {selectedItem ? <TicketPreviewModal action={<Link className="primary-button" to={editHref(selectedItem)}>Cập nhật phiếu</Link>} item={selectedItem} onClose={() => setSelectedItem(null)} /> : null}
     </PageFrame>
   );
 }
@@ -1728,99 +1708,6 @@ function FilterSummary({ label, value }: { label: string; value: string }) {
     <span className="inline-flex items-center gap-1.5 border-l border-[#d5d0ca] pl-2.5 text-[#6b6661]">
       <span>{label}:</span><strong className="max-w-[220px] truncate text-[#333]">{value}</strong>
     </span>
-  );
-}
-
-function TicketPreviewModal({ item, onClose }: { item: BoardItem; onClose: () => void }) {
-  return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-[#182033]/45 p-4 backdrop-blur-sm" onClick={onClose} role="presentation">
-      <section
-        aria-modal="true"
-        className="grid max-h-[92vh] w-full max-w-[860px] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden rounded-xl border border-[#e4e4e7] bg-white shadow-[0_30px_90px_rgba(24,24,27,0.28)]"
-        onClick={(event) => event.stopPropagation()}
-        role="dialog"
-      >
-        <div className="relative overflow-hidden border-b border-[#f4e2e4] bg-[#f4f4f5] p-5">
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_0%_0%,rgba(141,24,37,0.07),transparent_32%),linear-gradient(135deg,rgba(255,255,255,0.92),rgba(248,236,236,0.52))]" />
-          <div className="relative flex items-start justify-between gap-4">
-            <div className="grid min-w-0 gap-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className={kindIconClass(item.kind)}>{kindIcon(item.kind)}</span>
-                <Badge tone={statusTone(item.status)}>{displayLabel(item.status)}</Badge>
-                {item.reviewStatus && item.reviewStatus !== 'NOT_REQUIRED' ? <Badge tone={reviewTone(item.reviewStatus)}>{reviewLabel(item.reviewStatus)}</Badge> : null}
-              </div>
-              <div>
-                <span className="text-sm font-black text-[#18181b]">{kindLabel(item.kind)} · {item.code}</span>
-                <h2 className="mt-2 text-[clamp(26px,4vw,42px)] font-black leading-[1.02] tracking-[-0.04em] text-[#1f1f1f]">{item.title}</h2>
-              </div>
-            </div>
-            <button className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#e4e4e7] bg-white text-[#667985] shadow-[0_8px_18px_rgba(24,24,27,0.08)] hover:border-[#18181b]/35 hover:text-[#18181b]" onClick={onClose} type="button" aria-label="Đóng xem phiếu">
-              <X size={18} />
-            </button>
-          </div>
-        </div>
-
-        <div className="min-h-0 overflow-y-auto p-5">
-          <div className="grid gap-4 min-[760px]:grid-cols-[minmax(0,1fr)_280px]">
-            <section className="grid gap-3 rounded-xl border border-[#e4e4e7] bg-[#ffffff] p-4">
-              <h3 className="text-sm font-black text-[#1f1f1f]">Thông tin phiếu</h3>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <PreviewField label="Loại phiếu" value={kindLabel(item.kind)} />
-                <PreviewField label="Ngày ghi nhận" value={item.date ? formatDate(item.date) : 'Chưa có ngày'} />
-                <PreviewField label="Kỹ sư phụ trách" value={boardEngineerNames(item) || 'Chưa phân kỹ sư'} />
-                <PreviewField label="Ngành hàng" value={item.productIndustry || 'Chưa phân ngành'} />
-                <PreviewField label="Nội dung phụ" value={item.secondary || 'Chưa có'} />
-                <PreviewField label="Bảo hành" value={item.warrantyEndDate ? `Đến ${formatDate(item.warrantyEndDate)}` : 'Chưa có thông tin'} />
-              </div>
-            </section>
-
-            <aside className="grid content-start gap-3 rounded-xl border border-[#e4e4e7] bg-[#fafafa] p-4">
-              <h3 className="text-sm font-black text-[#1f1f1f]">Tình trạng cần chú ý</h3>
-              <div className="flex flex-wrap gap-2">
-                {alertBadges(item).length ? (
-                  alertBadges(item).map((badge) => <Badge key={badge.label} tone={badge.tone}>{badge.label}</Badge>)
-                ) : (
-                  <Badge tone="good">Không có cảnh báo</Badge>
-                )}
-              </div>
-              <div className="h-px bg-[#f4e2e4]" />
-              <PreviewField label="Trạng thái" value={displayLabel(item.status)} />
-              <PreviewField label="Phê duyệt hồ sơ" value={item.reviewStatus && item.reviewStatus !== 'NOT_REQUIRED' ? reviewLabel(item.reviewStatus) : 'Không yêu cầu'} />
-            </aside>
-
-            <section className="grid gap-3 rounded-xl border border-[#e4e4e7] bg-white p-4 min-[760px]:col-span-2">
-              <h3 className="text-sm font-black text-[#1f1f1f]">Khách hàng và thiết bị</h3>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <PreviewField label="Khách hàng" value={customerText(item)} />
-                <PreviewField label="Thiết bị" value={machineText(item)} />
-                <PreviewField label="Mã máy" value={item.machine?.machineCode || 'Chưa có'} />
-                <PreviewField label="Model" value={item.machine?.modelName || 'Chưa có'} />
-                <PreviewField label="Serial" value={item.machine?.serialNumber || 'Chưa có'} />
-                <PreviewField label="Tỉnh" value={item.customer?.province || item.machine?.customer?.province || 'Chưa có'} />
-              </div>
-            </section>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap justify-end gap-2 border-t border-[#f4e2e4] bg-[#fafafa] p-4">
-          <button className="secondary-button" onClick={onClose} type="button">
-            Đóng
-          </button>
-          <Link className="primary-button" to={editHref(item)}>
-            Cập nhật phiếu
-          </Link>
-        </div>
-      </section>
-    </div>
-  );
-}
-
-function PreviewField({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="grid gap-1 rounded-2xl bg-[#fafafa] px-3 py-2.5">
-      <span className="text-[11px] font-black uppercase tracking-[0.08em] text-[#9b7479]">{label}</span>
-      <strong className="min-w-0 break-words text-sm font-bold leading-5 text-[#2b2526]">{value || '-'}</strong>
-    </div>
   );
 }
 
@@ -2009,21 +1896,6 @@ function isAction(item: BoardItem) {
   return !(item.engineers?.length || item.engineer?.id) || item.reviewStatus === 'PENDING' || ['PENDING', 'WAITING_PARTS', 'OVERDUE'].includes(item.status);
 }
 
-function alertBadges(item: BoardItem): Array<{ label: string; tone: 'good' | 'warn' | 'danger' | 'neutral' }> {
-  const badges: Array<{ label: string; tone: 'good' | 'warn' | 'danger' | 'neutral' }> = [];
-
-  if (!(item.engineers?.length || item.engineer?.id)) badges.push({ label: 'Chưa phân kỹ sư', tone: 'danger' });
-  if (item.reviewStatus === 'PENDING') badges.push({ label: hasDeleteRequestNote(item) ? 'Chờ phê duyệt yêu cầu xóa' : 'Chờ phê duyệt', tone: hasDeleteRequestNote(item) ? 'danger' : 'warn' });
-  if (item.reviewStatus === 'NEEDS_REVISION') badges.push({ label: 'Cần bổ sung', tone: 'danger' });
-  if (item.status === 'WAITING_PARTS') badges.push({ label: 'Chờ linh kiện', tone: 'danger' });
-  if (item.status === 'OVERDUE') badges.push({ label: 'Quá hạn', tone: 'danger' });
-  if (item.urgency === 'URGENT') badges.push({ label: 'Khẩn cấp', tone: 'danger' });
-  if (item.urgency === 'HIGH') badges.push({ label: 'Ưu tiên cao', tone: 'warn' });
-  if (item.kind === 'installation' && item.reviewStatus === 'APPROVED') badges.push({ label: 'Đã nghiệm thu', tone: 'good' });
-
-  return badges.slice(0, 3);
-}
-
 function urgencyRank(item: BoardItem) {
   let score = 0;
   if (!(item.engineers?.length || item.engineer?.id)) score += 80;
@@ -2067,62 +1939,12 @@ function filterToggleClass(active: boolean) {
   ].join(' ');
 }
 
-function kindIconClass(kind: BoardItem['kind']) {
-  const base = 'flex h-[42px] w-[42px] items-center justify-center rounded-lg border';
-  if (kind === 'maintenance') return `${base} border-[#b9e8ca] bg-[#eefaf3] text-[#177245]`;
-  if (kind === 'installation') return `${base} border-[#e4e4e7] bg-[#f4f4f5] text-[#18181b]`;
-  return `${base} border-[#e4e4e7] bg-[#f4f4f5] text-[#18181b]`;
-}
-
-function kindIcon(kind: BoardItem['kind']) {
-  if (kind === 'maintenance') return <ClipboardCheck size={19} />;
-  if (kind === 'installation') return <Stethoscope size={19} />;
-  return <Wrench size={19} />;
-}
-
-function kindLabel(kind: BoardItem['kind']) {
-  if (kind === 'maintenance') return 'Bảo trì';
-  if (kind === 'installation') return 'Lắp đặt';
-  return 'Sửa chữa';
-}
-
-function Badge({ children, tone, className = '' }: { children: ReactNode; tone: 'good' | 'warn' | 'danger' | 'neutral'; className?: string }) {
-  const classes = {
-    good: 'border-[#b9e8ca] bg-[#eefaf3] text-[#177245]',
-    warn: 'border-[#efd8a8] bg-[#fff8ed] text-[#9b5a17]',
-    danger: 'border-[#fecdd3] bg-[#fff1f3] text-[#b5121b]',
-    neutral: 'border-[#e5e5e5] bg-[#f4f7fb] text-[#333333]',
-  };
-  return <span className={`inline-flex min-h-7 items-center rounded-full border px-2.5 py-1 text-xs font-semibold ${classes[tone]} ${className}`}>{children}</span>;
-}
-
-function statusTone(status: string): 'good' | 'warn' | 'danger' | 'neutral' {
-  if (['COMPLETED', 'INSTALLED'].includes(status)) return 'good';
-  if (['CANCELLED', 'WAITING_PARTS', 'OVERDUE'].includes(status)) return 'danger';
-  if (['PENDING', 'ASSIGNED', 'SCHEDULED', 'IN_PROGRESS'].includes(status)) return 'warn';
-  return 'neutral';
-}
-
-function reviewTone(status: string): 'good' | 'warn' | 'danger' | 'neutral' {
-  if (status === 'APPROVED') return 'good';
-  if (status === 'NEEDS_REVISION') return 'danger';
-  if (status === 'PENDING') return 'warn';
-  return 'neutral';
-}
-
-function reviewLabel(status: string) {
-  if (status === 'PENDING') return 'Chờ phê duyệt';
-  if (status === 'APPROVED') return 'Đã phê duyệt';
-  if (status === 'NEEDS_REVISION') return 'Cần bổ sung';
-  return displayLabel(status);
-}
-
 function customerText(item: BoardItem) {
   return [item.customer?.name || item.customer?.hospitalName, item.customer?.province].filter(Boolean).join(' - ') || 'Chưa có khách hàng';
 }
 
 function machineText(item: BoardItem) {
-  return [item.machine?.machineCode, item.machine?.modelName, item.machine?.serialNumber ? `S/N ${item.machine.serialNumber}` : ''].filter(Boolean).join(' - ') || 'Chưa gắn máy';
+  return [item.machine?.machineCode, item.machine?.modelName || (item.kind === 'installation' ? item.secondary : null), item.machine?.serialNumber ? `S/N ${item.machine.serialNumber}` : ''].filter(Boolean).join(' - ') || 'Chưa gắn máy';
 }
 
 function WarrantyBadge({ value }: { value: string }) {
@@ -2247,48 +2069,40 @@ function DeviceServiceDetailModal({ onClose, ticket }: { onClose: () => void; ti
   const usedParts = ticket.usedParts ?? [];
   const partsTotal = usedParts.reduce((sum, part) => sum + Number(part.totalPrice ?? Number(part.quantity || 0) * Number(part.unitPrice || 0)), 0);
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-[#182033]/45 p-4 backdrop-blur-sm" onClick={onClose} role="presentation">
-      <section aria-labelledby="device-ticket-detail-title" aria-modal="true" className="grid max-h-[90vh] w-full max-w-4xl gap-5 overflow-y-auto rounded-2xl border border-[#e7e2dc] bg-white p-5 shadow-[0_24px_72px_rgba(24,24,27,0.2)] sm:p-6" onClick={(event) => event.stopPropagation()} role="dialog">
-        <header className="flex flex-wrap items-start justify-between gap-3 border-b border-[#eee9e4] pb-4">
-          <div>
-            <span className="text-sm font-medium text-[#737b80]">Nhận / trả thiết bị · {deviceStatusLabel(ticket.status)}</span>
-            <h2 className="mt-1 text-xl font-semibold tracking-[-0.02em] text-[#252c30]" id="device-ticket-detail-title">{ticket.receiveCode}{ticket.returnCode ? ` · ${ticket.returnCode}` : ''}</h2>
-          </div>
-          <button aria-label="Đóng chi tiết" className="secondary-button compact" onClick={onClose} type="button">Đóng</button>
-        </header>
+    <TicketDialog kind="Nhận / trả thiết bị" title={[ticket.receiveCode, ticket.returnCode].filter(Boolean).join(' · ')} onClose={onClose}
+      status={<Badge tone={statusTone(ticket.status)}>{deviceStatusLabel(ticket.status)}</Badge>}>
         <div className="grid gap-5 md:grid-cols-2">
           <section className="grid content-start gap-3">
             <h3 className="font-semibold text-[#252c30]">Thiết bị và nơi tiếp nhận</h3>
-            <RegisterDetailRow label="Thiết bị" value={[ticket.deviceName || ticket.machine?.name || ticket.machine?.modelName, ticket.modelName].filter(Boolean).join(' · ')} />
-            <RegisterDetailRow label="Mã máy / S/N" value={[ticket.machine?.machineCode, ticket.serialNumber || ticket.machine?.serialNumber].filter(Boolean).join(' · ')} />
-            <RegisterDetailRow label="Khách hàng" value={ticket.customer ? demoCustomerLabel(ticket.customer) : ticket.usingDepartment} />
-            <RegisterDetailRow label="Đơn vị sử dụng" value={ticket.usingDepartment} />
-            <RegisterDetailRow label="Người liên hệ" value={[ticket.representative, ticket.representativePosition, ticket.contactPhone].filter(Boolean).join(' · ')} />
-            <RegisterDetailRow label="Địa chỉ" value={ticket.address} />
-            <RegisterDetailRow label="Kỹ sư" value={ticket.engineer ? technicalUserName(ticket.engineer) : 'Chưa phân công'} />
+            <TicketField label="Thiết bị" value={[ticket.deviceName || ticket.machine?.name || ticket.machine?.modelName, ticket.modelName].filter(Boolean).join(' · ')} />
+            <TicketField label="Mã máy / S/N" value={[ticket.machine?.machineCode, ticket.serialNumber || ticket.machine?.serialNumber].filter(Boolean).join(' · ')} />
+            <TicketField label="Khách hàng" value={ticket.customer ? demoCustomerLabel(ticket.customer) : ticket.usingDepartment} />
+            <TicketField label="Đơn vị sử dụng" value={ticket.usingDepartment} />
+            <TicketField label="Người liên hệ" value={[ticket.representative, ticket.representativePosition, ticket.contactPhone].filter(Boolean).join(' · ')} />
+            <TicketField label="Địa chỉ" value={ticket.address} />
+            <TicketField label="Kỹ sư" value={ticket.engineer ? technicalUserName(ticket.engineer) : 'Chưa phân công'} />
           </section>
           <section className="grid content-start gap-3">
             <h3 className="font-semibold text-[#252c30]">Tiếp nhận và xử lý</h3>
-            <RegisterDetailRow label="Ngày nhận" value={formatTicketDate(ticket.receivedAt)} />
-            <RegisterDetailRow label="Ngày trả" value={formatTicketDate(ticket.returnedAt)} />
-            <RegisterDetailRow label="Bảo hành" value={[ticket.warrantyStatus, ticket.warrantyTerm].filter(Boolean).join(' · ')} />
-            <RegisterDetailRow label="Tình trạng khi nhận" value={ticket.receivedCondition} />
-            <RegisterDetailRow label="Phụ kiện nhận kèm" value={ticket.receivedAccessories} />
-            <RegisterDetailRow label="Nguyên nhân ban đầu" value={ticket.preliminaryCause} />
-            <RegisterDetailRow label="Cách xử lý" value={ticket.repairMethod} />
+            <TicketField label="Ngày nhận" value={formatTicketDate(ticket.receivedAt)} />
+            <TicketField label="Ngày trả" value={formatTicketDate(ticket.returnedAt)} />
+            <TicketField label="Bảo hành" value={[ticket.warrantyStatus, ticket.warrantyTerm].filter(Boolean).join(' · ')} />
+            <TicketField label="Tình trạng khi nhận" value={ticket.receivedCondition} />
+            <TicketField label="Phụ kiện nhận kèm" value={ticket.receivedAccessories} />
+            <TicketField label="Nguyên nhân ban đầu" value={ticket.preliminaryCause} />
+            <TicketField label="Cách xử lý" value={ticket.repairMethod} />
           </section>
           <section className="grid content-start gap-3 md:col-span-2">
             <h3 className="font-semibold text-[#252c30]">Kết quả và chi phí</h3>
-            <RegisterDetailRow label="Kết quả xử lý" value={ticket.resultNote} />
-            <RegisterDetailRow label="Tình trạng khi trả" value={ticket.returnCondition} />
-            <RegisterDetailRow label="Hư hỏng / chi phí" value={ticket.repairCostItems} />
-            <RegisterDetailRow label="Tổng chi phí" value={ticket.totalRepairCost ? `${formatMoney(Number(ticket.totalRepairCost))}${ticket.repairCostInWords ? ` · ${ticket.repairCostInWords}` : ''}` : ticket.repairCostInWords} />
-            <RegisterDetailRow label="Ghi chú" value={ticket.note} />
+            <TicketField label="Kết quả xử lý" value={ticket.resultNote} />
+            <TicketField label="Tình trạng khi trả" value={ticket.returnCondition} />
+            <TicketField label="Hư hỏng / chi phí" value={ticket.repairCostItems} />
+            <TicketField label="Tổng chi phí" value={ticket.totalRepairCost ? `${Number.isFinite(Number(ticket.totalRepairCost)) ? formatMoney(Number(ticket.totalRepairCost)) : ticket.totalRepairCost}${ticket.repairCostInWords ? ` · ${ticket.repairCostInWords}` : ''}` : ticket.repairCostInWords} />
+            <TicketField label="Ghi chú" value={ticket.note} />
             {usedParts.length ? <div className="overflow-x-auto rounded-xl border border-[#eee9e4]"><DataTable className="w-full min-w-[520px] text-left text-sm"><thead className="bg-[#faf9f7] text-xs text-[#737b80]"><tr><th className="p-3">Phụ tùng</th><th className="p-3">Số lượng</th><th className="p-3">Đơn giá</th><th className="p-3">Thành tiền</th></tr></thead><tbody>{usedParts.map((part, index) => <tr className="border-t border-[#eee9e4]" key={part.id || `${part.name}-${index}`}><td className="p-3">{part.name || '—'}{part.serialNumber ? ` · S/N ${part.serialNumber}` : ''}</td><td className="p-3">{part.quantity ?? 0} {part.unit || ''}</td><td className="p-3">{formatMoney(Number(part.unitPrice || 0))}</td><td className="p-3">{formatMoney(Number(part.totalPrice ?? Number(part.quantity || 0) * Number(part.unitPrice || 0)))}</td></tr>)}</tbody><tfoot><tr className="border-t border-[#eee9e4] font-semibold"><td className="p-3" colSpan={3}>Tổng phụ tùng</td><td className="p-3">{formatMoney(partsTotal)}</td></tr></tfoot></DataTable></div> : <p className="text-sm text-[#737b80]">Phiếu chưa ghi nhận phụ tùng đã sử dụng.</p>}
           </section>
         </div>
-      </section>
-    </div>
+    </TicketDialog>
   );
 }
 
