@@ -43,6 +43,11 @@ export class MachinesController {
     return this.machinesService.findAll(query, user);
   }
 
+  @Get('catalog-overview')
+  getCatalogOverview(@CurrentUser() user: RequestUser) {
+    return this.machinesService.getCatalogOverview(user);
+  }
+
   @Get('inventory-summary')
   getInventorySummary(@CurrentUser() user: RequestUser) {
     return this.machinesService.getInventorySummary(user);
@@ -74,6 +79,11 @@ export class MachinesController {
     @CurrentUser() user: RequestUser,
   ) {
     return this.machinesService.findBySerialNumber(serialNumber, user);
+  }
+
+  @Get('options')
+  getOptions(@CurrentUser() user: RequestUser) {
+    return this.machinesService.getOptions(user);
   }
 
   @Get(':id')

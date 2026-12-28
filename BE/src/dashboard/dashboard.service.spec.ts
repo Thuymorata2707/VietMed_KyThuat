@@ -7,7 +7,7 @@ describe('DashboardService.getSummary', () => {
       jest.fn(({ by }: { by: string[] }) => {
         return Promise.resolve([{
           ...Object.fromEntries(by.map((field) => [field, values[field] ?? 'ACTIVE'])),
-          _count: { _all: 1 },
+          _count: { _all: 1, machineId: values.status === 'PENDING' ? 0 : 1 },
         }]);
       });
     const prisma = {
@@ -47,6 +47,9 @@ describe('DashboardService.getSummary', () => {
     expect(summary.openDemoLoans).toBe(1);
     expect(summary.openDeviceServiceTickets).toBe(1);
     expect(summary.openMaintenances).toBe(1);
+    expect(summary.openTicketsWithoutMachine).toBe(1);
+    expect(prisma.repair.groupBy).toHaveBeenCalledTimes(1);
+    expect(prisma.maintenance.groupBy).toHaveBeenCalledTimes(1);
     expect(summary.unverifiedMachines).toBe(1);
     expect(summary.pendingReviewMachines).toBe(1);
     expect(

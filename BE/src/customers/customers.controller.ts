@@ -62,6 +62,11 @@ export class CustomersController {
     return this.customersService.getStatuses();
   }
 
+  @Get('options')
+  getOptions(@CurrentUser() user: RequestUser) {
+    return this.customersService.getOptions(user);
+  }
+
   @Get(':id')
   findOne(@Param('id') id: string, @CurrentUser() user: RequestUser) {
     return this.customersService.findOne(id, user);

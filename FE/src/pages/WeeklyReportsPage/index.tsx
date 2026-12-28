@@ -137,8 +137,8 @@ export function WeeklyReportsPage({ currentRole, user }: WeeklyReportsPageProps)
   const engineersQuery = useQuery({
     enabled: isAdmin,
     queryKey: queryKeys.weeklyReports.engineers,
-    queryFn: async () => {
-      const result = await apiFetch<Paginated<ApiUser>>('/users?limit=100&roleName=engineer&status=ACTIVE');
+    queryFn: async ({ signal }) => {
+      const result = await apiFetch<Paginated<ApiUser>>('/users?limit=100&roleName=engineer&status=ACTIVE', { signal });
       return result?.data ?? [];
     },
   });
@@ -160,8 +160,8 @@ export function WeeklyReportsPage({ currentRole, user }: WeeklyReportsPageProps)
     enabled: !isAdmin || Boolean(selectedEngineerId),
     queryKey: queryKeys.weeklyReports.report(reportParams),
     refetchOnWindowFocus: true,
-    queryFn: async () => {
-      const result = await apiFetch<WeeklyReport | null>(`/weekly-reports?${reportParams}`);
+    queryFn: async ({ signal }) => {
+      const result = await apiFetch<WeeklyReport | null>(`/weekly-reports?${reportParams}`, { signal });
       return result ?? null;
     },
   });
@@ -170,8 +170,8 @@ export function WeeklyReportsPage({ currentRole, user }: WeeklyReportsPageProps)
     enabled: !isAdmin || Boolean(selectedEngineerId),
     queryKey: queryKeys.weeklyReports.dailyRows(reportParams),
     refetchOnWindowFocus: true,
-    queryFn: async () => {
-      const result = await apiFetch<DailyWorkRowsResponse | null>(`/weekly-reports/daily-work-rows?${reportParams}`);
+    queryFn: async ({ signal }) => {
+      const result = await apiFetch<DailyWorkRowsResponse | null>(`/weekly-reports/daily-work-rows?${reportParams}`, { signal });
       return result ?? null;
     },
   });
@@ -180,8 +180,8 @@ export function WeeklyReportsPage({ currentRole, user }: WeeklyReportsPageProps)
     enabled: !isAdmin || Boolean(selectedEngineerId),
     queryKey: queryKeys.weeklyReports.ticketRows(reportParams),
     refetchOnWindowFocus: true,
-    queryFn: async () => {
-      const result = await apiFetch<TicketRowsResponse | null>(`/weekly-reports/ticket-rows?${reportParams}`);
+    queryFn: async ({ signal }) => {
+      const result = await apiFetch<TicketRowsResponse | null>(`/weekly-reports/ticket-rows?${reportParams}`, { signal });
       return result ?? null;
     },
   });
@@ -190,8 +190,8 @@ export function WeeklyReportsPage({ currentRole, user }: WeeklyReportsPageProps)
     enabled: canLoadApplicationSupport && (!isAdmin || Boolean(selectedEngineerId)),
     queryKey: queryKeys.weeklyReports.applicationSupportRows(reportParams),
     refetchOnWindowFocus: true,
-    queryFn: async () => {
-      const result = await apiFetch<ApplicationSupportRowsResponse | null>(`/application-support/weekly-report-rows?${reportParams}`);
+    queryFn: async ({ signal }) => {
+      const result = await apiFetch<ApplicationSupportRowsResponse | null>(`/application-support/weekly-report-rows?${reportParams}`, { signal });
       return result ?? null;
     },
   });

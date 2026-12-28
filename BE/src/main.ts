@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import compression = require('compression');
 import { serveCompressedAsset } from './common/middleware/compressed-asset.middleware';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
@@ -39,6 +40,16 @@ async function bootstrap() {
     credentials: true,
   });
   app.use(serveCompressedAsset);
+  app.use(compression({
+    threshold: 2048,
+    level: 4,
+    filter: (req, res) =>
+      req.method === 'GET' &&
+      req.path.startsWith('/api/') &&
+      !req.path.startsWith('/api/auth/') &&
+      String(res.getHeader('Content-Type')).startsWith('application/json') &&
+      compression.filter(req, res),
+  }));
   app.use(createCsrfProtectionMiddleware(config));
   app.use(createRateLimitMiddleware(config));
   app.use(createRequestContextMiddleware());

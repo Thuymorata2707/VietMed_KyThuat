@@ -731,10 +731,11 @@ export class DashboardService {
       AND: [machineScopeWhere, ...baseFilters, selectedBusinessLineWhere],
     };
 
-    const [total, filteredTotal, businessLineCounts, inventoryStatusCounts, machines] =
+    const [scopeTotal, businessLineCounts, inventoryStatusCounts, machines] =
       await Promise.all([
-        this.prisma.machine.count({ where: machineScopeWhere }),
-        this.prisma.machine.count({ where }),
+        baseFilters.length || inventoryStatusFilters.length
+          ? this.prisma.machine.count({ where: machineScopeWhere })
+          : null,
         this.prisma.machine.groupBy({
           by: ['businessLineId'],
           where: filterWhere,
@@ -911,6 +912,11 @@ export class DashboardService {
         }),
       ]);
 
+    const matchingTotal = businessLineCounts.reduce((sum, row) => sum + row._count._all, 0);
+    const total = scopeTotal ?? matchingTotal;
+    const filteredTotal = businessLineId
+      ? businessLineCounts.find((row) => (row.businessLineId ?? '__unassigned__') === businessLineId)?._count._all ?? 0
+      : matchingTotal;
     const businessLineIds = businessLineCounts
       .map((item) => item.businessLineId)
       .filter((id): id is string => Boolean(id));
@@ -1330,9 +1336,7 @@ export class DashboardService {
       machineAggregates,
       totalUsers,
       repairStatuses,
-      repairsWithoutMachineStatuses,
       maintenanceStatuses,
-      maintenancesWithoutMachineStatuses,
       overdueMaintenances,
       upcomingMaintenances,
       openInstallations,
@@ -1361,22 +1365,12 @@ export class DashboardService {
       this.prisma.repair.groupBy({
         by: ['status'],
         where: this.repairWhere(repairScope),
-        _count: { _all: true },
-      }),
-      this.prisma.repair.groupBy({
-        by: ['status'],
-        where: this.repairWhere(repairScope, { machineId: null }),
-        _count: { _all: true },
+        _count: { _all: true, machineId: true },
       }),
       this.prisma.maintenance.groupBy({
         by: ['status'],
         where: this.maintenanceWhere(maintenanceScope),
-        _count: { _all: true },
-      }),
-      this.prisma.maintenance.groupBy({
-        by: ['status'],
-        where: this.maintenanceWhere(maintenanceScope, { machineId: null }),
-        _count: { _all: true },
+        _count: { _all: true, machineId: true },
       }),
       this.prisma.maintenance.count({
         where: this.maintenanceWhere(maintenanceScope, {
@@ -1444,10 +1438,13 @@ export class DashboardService {
     const returnedRepairingMachines = machineAggregates
       .filter((row) => row.inventoryStatus === MachineInventoryStatus.RETURNED && row.status === MachineStatus.REPAIRING)
       .reduce((total, row) => total + row._count._all, 0);
+    // COUNT(machineId) excludes null values within each status.
+    const withoutMachineCounts = (rows: { status: string; _count: { _all: number; machineId: number } }[]) =>
+      new Map(rows.map(({ status, _count }) => [status, _count._all - _count.machineId]));
     const repairStatusValues = countMap(repairStatuses, 'status');
-    const repairsWithoutMachineStatusValues = countMap(repairsWithoutMachineStatuses, 'status');
+    const repairsWithoutMachineStatusValues = withoutMachineCounts(repairStatuses);
     const maintenanceStatusValues = countMap(maintenanceStatuses, 'status');
-    const maintenancesWithoutMachineStatusValues = countMap(maintenancesWithoutMachineStatuses, 'status');
+    const maintenancesWithoutMachineStatusValues = withoutMachineCounts(maintenanceStatuses);
 
     const totalCustomers = sum(customerStatusValues);
     const totalMachines = sum(machineInventoryStatusValues);

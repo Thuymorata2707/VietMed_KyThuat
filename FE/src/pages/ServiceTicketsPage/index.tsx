@@ -508,7 +508,7 @@ function useTicketPortalOverview(enabled: boolean) {
   return useQuery({
     enabled,
     queryKey: queryKeys.serviceTickets.board('portal', 'overview'),
-    queryFn: () => apiFetch<Record<TicketScope, number>>('/reports/service-ticket-overview'),
+    queryFn: ({ signal }) => apiFetch<Record<TicketScope, number>>('/reports/service-ticket-overview', { signal }),
   });
 }
 
@@ -796,7 +796,7 @@ function DemoLoansBoard({ onBack, user }: { onBack: () => void; user: ApiUser })
 
   const loansQuery = useQuery({
     queryKey: ['demo-loans', user.id, listParams],
-    queryFn: () => apiFetch<Paginated<DemoLoanRow>>(`/demo-loans?${listParams}`),
+    queryFn: ({ signal }) => apiFetch<Paginated<DemoLoanRow>>(`/demo-loans?${listParams}`, { signal }),
   });
 
   const loans = loansQuery.data?.data ?? [];
@@ -1236,11 +1236,11 @@ function DeviceServiceBoard({ onBack, user }: { onBack: () => void; user: ApiUse
 
   const ticketsQuery = useQuery({
     queryKey: queryKeys.serviceTickets.board('device-service', `${debouncedSearch}:${status}:${page}`),
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const params = new URLSearchParams({ page: String(page), limit: String(pageSize) });
       if (debouncedSearch.trim()) params.set('search', debouncedSearch.trim());
       if (status) params.set('status', status);
-      return apiFetch<Paginated<DeviceServiceRow>>(`/device-service-tickets?${params.toString()}`);
+      return apiFetch<Paginated<DeviceServiceRow>>(`/device-service-tickets?${params.toString()}`, { signal });
     },
   });
 
@@ -1714,8 +1714,8 @@ function FilterSummary({ label, value }: { label: string; value: string }) {
 function ProductIndustryFilter({ onChange, value }: { onChange: (value: string) => void; value: string }) {
   const industriesQuery = useQuery({
     queryKey: queryKeys.serviceTickets.industries,
-    queryFn: async () => {
-      const result = await apiFetch<Paginated<ProductIndustry> | ProductIndustry[]>('/product-industries?limit=100');
+    queryFn: async ({ signal }) => {
+      const result = await apiFetch<Paginated<ProductIndustry> | ProductIndustry[]>('/product-industries?limit=100', { signal });
       return Array.isArray(result) ? result : result.data ?? [];
     },
   });

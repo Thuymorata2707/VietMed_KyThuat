@@ -12,6 +12,10 @@ export class ListInstallationsQueryDto extends PaginationQueryDto {
   queue?: 'active' | 'history';
 
   @IsOptional()
+  @IsIn(['500'])
+  dispatchBatchSize?: '500';
+
+  @IsOptional()
   @IsEnum(InstallationStatus)
   status?: InstallationStatus;
 

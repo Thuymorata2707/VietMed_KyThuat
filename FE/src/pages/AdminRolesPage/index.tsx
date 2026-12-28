@@ -31,7 +31,7 @@ export function AdminRolesPage() {
 
   const rolesQuery = useQuery({
     queryKey: queryKeys.roles.list,
-    queryFn: () => apiFetch<Role[]>('/roles'),
+    queryFn: ({ signal }) => apiFetch<Role[]>('/roles', { signal }),
   });
 
   const createRoleMutation = useMutation({
@@ -47,7 +47,7 @@ export function AdminRolesPage() {
   });
 
   const roles = rolesQuery.data ?? [];
-  const loading = rolesQuery.isLoading || rolesQuery.isFetching;
+  const loading = rolesQuery.isLoading;
   const saving = createRoleMutation.isPending;
   const error = formError || (rolesQuery.error instanceof Error ? rolesQuery.error.message : '') || (createRoleMutation.error instanceof Error ? createRoleMutation.error.message : '');
 
@@ -98,9 +98,9 @@ export function AdminRolesPage() {
           eyebrow="Quản trị hệ thống"
           title="Vai trò"
         />
-        <Button variant="outline" disabled={loading} onClick={() => void rolesQuery.refetch()} type="button">
-          {loading ? <Loader2 className="spin-icon" size={17} /> : <RefreshCw size={17} />}
-          {loading ? 'Đang tải' : 'Làm mới dữ liệu'}
+        <Button variant="outline" disabled={rolesQuery.isFetching} onClick={() => void rolesQuery.refetch()} type="button">
+          {rolesQuery.isFetching ? <Loader2 className="spin-icon" size={17} /> : <RefreshCw size={17} />}
+          {rolesQuery.isFetching ? 'Đang tải' : 'Làm mới dữ liệu'}
         </Button>
       </div>
 

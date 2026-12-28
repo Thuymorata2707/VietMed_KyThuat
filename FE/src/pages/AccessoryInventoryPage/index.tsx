@@ -1,3 +1,4 @@
+import { fetchOptions } from '../../lib/compatibleLists';
 import { DataTable } from '@/components/DataTable';
 import { PaginationBar, SearchField } from '@/components/DataListControls';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -204,7 +205,6 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
   const canManageAccessories = role === 'admin';
   const [activeTab, setActiveTab] = useState<'stock' | 'catalog' | 'probes' | 'history' | 'report'>('catalog');
   const [search, setSearch] = useState('');
-  const [probeSearch, setProbeSearch] = useState('');
   const [probeError, setProbeError] = useState('');
   const [savingProbe, setSavingProbe] = useState(false);
   const [listPage, setListPage] = useState(1);
@@ -239,43 +239,40 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
   const reportParams = new URLSearchParams({ from: reportFrom, to: reportTo, groupBy: reportGroupBy });
 
   const stockQuery = useQuery({
+    enabled: activeTab === 'stock' || activeTab === 'catalog',
     queryKey: queryKeys.accessoryInventory.stock(params.toString()),
-    queryFn: async () => apiFetch<Paginated<AccessoryStockRow>>(`/accessory-inventory?${params.toString()}`),
+    queryFn: async ({ signal }) => apiFetch<Paginated<AccessoryStockRow>>(`/accessory-inventory?${params.toString()}`, { signal }),
   });
 
   const movementsQuery = useQuery({
+    enabled: activeTab === 'history',
     queryKey: queryKeys.accessoryInventory.movements(movementParams.toString()),
-    queryFn: async () => apiFetch<Paginated<StockMovementRow>>(`/accessory-inventory/movements?${movementParams.toString()}`),
+    queryFn: async ({ signal }) => apiFetch<Paginated<StockMovementRow>>(`/accessory-inventory/movements?${movementParams.toString()}`, { signal }),
   });
 
   const detailParams = new URLSearchParams({ componentAccessoryId: detailAccessory?.id || '', limit: '10', page: String(detailPage) });
   const accessoryDetailQuery = useQuery({
     enabled: Boolean(detailAccessory),
     queryKey: ['accessory-inventory', 'detail', detailAccessory?.id, detailPage],
-    queryFn: () => apiFetch<Paginated<StockMovementRow>>(`/accessory-inventory/movements?${detailParams.toString()}`),
+    queryFn: ({ signal }) => apiFetch<Paginated<StockMovementRow>>(`/accessory-inventory/movements?${detailParams.toString()}`, { signal }),
   });
 
   const optionsQuery = useQuery({
+    enabled: Boolean(catalogForm),
     queryKey: queryKeys.accessoryInventory.options,
-    queryFn: () => apiFetchAllPages<MachineModelOption>('/machine-models'),
-  });
-
-  const probeCatalogQuery = useQuery({
-    enabled: activeTab === 'probes',
-    queryKey: ['component-accessories', 'ultrasound-probes'],
-    queryFn: () => apiFetchAllPages<AccessoryStockRow>('/component-accessories'),
+    queryFn: ({ signal }) => fetchOptions<MachineModelOption>('/machine-models', signal),
   });
 
   const usedPartsSummaryQuery = useQuery({
     enabled: canManageAccessories && activeTab === 'report' && showSalesSummary,
     queryKey: ['work-operations', 'used-parts-summary', revenueParams.toString()],
-    queryFn: async () => apiFetch<UsedPartsSummary>(`/work-operations/used-parts/summary?${revenueParams.toString()}`),
+    queryFn: async ({ signal }) => apiFetch<UsedPartsSummary>(`/work-operations/used-parts/summary?${revenueParams.toString()}`, { signal }),
   });
 
   const movementReportQuery = useQuery({
     enabled: canManageAccessories && activeTab === 'report',
     queryKey: ['accessory-inventory', 'report', reportParams.toString()],
-    queryFn: async () => apiFetch<AccessoryMovementReport>(`/accessory-inventory/report?${reportParams.toString()}`),
+    queryFn: async ({ signal }) => apiFetch<AccessoryMovementReport>(`/accessory-inventory/report?${reportParams.toString()}`, { signal }),
   });
 
   const createMovementMutation = useMutation({
@@ -334,15 +331,20 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
     },
   });
 
+  const activeQuery = activeTab === 'history' ? movementsQuery
+    : activeTab === 'report' ? movementReportQuery : stockQuery;
+  function refreshTab() {
+    if (activeTab === 'probes') {
+      return queryClient.invalidateQueries({ queryKey: ['ultrasound-probe-models'] });
+    }
+    if (activeTab === 'report' && showSalesSummary) void usedPartsSummaryQuery.refetch();
+    return activeQuery.refetch();
+  }
+
   const stockRows = stockQuery.data?.data ?? [];
   const movementRows = movementsQuery.data?.data ?? [];
   const machineModels = optionsQuery.data ?? [];
   const ultrasoundModels = machineModels.filter(isUltrasoundMachineModel);
-  const probeRows = (probeCatalogQuery.data ?? []).filter(isProbeCatalogRow).filter((row) => {
-    const query = probeSearch.trim().toLocaleLowerCase('vi');
-    return !query || [row.code, row.name, row.machineModel?.code, row.machineModel?.displayName, row.machineModel?.name]
-      .some((value) => value?.toLocaleLowerCase('vi').includes(query));
-  });
   const usedPartsSummary = usedPartsSummaryQuery.data ?? null;
   const catalogError =
     createAccessoryMutation.error ||
@@ -490,8 +492,8 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
         <div className="grid gap-3 min-[720px]:grid-cols-[minmax(0,1fr)_auto] min-[720px]:items-end">
           <PageTitle eyebrow="Phụ kiện" title="Quản lý linh kiện thay thế" />
           <div className="flex flex-wrap gap-2 min-[720px]:justify-end">
-            <Button disabled={stockQuery.isFetching || movementsQuery.isFetching} onClick={() => void Promise.all([stockQuery.refetch(), movementsQuery.refetch()])} type="button" variant="outline">
-              {stockQuery.isFetching || movementsQuery.isFetching ? <Loader2 className="spin-icon" size={16} /> : <RefreshCw size={16} />}
+            <Button disabled={activeQuery.isFetching} onClick={() => void refreshTab()} type="button" variant="outline">
+              {activeQuery.isFetching ? <Loader2 className="spin-icon" size={16} /> : <RefreshCw size={16} />}
               Làm mới
             </Button>
             {canManageAccessories && activeTab !== 'catalog' && activeTab !== 'probes' ? (
@@ -534,8 +536,8 @@ export function AccessoryInventoryPage({ user }: { user: ApiUser }) {
 
         {createMovementMutation.error instanceof Error ? <Notice message={createMovementMutation.error.message} /> : null}
         {catalogError instanceof Error ? <Notice message={catalogError.message} /> : null}
-        {stockQuery.error instanceof Error ? <Notice message={stockQuery.error.message} /> : null}
-        {movementsQuery.error instanceof Error ? <Notice message={movementsQuery.error.message} /> : null}
+        {(activeTab === 'stock' || activeTab === 'catalog') && stockQuery.error instanceof Error ? <Notice message={stockQuery.error.message} /> : null}
+        {activeTab === 'history' && movementsQuery.error instanceof Error ? <Notice message={movementsQuery.error.message} /> : null}
         {usedPartsSummaryQuery.error instanceof Error ? <Notice message={usedPartsSummaryQuery.error.message} /> : null}
         {movementReportQuery.error instanceof Error ? <Notice message={movementReportQuery.error.message} /> : null}
 
@@ -1133,8 +1135,8 @@ function SearchEntityPicker<T extends { id: string }>({
   const optionsQuery = useQuery({
     enabled: open,
     queryKey: ['accessory-inventory', 'picker', endpoint, params.toString()],
-    queryFn: async () => {
-      const result = await apiFetch<Paginated<T> | T[]>(`${endpoint}?${params.toString()}`);
+    queryFn: async ({ signal }) => {
+      const result = await apiFetch<Paginated<T> | T[]>(`${endpoint}?${params.toString()}`, { signal });
       return Array.isArray(result) ? result : result.data;
     },
   });
@@ -1363,10 +1365,6 @@ function normalizeCatalogPayload(form: CatalogAccessoryForm) {
   );
 }
 
-function isProbeCatalogRow(row: AccessoryStockRow) {
-  const componentName = row.component?.name?.toLocaleLowerCase('vi') || '';
-  return componentName.includes('đầu dò') || componentName.includes('probe');
-}
 
 async function ensureProbeComponent(machineModelId: string) {
   if (!machineModelId) throw new Error('Vui lòng chọn model máy siêu âm.');
@@ -1409,9 +1407,10 @@ function ProbeModelManager({ canManage }: { canManage: boolean }) {
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<ProbeModelRow | null>(null);
   const [form, setForm] = useState({ code: '', name: '', probeName: '', description: '' });
+  const debouncedSearch = useDebouncedValue(search);
   const modelsQuery = useQuery({
-    queryKey: ['ultrasound-probe-models', search],
-    queryFn: () => apiFetch<ProbeModelRow[]>(`/ultrasound-probe-models?search=${encodeURIComponent(search)}`),
+    queryKey: ['ultrasound-probe-models', debouncedSearch],
+    queryFn: ({ signal }) => apiFetch<ProbeModelRow[]>(`/ultrasound-probe-models?search=${encodeURIComponent(debouncedSearch)}`, { signal }),
   });
   const saveMutation = useMutation({
     mutationFn: () => apiFetch(`/ultrasound-probe-models${editing ? `/${editing.id}` : ''}`, {

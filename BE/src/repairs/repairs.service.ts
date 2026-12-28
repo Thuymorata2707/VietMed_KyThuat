@@ -259,7 +259,9 @@ export class RepairsService {
     user?: RequestUser,
   ): Promise<PaginatedResult<unknown>> {
     const page = query.page ?? 1;
-    const limit = query.limit ?? 20;
+    const limit = query.view === 'dispatch' && query.queue && query.dispatchBatchSize
+      ? Number(query.dispatchBatchSize)
+      : query.limit ?? 20;
     const scope = this.withAccessScope(this.buildFindAllWhere(query), user);
     const where: Prisma.RepairWhereInput = query.queue
       ? {
@@ -283,6 +285,7 @@ export class RepairsService {
         { createdAt: 'desc' },
         { updatedAt: 'desc' },
         { reportedAt: 'desc' },
+        { id: 'desc' },
       ],
       skip: (page - 1) * limit,
       take: limit,

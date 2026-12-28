@@ -1,3 +1,4 @@
+import { fetchCatalogOverview } from '../../lib/catalogOverview';
 import { DataTable } from '@/components/DataTable';
 import { PaginationBar, SearchField } from '@/components/DataListControls';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -7,7 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, FocusEvent, FormEvent, ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ApiUser, Paginated, apiFetch, apiFetchAllPages } from '../../api';
+import { ApiUser, apiFetch, apiFetchAllPages } from '../../api';
 import { getRoleName } from '../../auth/roles';
 import { MachineAccessoryEditor } from '../../components/MachineAccessoryEditor';
 import { DateInput } from '../../components/DateInput';
@@ -127,11 +128,6 @@ type MachineItem = {
   _count?: { accessories?: number };
 };
 
-type CatalogMachine = {
-  id: string;
-  machineModelId?: string | null;
-  inventoryStatus?: string | null;
-};
 
 type MachineAccessory = {
   id: string;
@@ -175,12 +171,6 @@ type ProductMachineRow = {
   accessoriesText: string;
 };
 
-type ProductCatalogOverview = {
-  industries: ProductIndustry[];
-  models: MachineModel[];
-  stockByModel: Record<string, ModelStock>;
-};
-
 const allIndustriesKey = 'all';
 const productCategoryOptions = [
   { label: 'Máy siêu âm', value: 'ULTRASOUND' },
@@ -207,25 +197,13 @@ export function ProductCatalogPage({ user }: { user: ApiUser }) {
 
   const catalogQuery = useQuery({
     queryKey: queryKeys.productCatalog.overview,
-    queryFn: async (): Promise<ProductCatalogOverview> => {
-      const [industryResult, nextModels, machines] = await Promise.all([
-        apiFetch<Paginated<ProductIndustry>>('/product-industries?limit=100'),
-        apiFetchAllPages<MachineModel>('/machine-models'),
-        apiFetchAllPages<CatalogMachine>('/machines'),
-      ]);
-
-      return {
-        industries: industryResult.data ?? [],
-        models: nextModels,
-        stockByModel: buildStockByModel(nextModels, machines),
-      };
-    },
+    queryFn: ({ signal }) => fetchCatalogOverview(signal),
   });
 
   const industries = catalogQuery.data?.industries ?? [];
   const models = catalogQuery.data?.models ?? [];
   const stockByModel = catalogQuery.data?.stockByModel ?? {};
-  const loading = catalogQuery.isLoading || catalogQuery.isFetching;
+  const loading = catalogQuery.isLoading;
   const error = catalogQuery.error instanceof Error ? catalogQuery.error.message : '';
 
   const visibleIndustries = useMemo(() => {
@@ -295,9 +273,9 @@ export function ProductCatalogPage({ user }: { user: ApiUser }) {
         />
         <div className="catalog-heading-actions">
           <span className="catalog-live-count"><i aria-hidden="true" />{catalogTotals.models} model · {catalogTotals.machines} thiết bị</span>
-          <Button className="catalog-refresh" variant="outline" disabled={loading} onClick={() => void catalogQuery.refetch()} type="button">
-            {loading ? <Loader2 className="spin-icon" size={17} /> : <RefreshCw size={17} />}
-            {loading ? 'Đang tải' : 'Làm mới'}
+          <Button className="catalog-refresh" variant="outline" disabled={catalogQuery.isFetching} onClick={() => void catalogQuery.refetch()} type="button">
+            {catalogQuery.isFetching ? <Loader2 className="spin-icon" size={17} /> : <RefreshCw size={17} />}
+            {catalogQuery.isFetching ? 'Đang tải' : 'Làm mới'}
           </Button>
         </div>
       </div>
@@ -374,7 +352,7 @@ export function ProductCatalogPage({ user }: { user: ApiUser }) {
           </div>
         ) : null}
 
-        {!loading && visibleModels.length === 0 ? (
+        {catalogQuery.data && visibleModels.length === 0 ? (
           <div className="catalog-state catalog-empty">
             <PackagePlus size={22} />
             <strong>Không tìm thấy model phù hợp</strong>
@@ -1873,24 +1851,6 @@ function modelOptionLabel(model: MachineModel) {
 
 function machineDefaultName(model: MachineModel) {
   return machineDisplayName(model) || modelShortLabel(model);
-}
-
-function buildStockByModel(models: MachineModel[], machines: CatalogMachine[]) {
-  const allowedModelIds = new Set(models.map((model) => model.id));
-  const stockByModel = models.reduce<Record<string, ModelStock>>((stock, model) => {
-    stock[model.id] = { inStock: 0, total: 0 };
-    return stock;
-  }, {});
-
-  machines.forEach((machine) => {
-    if (!machine.machineModelId || !allowedModelIds.has(machine.machineModelId)) return;
-    const current = stockByModel[machine.machineModelId] ?? { inStock: 0, total: 0 };
-    current.total += 1;
-    if (machine.inventoryStatus === 'IN_STOCK') current.inStock += 1;
-    stockByModel[machine.machineModelId] = current;
-  });
-
-  return stockByModel;
 }
 
 function modelOrigin(model: MachineModel) {

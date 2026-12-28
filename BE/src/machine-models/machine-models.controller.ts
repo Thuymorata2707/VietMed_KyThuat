@@ -35,6 +35,11 @@ export class MachineModelsController {
     return this.machineModelsService.findAll(query);
   }
 
+  @Get('options')
+  getOptions() {
+    return this.machineModelsService.getOptions();
+  }
+
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.machineModelsService.findOne(id);

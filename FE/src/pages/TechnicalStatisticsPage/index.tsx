@@ -102,8 +102,8 @@ export function TechnicalStatisticsPage({ currentRole, user }: TechnicalStatisti
   const engineersQuery = useQuery({
     enabled: isAdmin,
     queryKey: ['technical-statistics', 'engineers'],
-    queryFn: async () => {
-      const result = await apiFetch<Paginated<ApiUser>>('/users?limit=100&status=ACTIVE');
+    queryFn: async ({ signal }) => {
+      const result = await apiFetch<Paginated<ApiUser>>('/users?limit=100&status=ACTIVE', { signal });
       return (result.data ?? []).filter((engineer) => engineer.role?.name === 'engineer' || engineer.engineerProfile);
     },
   });
@@ -115,7 +115,7 @@ export function TechnicalStatisticsPage({ currentRole, user }: TechnicalStatisti
   const modelQuery = useQuery({
     enabled: Boolean(selectedModelId),
     queryKey: ['technical-analysis', 'model', selectedModelId, from, to],
-    queryFn: () => apiFetch<ModelReport>(`/reports/models/${encodeURIComponent(selectedModelId)}?from=${from}&to=${to}`),
+    queryFn: ({ signal }) => apiFetch<ModelReport>(`/reports/models/${encodeURIComponent(selectedModelId)}?from=${from}&to=${to}`, { signal }),
   });
 
   const report = reportQuery.data;

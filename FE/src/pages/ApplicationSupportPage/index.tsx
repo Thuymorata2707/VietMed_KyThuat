@@ -1,3 +1,4 @@
+import { fetchOptions } from '../../lib/compatibleLists';
 import { TicketDialog, TicketField } from '@/components/TicketDialog';
 import { NativeSelect } from '@/components/ui/native-select';
 import { SearchField } from '@/components/DataListControls';
@@ -6,7 +7,8 @@ import { Edit3, Headphones, Loader2, Plus, RefreshCw, Save, Search, Trash2, X } 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ApiUser, Paginated, apiFetch, apiFetchAllPages } from '../../api';
+import { useDebouncedValue } from '../../lib/useDebouncedValue';
+import { ApiUser, Paginated, apiFetch } from '../../api';
 import { RoleName } from '../../auth/roles';
 import { Notice } from '../../components/Notice';
 import { DeleteTicketDialog } from '../../components/DeleteTicketDialog';
@@ -194,29 +196,30 @@ export function ApplicationSupportPage({ currentRole, user }: ApplicationSupport
   const [formError, setFormError] = useState('');
   const [success, setSuccess] = useState('');
 
+  const debouncedSearch = useDebouncedValue(search);
   const params = useMemo(() => {
     const next = new URLSearchParams({ limit: '50' });
     if (requestedCaseId) next.set('id', requestedCaseId);
-    else if (search.trim()) next.set('search', search.trim());
+    else if (debouncedSearch.trim()) next.set('search', debouncedSearch.trim());
     if (workType) next.set('workType', workType);
     if (status) next.set('status', status);
     if (issueCategory) next.set('issueCategory', issueCategory);
     return next.toString();
-  }, [issueCategory, requestedCaseId, search, status, workType]);
+  }, [issueCategory, requestedCaseId, debouncedSearch, status, workType]);
 
   const casesQuery = useQuery({
     queryKey: queryKeys.applicationSupport.list(params),
-    queryFn: async () => apiFetch<Paginated<SupportCase>>(`/application-support?${params}`),
+    queryFn: ({ signal }) => apiFetch<Paginated<SupportCase>>(`/application-support?${params}`, { signal }),
   });
 
   const optionsQuery = useQuery({
     enabled: canManageCases,
     queryKey: queryKeys.applicationSupport.options,
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const [customers, machines, models] = await Promise.all([
-        apiFetchAllPages<CustomerOption>('/customers'),
-        apiFetchAllPages<MachineOption>('/machines'),
-        apiFetchAllPages<ModelOption>('/machine-models'),
+        fetchOptions<CustomerOption>('/customers', signal),
+        fetchOptions<MachineOption>('/machines', signal),
+        fetchOptions<ModelOption>('/machine-models', signal),
       ]);
       return {
         customers,
@@ -259,7 +262,7 @@ export function ApplicationSupportPage({ currentRole, user }: ApplicationSupport
     if (requestedCase) setSelectedCase(requestedCase);
   }, [cases, casesQuery.isLoading, requestedCaseId]);
   const options = optionsQuery.data ?? { customers: [], machines: [], models: [] };
-  const loading = casesQuery.isLoading || casesQuery.isFetching || optionsQuery.isFetching;
+  const loading = casesQuery.isLoading;
   const error =
     formError ||
     (casesQuery.error instanceof Error ? casesQuery.error.message : '') ||
@@ -581,8 +584,8 @@ export function ApplicationSupportPage({ currentRole, user }: ApplicationSupport
             <option value="">Tất cả nhóm lỗi</option>
             {Object.entries(issueLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </NativeSelect>
-          <Button variant="outline" disabled={loading} onClick={() => void casesQuery.refetch()} type="button">
-            {loading ? <Loader2 className="spin-icon" size={16} /> : <RefreshCw size={16} />}
+          <Button variant="outline" disabled={casesQuery.isFetching} onClick={() => void casesQuery.refetch()} type="button">
+            {casesQuery.isFetching ? <Loader2 className="spin-icon" size={16} /> : <RefreshCw size={16} />}
             Làm mới
           </Button>
         </div>

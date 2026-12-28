@@ -183,6 +183,21 @@ export class MachinesService {
     );
   }
 
+  getOptions(user: RequestUser) {
+    assertPermission(user, PERMISSIONS.MACHINE_READ);
+    return this.prisma.machine.findMany({
+      where: this.withAccessScope({}, user),
+      select: {
+        id: true,
+        machineCode: true,
+        serialNumber: true,
+        modelName: true,
+        name: true,
+      },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    });
+  }
+
   async findAll(
     query: ListMachinesQueryDto,
     user?: RequestUser,
@@ -217,25 +232,81 @@ export class MachinesService {
     return this.toPaginatedResult(data, page, limit, total);
   }
 
+  async getCatalogOverview(user: RequestUser) {
+    assertPermission(user, PERMISSIONS.MACHINE_READ);
+    const industryFields = {
+      id: true, code: true, name: true, expertiseGroup: true, status: true,
+    } as const;
+    const [industries, businessLines, models, groups] = await Promise.all([
+      this.prisma.productIndustry.findMany({
+        select: industryFields,
+        orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+      }),
+      this.prisma.businessLine.findMany({
+        select: {
+          id: true, code: true, name: true, imageUrl: true, manufacturer: true,
+          productCategory: true, countryOfOrigin: true, note: true,
+          productIndustry: { select: industryFields },
+        },
+        orderBy: { name: 'asc' },
+      }),
+      this.prisma.machineModel.findMany({
+        select: {
+          id: true, code: true, name: true, displayName: true, status: true,
+          businessLineId: true, manufacturer: true, countryOfOrigin: true,
+          productCategory: true, productLine: true, note: true,
+        },
+        orderBy: [{ businessLine: { name: 'asc' } }, { name: 'asc' }],
+      }),
+      this.prisma.machine.groupBy({
+        by: ['machineModelId', 'inventoryStatus'],
+        where: this.withAccessScope({ machineModelId: { not: null } }, user),
+        _count: { _all: true },
+      }),
+    ]);
+
+    const lines = new Map(businessLines.map((line) => [line.id, line]));
+    const stockByModel = Object.fromEntries(
+      models.map(({ id }) => [id, { inStock: 0, total: 0 }]),
+    );
+    for (const group of groups) {
+      if (!group.machineModelId) continue;
+      const stock = stockByModel[group.machineModelId];
+      if (!stock) continue;
+      stock.total += group._count._all;
+      if (group.inventoryStatus === MachineInventoryStatus.IN_STOCK) {
+        stock.inStock += group._count._all;
+      }
+    }
+    return {
+      industries,
+      businessLines,
+      models: models.map((model) => ({
+        ...model,
+        businessLine: lines.get(model.businessLineId),
+      })),
+      stockByModel,
+    };
+  }
+
   async getInventorySummary(user?: RequestUser) {
     assertPermission(user, PERMISSIONS.MACHINE_READ);
     const where = this.withAccessScope({}, user);
-    const [byInventoryStatus, returnedRepairing, total] = await Promise.all([
-      this.prisma.machine.groupBy({
-        by: ['inventoryStatus'],
-        where,
-        _count: { _all: true },
-      }),
-      this.prisma.machine.count({
-        where: {
-          AND: [where, { inventoryStatus: MachineInventoryStatus.RETURNED, status: MachineStatus.REPAIRING }],
-        },
-      }),
-      this.prisma.machine.count({ where }),
-    ]);
-    const counts = Object.fromEntries(
-      byInventoryStatus.map((item) => [item.inventoryStatus, item._count._all]),
-    ) as Partial<Record<MachineInventoryStatus, number>>;
+    const groups = await this.prisma.machine.groupBy({
+      by: ['inventoryStatus', 'status'],
+      where,
+      _count: { _all: true },
+    });
+    const counts: Partial<Record<MachineInventoryStatus, number>> = {};
+    let total = 0;
+    let returnedRepairing = 0;
+    for (const { inventoryStatus, status, _count } of groups) {
+      total += _count._all;
+      counts[inventoryStatus] = (counts[inventoryStatus] ?? 0) + _count._all;
+      if (inventoryStatus === MachineInventoryStatus.RETURNED && status === MachineStatus.REPAIRING) {
+        returnedRepairing += _count._all;
+      }
+    }
     return {
       total,
       byInventoryStatus: counts,

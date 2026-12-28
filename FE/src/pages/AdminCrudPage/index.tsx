@@ -1,3 +1,4 @@
+import { useLatestRequest } from '../../lib/useLatestRequest';
 import { DataTable } from '@/components/DataTable';
 import { Input } from '@/components/ui/input';
 import { PaginationBar, SearchField } from '@/components/DataListControls';
@@ -93,7 +94,9 @@ export function AdminCrudPage({
   const [deletingRow, setDeletingRow] = useState<TableRow | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [pagination, setPagination] = useState<PaginationState | null>(null);
-  const [customerStats, setCustomerStats] = useState<CustomerStats>({ active: 0, assigned: 0, withMachines: 0 });
+  const [customerStats, setCustomerStats] = useState<CustomerStats | null>(null);
+  const pageRequest = useLatestRequest();
+  const summaryCache = useRef<{ key: string; data: CustomerStats; expires: number } | null>(null);
   const [customerView, setCustomerView] = useState<'cards' | 'table'>(() => window.matchMedia?.('(max-width: 760px)').matches ? 'cards' : 'table');
   const [page, setPage] = useState(1);
   const [pageJump, setPageJump] = useState('1');
@@ -104,7 +107,7 @@ export function AdminCrudPage({
   const [success, setSuccess] = useState('');
 
   useEffect(() => {
-    loadPage();
+    void loadPage(true);
   }, [config.endpoint, debouncedQuery, JSON.stringify(extraQueryParams ?? {}), page, pageSize]);
 
   useEffect(() => {
@@ -164,33 +167,38 @@ export function AdminCrudPage({
     form.name,
   ]);
 
-  async function loadPage() {
+  async function loadPage(reuseSummary = false) {
+    const signal = pageRequest.start();
     setLoading(true);
     setError('');
 
-    try {
-      const summaryQuery = withQueryParams('/customers/summary', {
-        ...extraQueryParams,
-        search: debouncedQuery,
+    const key = withQueryParams('/customers/summary', {
+      ...extraQueryParams,
+      search: debouncedQuery,
+    });
+    const cached = summaryCache.current;
+    if (isCustomerCrud && reuseSummary && cached?.key === key && cached.expires > Date.now()) {
+      setCustomerStats(cached.data);
+    } else if (isCustomerCrud) {
+      summaryCache.current = null;
+      setCustomerStats(null);
+      void apiFetch<CustomerStats>(key, { signal }).then((data) => {
+        if (signal.aborted) return;
+        summaryCache.current = { key, data, expires: Date.now() + 30000 };
+        setCustomerStats(data);
+      }).catch(() => {
+        if (!signal.aborted) setError('Không tải được các chỉ số tổng hợp khách hàng.');
       });
-      const [rowsResult, summaryResult] = await Promise.allSettled([
-        loadRows(config.endpoint, page, pageSize, debouncedQuery, extraQueryParams),
-        isCustomerCrud
-          ? apiFetch<CustomerStats & { total: number }>(summaryQuery)
-          : Promise.resolve(null),
-      ]);
-      if (rowsResult.status === 'rejected') throw rowsResult.reason;
-      setRows(rowsResult.value.rows);
-      setPagination(rowsResult.value.pagination);
-      if (summaryResult.status === 'fulfilled' && summaryResult.value) {
-        setCustomerStats(summaryResult.value);
-      } else if (isCustomerCrud && summaryResult.status === 'rejected') {
-        setError('Đã tải danh sách khách hàng nhưng không tải được các chỉ số tổng hợp.');
-      }
+    }
+    try {
+      const result = await loadRows(config.endpoint, page, pageSize, debouncedQuery, extraQueryParams, signal);
+      if (signal.aborted) return;
+      setRows(result.rows);
+      setPagination(result.pagination);
     } catch (err) {
-      setError(err instanceof Error ? err.message : `Không tải được ${config.entityLabel}`);
+      if (!signal.aborted) setError(err instanceof Error ? err.message : `Không tải được ${config.entityLabel}`);
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   }
 
@@ -379,7 +387,7 @@ export function AdminCrudPage({
         />
         <div className={`admin-crud-heading-actions${isProductIndustryCrud ? ' product-industry-heading-actions' : ''}`}>
           {headerControl}
-          <button className="secondary-button" disabled={loading} onClick={loadPage} type="button">
+          <button className="secondary-button" disabled={loading} onClick={() => void loadPage()} type="button">
             {loading ? <Loader2 className="spin-icon" size={17} /> : <RefreshCw size={17} />}
             {loading ? 'Đang tải' : 'Làm mới dữ liệu'}
           </button>
@@ -392,9 +400,9 @@ export function AdminCrudPage({
       {isCustomerCrud ? (
         <div className="customer-crud-summary">
           <CustomerMetric label="Tổng khách hàng" value={loading ? '—' : pagination?.total ?? rows.length} />
-          <CustomerMetric label="Đang hoạt động" value={loading ? '—' : customerStats.active} />
-          <CustomerMetric label="Đã gán kỹ sư" value={loading ? '—' : customerStats.assigned} />
-          <CustomerMetric label="Có máy" value={loading ? '—' : customerStats.withMachines} />
+          <CustomerMetric label="Đang hoạt động" value={customerStats?.active ?? '—'} />
+          <CustomerMetric label="Đã gán kỹ sư" value={customerStats?.assigned ?? '—'} />
+          <CustomerMetric label="Có máy" value={customerStats?.withMachines ?? '—'} />
         </div>
       ) : null}
 
@@ -2141,14 +2149,14 @@ function inputType(field: CrudField) {
   return field.type || 'text';
 }
 
-async function loadRows(endpoint: string, page: number, limit: number, search: string, extraQueryParams: Record<string, string> = {}) {
+async function loadRows(endpoint: string, page: number, limit: number, search: string, extraQueryParams: Record<string, string> = {}, signal?: AbortSignal) {
   const endpointWithQuery = withQueryParams(endpoint, {
     ...extraQueryParams,
     limit: String(limit),
     page: String(page),
     search,
   });
-  const result = await apiFetch<Paginated<TableRow> | TableRow[]>(endpointWithQuery);
+  const result = await apiFetch<Paginated<TableRow> | TableRow[]>(endpointWithQuery, { signal });
 
   if (Array.isArray(result)) {
     return { rows: result, pagination: null };

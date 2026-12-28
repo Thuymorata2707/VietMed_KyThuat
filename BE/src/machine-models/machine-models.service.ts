@@ -111,6 +111,13 @@ export class MachineModelsService {
     );
   }
 
+  getOptions() {
+    return this.prisma.machineModel.findMany({
+      include: { businessLine: { include: { productIndustry: true } } },
+      orderBy: [{ businessLine: { name: 'asc' } }, { name: 'asc' }, { id: 'asc' }],
+    });
+  }
+
   async findAll(
     query: ListMachineModelsQueryDto,
   ): Promise<PaginatedResult<unknown>> {

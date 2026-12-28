@@ -1,3 +1,5 @@
+import { fetchOptions } from '../../lib/compatibleLists';
+import { useLatestRequest } from '../../lib/useLatestRequest';
 import { DataTable } from '@/components/DataTable';
 import { PaginationBar, SearchField } from '@/components/DataListControls';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -5,7 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { AlertTriangle, ArrowDownAZ, ArrowLeft, ArrowUpAZ, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ClipboardCheck, Edit3, Eye, Loader2, PackageSearch, Plus, RotateCcw, Save, Search, ShieldCheck, Trash2, X } from 'lucide-react';
 import { FormEvent, ReactNode, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { apiFetch, apiFetchAllPages } from '../../api';
+import { apiFetch } from '../../api';
 import { Notice } from '../../components/Notice';
 import { DateInput } from '../../components/DateInput';
 import { ModelInfoFields } from '../../components/ModelInfoFields';
@@ -397,6 +399,7 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
   const [pageJump, setPageJump] = useState('1');
   const [limit, setLimit] = useState(25);
   const [modelSortDirection, setModelSortDirection] = useState<'asc' | 'desc' | null>(null);
+  const listRequest = useLatestRequest();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -429,7 +432,7 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
     if ((currentRole !== 'admin' && currentRole !== 'engineer') || (!isMachineEditRoute && !bulkOpen)) return;
     if (!customers.length) void loadCustomers();
     if (!machineModels.length) void loadMachineModels();
-  }, [bulkOpen, currentRole, customers.length, isMachineEditRoute, machineModels.length]);
+  }, [bulkOpen, currentRole, isMachineEditRoute]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -443,6 +446,7 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
   useEffect(() => {
     if (machineId) return;
     void loadTechnicalMachines();
+    return listRequest.cancel;
   }, [machineId, search, selectedBusinessLineKey, selectedProductIndustryId, inventoryStatus, attention, page, limit]);
 
   useEffect(() => setPageJump(String(page)), [page]);
@@ -489,6 +493,7 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
   }, [editForm.machineCode, editForm.machineModelId, editForm.modelName, editForm.name, machineModels]);
 
   async function loadTechnicalMachines() {
+    const signal = listRequest.start();
     setLoading(true);
     setError('');
 
@@ -504,12 +509,13 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
       if (inventoryStatus !== 'ALL') params.set('inventoryStatus', inventoryStatus);
       if (attention !== 'ALL') params.set('attention', attention);
 
-      const result = await apiFetch<TechnicalMachines>(`/dashboard/technical-machines?${params.toString()}`);
+      const result = await apiFetch<TechnicalMachines>(`/dashboard/technical-machines?${params.toString()}`, { signal });
+      if (signal.aborted) return;
       setTechnicalMachines(result);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không tải được danh sách máy.');
+      if (!signal.aborted) setError(err instanceof Error ? err.message : 'Không tải được danh sách máy.');
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   }
 
@@ -525,7 +531,7 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
 
   async function loadCustomers() {
     try {
-      const result = await apiFetchAllPages<DashboardCustomer>('/customers');
+      const result = await fetchOptions<DashboardCustomer>('/customers');
       setCustomers(result);
     } catch {
       setCustomers([]);
@@ -534,7 +540,7 @@ export function TechnicalMachinesPage({ currentRole }: { currentRole: RoleName }
 
   async function loadMachineModels() {
     try {
-      const result = await apiFetchAllPages<MachineModelOption>('/machine-models');
+      const result = await fetchOptions<MachineModelOption>('/machine-models');
       setMachineModels(result);
     } catch {
       setMachineModels([]);

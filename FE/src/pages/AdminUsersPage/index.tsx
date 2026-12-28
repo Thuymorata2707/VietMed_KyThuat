@@ -150,13 +150,13 @@ export function AdminUsersPage({ formMode, user }: { formMode?: 'create' | 'edit
   const usersQuery = useQuery({
     enabled: isFormPage || activeSection !== 'audit',
     queryKey: [...queryKeys.adminUsers.bootstrap, formMode === 'create' ? 'form-create' : 'list', userId],
-    queryFn: async (): Promise<AdminUsersBootstrap> => {
+    queryFn: async ({ signal }): Promise<AdminUsersBootstrap> => {
       const [usersResult, rolesResult, regionsResult] = await Promise.all([
         formMode === 'create'
           ? Promise.resolve([] as AdminUser[])
-          : apiFetch<Paginated<AdminUser> | AdminUser[]>('/users?limit=100'),
-        apiFetch<Role[]>('/roles'),
-        apiFetch<Region[]>('/regions'),
+          : apiFetch<Paginated<AdminUser> | AdminUser[]>('/users?limit=100', { signal }),
+        apiFetch<Role[]>('/roles', { signal }),
+        apiFetch<Region[]>('/regions', { signal }),
       ]);
 
       return {
@@ -179,7 +179,7 @@ export function AdminUsersPage({ formMode, user }: { formMode?: 'create' | 'edit
   const auditLogsQuery = useQuery({
     enabled: !isFormPage && activeSection === 'audit',
     queryKey: ['admin-users', 'audit-logs', 'latest'],
-    queryFn: async () => unpack(await apiFetch<Paginated<AuditLog> | AuditLog[]>('/audit-logs?limit=20')),
+    queryFn: async ({ signal }) => unpack(await apiFetch<Paginated<AuditLog> | AuditLog[]>('/audit-logs?limit=20', { signal })),
   });
 
   useEffect(() => {
@@ -256,7 +256,7 @@ export function AdminUsersPage({ formMode, user }: { formMode?: 'create' | 'edit
     },
   });
 
-  const loading = usersQuery.isLoading || usersQuery.isFetching;
+  const loading = usersQuery.isLoading;
   const saving = saveUserMutation.isPending || deleteUserMutation.isPending;
   const mutationError = saveUserMutation.error ?? statusMutation.error ?? deleteUserMutation.error;
   const error = formError || (usersQuery.error instanceof Error ? usersQuery.error.message : '') || (mutationError instanceof Error ? mutationError.message : '');
@@ -461,11 +461,11 @@ export function AdminUsersPage({ formMode, user }: { formMode?: 'create' | 'edit
             <Button
               variant="outline"
               size="sm"
-              disabled={loading || auditLogsQuery.isFetching}
+              disabled={usersQuery.isFetching || auditLogsQuery.isFetching}
               onClick={() => void refreshCurrentSection()}
               type="button"
             >
-              {loading || auditLogsQuery.isFetching ? <Loader2 className="spin-icon" size={17} /> : <RefreshCw size={17} />}
+              {usersQuery.isFetching || auditLogsQuery.isFetching ? <Loader2 className="spin-icon" size={17} /> : <RefreshCw size={17} />}
               Làm mới
             </Button>
             {activeSection === 'people' ? (

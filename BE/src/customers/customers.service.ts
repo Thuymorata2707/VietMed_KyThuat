@@ -138,6 +138,23 @@ export class CustomersService {
     });
   }
 
+  getOptions(user: RequestUser) {
+    assertPermission(user, PERMISSIONS.CUSTOMER_READ);
+    return this.prisma.customer.findMany({
+      where: this.withAccessScope({}, user),
+      select: {
+        id: true,
+        name: true,
+        customerCode: true,
+        province: true,
+        phone: true,
+        contactPerson: true,
+        contactPhone: true,
+      },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    });
+  }
+
   async findAll(
     query: ListCustomersQueryDto,
     user?: RequestUser,
@@ -166,9 +183,8 @@ export class CustomersService {
   async getSummary(query: ListCustomersQueryDto, user?: RequestUser) {
     assertPermission(user, PERMISSIONS.CUSTOMER_READ);
     const where = this.withAccessScope(this.buildFindAllWhere(query), user);
-    const [total, active, assigned, withMachines] = await Promise.all([
-      this.prisma.customer.count({ where }),
-      this.prisma.customer.count({ where: { AND: [where, { status: 'ACTIVE' }] } }),
+    const [statuses, assigned, withMachines] = await Promise.all([
+      this.prisma.customer.groupBy({ by: ['status'], where, _count: { _all: true } }),
       this.prisma.customer.count({
         where: {
           AND: [
@@ -187,6 +203,8 @@ export class CustomersService {
       }),
     ]);
 
+    const total = statuses.reduce((sum, row) => sum + row._count._all, 0);
+    const active = statuses.find((row) => row.status === 'ACTIVE')?._count._all ?? 0;
     return { total, active, assigned, withMachines };
   }
 

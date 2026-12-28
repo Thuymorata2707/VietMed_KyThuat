@@ -12,6 +12,10 @@ export class ListMaintenanceQueryDto extends PaginationQueryDto {
   queue?: 'active' | 'history';
 
   @IsOptional()
+  @IsIn(['500'])
+  dispatchBatchSize?: '500';
+
+  @IsOptional()
   @IsEnum(MaintenanceStatus)
   status?: MaintenanceStatus;
 

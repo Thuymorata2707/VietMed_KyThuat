@@ -1,8 +1,9 @@
+import { useDebouncedValue } from '../../lib/useDebouncedValue';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { AlertTriangle, BookOpenCheck, Boxes, ClipboardCheck, Clock3, FileText, Loader2, MessageCircle, PackageCheck, Pencil, Plus, Search, ShieldCheck, Trash2, Wrench, X } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FormEvent, ReactNode, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { FormEvent, ReactNode, useEffect, useMemo, useState } from 'react';
 import { ApiUser, Paginated, apiFetch } from '../../api';
 import { getRoleName } from '../../auth/roles';
 import { PageFrame } from '../../components/PageFrame';
@@ -141,7 +142,7 @@ export function KnowledgeBasePage({ user }: { user: ApiUser }) {
   const queryClient = useQueryClient();
   const [selectedCategory, setSelectedCategory] = useState<CategoryFilter>('ALL');
   const [query, setQuery] = useState('');
-  const deferredQuery = useDeferredValue(query);
+  const debouncedQuery = useDebouncedValue(query);
   const [selectedArticleId, setSelectedArticleId] = useState('');
   const [formError, setFormError] = useState('');
   const [editingArticle, setEditingArticle] = useState<KnowledgeArticle | null>(null);
@@ -151,23 +152,23 @@ export function KnowledgeBasePage({ user }: { user: ApiUser }) {
 
   const articleParams = useMemo(() => {
     const params = new URLSearchParams({ limit: '100' });
-    const trimmedQuery = deferredQuery.trim();
+    const trimmedQuery = debouncedQuery.trim();
     if (trimmedQuery) params.set('search', trimmedQuery);
     if (selectedCategory !== 'ALL') params.set('category', selectedCategory);
     return params.toString();
-  }, [deferredQuery, selectedCategory]);
+  }, [debouncedQuery, selectedCategory]);
 
   const articlesQuery = useQuery({
     enabled: activeSection === 'experience',
     queryKey: queryKeys.knowledge.articles(articleParams),
-    queryFn: async () => {
-      const result = await apiFetch<Paginated<KnowledgeArticle>>(`/knowledge-articles?${articleParams}`);
+    queryFn: async ({ signal }) => {
+      const result = await apiFetch<Paginated<KnowledgeArticle>>(`/knowledge-articles?${articleParams}`, { signal });
       return result.data;
     },
   });
 
   const articles = articlesQuery.data ?? [];
-  const loading = articlesQuery.isLoading || articlesQuery.isFetching;
+  const loading = articlesQuery.isLoading;
 
   useEffect(() => {
     setSelectedArticleId((current) => (articles.some((article) => article.id === current) ? current : articles[0]?.id ?? ''));

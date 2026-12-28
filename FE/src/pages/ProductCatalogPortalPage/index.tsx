@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ApiUser, Paginated, apiFetch, apiFetchAllPages } from '../../api';
+import { ApiUser, apiFetch } from '../../api';
 import { getRoleName } from '../../auth/roles';
 import { Notice } from '../../components/Notice';
 import { PageFrame } from '../../components/PageFrame';
@@ -18,58 +18,8 @@ import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import { queryKeys } from '../../lib/queryKeys';
+import { fetchCatalogOverview, type BusinessLine, type ExpertiseGroup, type MachineModel, type ModelStock, type ProductIndustry } from '../../lib/catalogOverview';
 import './portal.css';
-
-type ExpertiseGroup = 'IMAGING' | 'LAB_TESTING' | 'PHYSIOTHERAPY' | 'ICU';
-
-type ProductIndustry = {
-  id: string;
-  code: string;
-  name: string;
-  expertiseGroup: ExpertiseGroup;
-  status?: string;
-};
-
-type BusinessLine = {
-  id: string;
-  code: string;
-  name: string;
-  imageUrl?: string | null;
-  manufacturer?: string | null;
-  productCategory?: string | null;
-  countryOfOrigin?: string | null;
-  productIndustry?: ProductIndustry | null;
-};
-
-type MachineModel = {
-  id: string;
-  code: string;
-  name: string;
-  displayName?: string | null;
-  manufacturer?: string | null;
-  countryOfOrigin?: string | null;
-  productLine?: string | null;
-  productCategory?: string | null;
-  businessLine?: BusinessLine | null;
-};
-
-type CatalogMachine = {
-  id: string;
-  machineModelId?: string | null;
-  inventoryStatus?: string | null;
-};
-
-type ModelStock = {
-  inStock: number;
-  total: number;
-};
-
-type ProductCatalogOverview = {
-  businessLines: BusinessLine[];
-  industries: ProductIndustry[];
-  models: MachineModel[];
-  stockByModel: Record<string, ModelStock>;
-};
 
 type ModelFormState = {
   businessLineId: string;
@@ -127,7 +77,7 @@ export function ProductCatalogPortalPage({ user }: { user: ApiUser }) {
   const industries = catalogQuery.data?.industries ?? [];
   const models = catalogQuery.data?.models ?? [];
   const stockByModel = catalogQuery.data?.stockByModel ?? {};
-  const loading = catalogQuery.isLoading || catalogQuery.isFetching;
+  const loading = catalogQuery.isLoading;
   const error = catalogQuery.error instanceof Error
     ? catalogQuery.error.message
     : deleteModelMutation.error instanceof Error
@@ -168,7 +118,7 @@ export function ProductCatalogPortalPage({ user }: { user: ApiUser }) {
       <CatalogPortalHero
         canAddModel={role === 'admin'}
         canAddProduct={canAddProduct}
-        loading={loading}
+        loading={catalogQuery.isFetching}
         onAddModel={() => {
           const targetIndustry = selectedIndustry ?? visibleIndustries[0];
           if (targetIndustry) {
@@ -179,16 +129,16 @@ export function ProductCatalogPortalPage({ user }: { user: ApiUser }) {
         selectedIndustryAvailable={visibleIndustries.length > 0}
       />
       <section aria-label="Tổng quan danh mục" className="catalog-metrics">
-        <CatalogMetric label="Tổng model" value={catalogTotals.models} detail="Trong danh mục" tone="primary" />
-        <CatalogMetric label="Tổng số máy" value={catalogTotals.machines} detail="Đã ghi nhận trong hệ thống" />
-        <CatalogMetric label="Sẵn sàng" value={catalogTotals.inStock} detail="Máy đang có trong kho" tone="success" />
-        <CatalogMetric label="Ngành hàng" value={visibleIndustries.length} detail="Nhóm thiết bị y tế" />
+        <CatalogMetric label="Tổng model" value={catalogQuery.data && catalogTotals.models} detail="Trong danh mục" tone="primary" />
+        <CatalogMetric label="Tổng số máy" value={catalogQuery.data && catalogTotals.machines} detail="Đã ghi nhận trong hệ thống" />
+        <CatalogMetric label="Sẵn sàng" value={catalogQuery.data && catalogTotals.inStock} detail="Máy đang có trong kho" tone="success" />
+        <CatalogMetric label="Ngành hàng" value={catalogQuery.data && visibleIndustries.length} detail="Nhóm thiết bị y tế" />
       </section>
       {error ? <Notice message={error} /> : null}
 
       {loading ? <CatalogLoading label="Đang tải ngành hàng" /> : null}
 
-      {!loading ? (
+      {catalogQuery.data ? (
         <CatalogBrowser
           industries={matchingIndustries}
           models={filteredModels}
@@ -212,13 +162,13 @@ export function ProductCatalogPortalPage({ user }: { user: ApiUser }) {
 
       {pendingDelete ? <ConfirmDeleteModel model={pendingDelete} loading={deleteModelMutation.isPending} onCancel={() => setPendingDelete(null)} onConfirm={() => deleteModelMutation.mutate(pendingDelete.id, { onSuccess: () => setPendingDelete(null) })} /> : null}
 
-      {!loading && !filteredModels.length ? <CatalogEmpty label="Chưa có thiết bị phù hợp với lựa chọn này." /> : null}
+      {catalogQuery.data && !filteredModels.length ? <CatalogEmpty label="Chưa có thiết bị phù hợp với lựa chọn này." /> : null}
     </PageFrame>
   );
 }
 
-function CatalogMetric({ label, value, detail, tone = 'neutral' }: { label: string; value: number; detail: string; tone?: 'neutral' | 'primary' | 'success' }) {
-  return <article className={`catalog-metric catalog-metric-${tone}`}><span>{label}</span><strong>{value.toLocaleString('vi-VN')}</strong><small>{detail}</small></article>;
+function CatalogMetric({ label, value, detail, tone = 'neutral' }: { label: string; value: number | undefined; detail: string; tone?: 'neutral' | 'primary' | 'success' }) {
+  return <article className={`catalog-metric catalog-metric-${tone}`}><span>{label}</span><strong>{value?.toLocaleString('vi-VN') ?? '—'}</strong><small>{detail}</small></article>;
 }
 
 export function ProductIndustryModelsPage({ user }: { user: ApiUser }) {
@@ -245,7 +195,7 @@ export function ProductIndustryModelsPage({ user }: { user: ApiUser }) {
   const businessLines = catalogQuery.data?.businessLines ?? [];
   const models = catalogQuery.data?.models ?? [];
   const stockByModel = catalogQuery.data?.stockByModel ?? {};
-  const loading = catalogQuery.isLoading || catalogQuery.isFetching;
+  const loading = catalogQuery.isLoading;
   const error = catalogQuery.error instanceof Error
     ? catalogQuery.error.message
     : deleteModelMutation.error instanceof Error
@@ -435,8 +385,8 @@ export function ProductIndustryModelsPage({ user }: { user: ApiUser }) {
                 Thêm máy
               </Link>
             ) : null}
-            <button className="secondary-button" disabled={loading} onClick={() => void catalogQuery.refetch()} type="button">
-              {loading ? <Loader2 className="spin-icon" size={17} /> : <RefreshCw size={17} />}
+            <button className="secondary-button" disabled={catalogQuery.isFetching} onClick={() => void catalogQuery.refetch()} type="button">
+              {catalogQuery.isFetching ? <Loader2 className="spin-icon" size={17} /> : <RefreshCw size={17} />}
               Làm mới
             </button>
           </div>
@@ -455,7 +405,7 @@ export function ProductIndustryModelsPage({ user }: { user: ApiUser }) {
 
       {error ? <Notice message={error} /> : null}
       {loading ? <CatalogLoading label="Đang tải model" /> : null}
-      {!loading && visibleModels.length === 0 ? <CatalogEmpty label="Không có model phù hợp." /> : null}
+      {catalogQuery.data && visibleModels.length === 0 ? <CatalogEmpty label="Không có model phù hợp." /> : null}
 
       {!loading && visibleModels.length ? (
         <CatalogModelTable
@@ -495,21 +445,7 @@ export function ProductIndustryModelsPage({ user }: { user: ApiUser }) {
 function useCatalogOverview() {
   return useQuery({
     queryKey: queryKeys.productCatalog.overview,
-    queryFn: async (): Promise<ProductCatalogOverview> => {
-      const [industryResult, businessLines, nextModels, machines] = await Promise.all([
-        apiFetch<Paginated<ProductIndustry>>('/product-industries?limit=100'),
-        apiFetch<BusinessLine[]>('/business-lines'),
-        apiFetchAllPages<MachineModel>('/machine-models'),
-        apiFetchAllPages<CatalogMachine>('/machines'),
-      ]);
-
-      return {
-        businessLines,
-        industries: industryResult.data ?? [],
-        models: nextModels,
-        stockByModel: buildStockByModel(nextModels, machines),
-      };
-    },
+    queryFn: ({ signal }) => fetchCatalogOverview(signal),
   });
 }
 
@@ -1065,24 +1001,6 @@ function buildIndustryCards(industries: ProductIndustry[], models: MachineModel[
       stock: stockByIndustry[industry.id] ?? { inStock: 0, total: 0 },
     }))
     .sort((first, second) => second.stock.total - first.stock.total || second.modelCount - first.modelCount || first.name.localeCompare(second.name, 'vi'));
-}
-
-function buildStockByModel(models: MachineModel[], machines: CatalogMachine[]) {
-  const allowedModelIds = new Set(models.map((model) => model.id));
-  const stockByModel = models.reduce<Record<string, ModelStock>>((stock, model) => {
-    stock[model.id] = { inStock: 0, total: 0 };
-    return stock;
-  }, {});
-
-  machines.forEach((machine) => {
-    if (!machine.machineModelId || !allowedModelIds.has(machine.machineModelId)) return;
-    const current = stockByModel[machine.machineModelId] ?? { inStock: 0, total: 0 };
-    current.total += 1;
-    if (machine.inventoryStatus === 'IN_STOCK') current.inStock += 1;
-    stockByModel[machine.machineModelId] = current;
-  });
-
-  return stockByModel;
 }
 
 function expertiseLabel(value?: ExpertiseGroup | null) {

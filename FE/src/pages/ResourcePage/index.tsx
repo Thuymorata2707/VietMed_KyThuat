@@ -39,8 +39,8 @@ export function ResourcePage({
 
   const resourceQuery = useQuery({
     queryKey: queryKeys.resources.list(config.endpoint, resourceParams),
-    queryFn: async () => {
-      const result = await apiFetch<Paginated<TableRow> | TableRow[]>(`${config.endpoint}?${resourceParams}`);
+    queryFn: async ({ signal }) => {
+      const result = await apiFetch<Paginated<TableRow> | TableRow[]>(`${config.endpoint}?${resourceParams}`, { signal });
       if (Array.isArray(result)) {
         const filteredRows = filterRows(result, query);
         return {
@@ -67,7 +67,7 @@ export function ResourcePage({
   const totalRows = meta?.total ?? rows.length;
   const firstVisibleRow = totalRows ? ((meta?.page ?? page) - 1) * (meta?.limit ?? pageSize) + 1 : 0;
   const lastVisibleRow = Math.min(totalRows, (meta?.page ?? page) * (meta?.limit ?? pageSize));
-  const loading = resourceQuery.isLoading || resourceQuery.isFetching;
+  const loading = resourceQuery.isLoading;
   const error = resourceQuery.error instanceof Error ? resourceQuery.error.message : '';
 
   useEffect(() => {

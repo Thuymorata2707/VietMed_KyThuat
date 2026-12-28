@@ -6,7 +6,8 @@ import { Archive, CheckCircle2, ClipboardCheck, Eye, Loader2, PackageCheck, Refr
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ApiUser, Paginated, apiFetch, apiFetchAllPages, getApiBaseUrl, getToken } from '../../api';
+import { fetchDispatch } from './fetchDispatch';
+import { ApiUser, Paginated, apiFetch, getApiBaseUrl, getToken } from '../../api';
 import { Notice } from '../../components/Notice';
 import { PageFrame } from '../../components/PageFrame';
 import { DateInput } from '../../components/DateInput';
@@ -189,11 +190,10 @@ export function AdminWorkAssignmentPage() {
     enabled: workArea !== 'machines',
     queryKey: [...queryKeys.workAssignments.dashboard(debouncedQuery), queue],
     queryFn: async ({ signal }): Promise<WorkAssignmentsData> => {
-      const filters = { search: debouncedQuery, queue, view: 'dispatch' };
       const [repairs, maintenances, installations] = await Promise.all([
-        apiFetchAllPages<RepairAssignment>(withQueryParams('/repairs', filters), 100, signal),
-        apiFetchAllPages<MaintenanceAssignment>(withQueryParams('/maintenance', filters), 100, signal),
-        apiFetchAllPages<InstallationAssignment>(withQueryParams('/installations', filters), 100, signal),
+        fetchDispatch<RepairAssignment>('/repairs', queue, debouncedQuery, signal),
+        fetchDispatch<MaintenanceAssignment>('/maintenance', queue, debouncedQuery, signal),
+        fetchDispatch<InstallationAssignment>('/installations', queue, debouncedQuery, signal),
       ]);
       return { repairs, maintenances, installations };
     },

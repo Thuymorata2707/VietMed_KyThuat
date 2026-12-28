@@ -1,3 +1,5 @@
+import { fetchOptions } from '../../lib/compatibleLists';
+import { useLatestRequest } from '../../lib/useLatestRequest';
 import { DataTable } from '@/components/DataTable';
 import { PaginationBar } from '@/components/DataListControls';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -5,7 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Boxes, ClipboardCheck, Grid2X2, History, List, Loader2, PackageCheck, RotateCcw, Search, ShoppingCart, Split, Wrench, X } from 'lucide-react';
 import { FormEvent, Fragment, ReactNode, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { apiFetch, apiFetchAllPages } from '../../api';
+import { apiFetch } from '../../api';
 import { Notice } from '../../components/Notice';
 import { PageFrame } from '../../components/PageFrame';
 import { EquipmentAreaNav } from '../../components/EquipmentAreaNav';
@@ -106,6 +108,7 @@ export function InventoryMovementsPage({ currentRole }: { currentRole: RoleName 
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [customersLoaded, setCustomersLoaded] = useState(false);
   const [debouncedQuery, setDebouncedQuery] = useState(query.trim());
+  const listRequest = useLatestRequest();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -149,6 +152,7 @@ export function InventoryMovementsPage({ currentRole }: { currentRole: RoleName 
   const inventorySearch = buildInventorySearch(tab, query);
   const returnToInventory = encodeURIComponent(`/inventory-movements${inventorySearch}`);
   async function loadData(refreshInventoryMeta = false) {
+    const signal = listRequest.start();
     setLoading(true);
     setError('');
 
@@ -166,16 +170,17 @@ export function InventoryMovementsPage({ currentRole }: { currentRole: RoleName 
         else machineParams.set('inventoryStatuses', stockStatuses.join(','));
       }
       const [machinesResult, movementsResult, inventoryMeta] = await Promise.all([
-        tab === 'history' ? Promise.resolve(null) : apiFetch<PaginatedData<Machine>>(`/machines?${machineParams}`),
-        tab === 'history' ? apiFetch<PaginatedData<InventoryMovement>>(`/inventory-movements?${movementParams}`) : Promise.resolve(null),
+        tab === 'history' ? Promise.resolve(null) : apiFetch<PaginatedData<Machine>>(`/machines?${machineParams}`, { signal }),
+        tab === 'history' ? apiFetch<PaginatedData<InventoryMovement>>(`/inventory-movements?${movementParams}`, { signal }) : Promise.resolve(null),
         inventoryMetaLoaded && !refreshInventoryMeta
           ? Promise.resolve(null)
           : Promise.all([
-              apiFetch<InventorySummary>('/machines/inventory-summary'),
-              apiFetch<string[]>('/inventory-movements/split-accessory-machine-ids'),
+              apiFetch<InventorySummary>('/machines/inventory-summary', { signal }),
+              apiFetch<string[]>('/inventory-movements/split-accessory-machine-ids', { signal }),
             ]),
       ]);
 
+      if (signal.aborted) return;
       if (machinesResult) {
         setMachines(machinesResult.data);
         setMachineTotal(machinesResult.meta.total);
@@ -193,15 +198,15 @@ export function InventoryMovementsPage({ currentRole }: { currentRole: RoleName 
         setInventoryMetaLoaded(true);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không tải được dữ liệu kho máy.');
+      if (!signal.aborted) setError(err instanceof Error ? err.message : 'Không tải được dữ liệu kho máy.');
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   }
 
   function openMovement(machine: Machine, action: MovementAction) {
     if (action.requiresCustomer && !customersLoaded) {
-      void apiFetchAllPages<Customer>('/customers').then((rows) => {
+      void fetchOptions<Customer>('/customers').then((rows) => {
         setCustomers(rows);
         setCustomersLoaded(true);
       }).catch((err) => {

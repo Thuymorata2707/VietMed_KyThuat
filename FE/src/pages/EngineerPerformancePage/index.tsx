@@ -82,8 +82,8 @@ export function EngineerPerformancePage({ currentRole, user }: EngineerPerforman
   const engineersQuery = useQuery({
     enabled: isAdmin,
     queryKey: queryKeys.engineerPerformance.engineers,
-    queryFn: async () => {
-      const result = await apiFetch<Paginated<ApiUser>>('/users?limit=100&status=ACTIVE');
+    queryFn: async ({ signal }) => {
+      const result = await apiFetch<Paginated<ApiUser>>('/users?limit=100&status=ACTIVE', { signal });
       return (result?.data ?? []).filter((item) => item.role?.name === 'engineer' || item.engineerProfile);
     },
   });
@@ -102,7 +102,7 @@ export function EngineerPerformancePage({ currentRole, user }: EngineerPerforman
   const summaryQuery = useQuery({
     enabled: Boolean(engineerId),
     queryKey: queryKeys.engineerPerformance.summary(summaryParams),
-    queryFn: async () => apiFetch<EngineerWorkSummary>(`/weekly-reports/summary?${summaryParams}`),
+    queryFn: async ({ signal }) => apiFetch<EngineerWorkSummary>(`/weekly-reports/summary?${summaryParams}`, { signal }),
   });
 
   const customerParams = new URLSearchParams({
@@ -113,7 +113,7 @@ export function EngineerPerformancePage({ currentRole, user }: EngineerPerforman
   const assignedCustomersQuery = useQuery({
     enabled: Boolean(engineerId),
     queryKey: ['engineer-performance', 'assigned-customers', customerParams],
-    queryFn: () => apiFetch<Paginated<AssignedCustomer>>(`/customers?${customerParams}`),
+    queryFn: ({ signal }) => apiFetch<Paginated<AssignedCustomer>>(`/customers?${customerParams}`, { signal }),
   });
 
   const summary = summaryQuery.data;
